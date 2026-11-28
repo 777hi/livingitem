@@ -1,5 +1,6 @@
 package com.qiqi.li.living.container;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -16,6 +17,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -25,10 +28,13 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.items.wrapper.PlayerInvWrapper;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackBlockEntity;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper;
 
 import com.qiqi.li.living.compat.sophisticated.SophisticatedBackpackSource;
+import com.qiqi.li.living.transfer.SlotAccessor;
+import com.qiqi.li.living.transfer.SlotAccessorFactory;
 
 import java.util.List;
 
@@ -543,24 +549,28 @@ class SimpleContainerContextTest {
     @DisplayName("盔甲槽路径")
     class ArmorSlot {
 
-        private Inventory mockInventory;
+        private static final int HEAD_SLOT = 39;
+
+        private Inventory inventory;
         private SimpleContainerContext ctx;
-        private FakeHandler handler;
+        private PlayerInvWrapper handler;
 
         @BeforeEach
         void setUp() {
             Player mockPlayer = mock(Player.class);
             when(mockPlayer.getStringUUID()).thenReturn("test-player-uuid");
 
-            // 使用真实 Inventory 构造，其只做 this.player = player 赋值
-            mockInventory = new Inventory(mockPlayer);
+            inventory = new Inventory(mockPlayer);
+            handler = new PlayerInvWrapper(inventory);
+            ctx = new SimpleContainerContext(handler, inventory);
+        }
 
-            handler = new FakeHandler(41);
-            ctx = new SimpleContainerContext(handler, mockInventory);
+        private SlotAccessor accessor(int slot) {
+            return SlotAccessorFactory.create(null, ctx, slot, null, null, null);
         }
 
         @Test
-        @DisplayName("isItemValid 盔甲槽返回 true（不委托 handler）")
+        @DisplayName("isItemValid 盔甲槽返回 true（允许普通物品）")
         void isItemValid_armorSlot_returnsTrue() {
             for (int slot = 36; slot < 40; slot++) {
                 assertTrue(ctx.isItemValid(slot, new ItemStack(Items.STONE)),
@@ -569,24 +579,67 @@ class SimpleContainerContextTest {
         }
 
         @Test
-        @DisplayName("getSlotLimit 盔甲槽返回 maxStackSize（不与 handler 限制冲突）")
+        @DisplayName("getSlotLimit 盔甲槽沿用主背包槽位上限")
         void getSlotLimit_armorSlot_returnsMaxStackSize() {
             for (int slot = 36; slot < 40; slot++) {
-                assertEquals(64, ctx.getSlotLimit(slot),
-                    "盔甲槽 " + slot + " 上限应为 64");
+                assertEquals(handler.getSlotLimit(0), ctx.getSlotLimit(slot));
             }
         }
 
         @Test
-        @DisplayName("simulateInsertItem 盔甲槽：按 maxStack 截断，不算已有物品")
-        void simulateInsertItem_armorSlot_usesMaxStack() {
-            // 盔甲槽直接返回 min(count, maxStack)，忽略槽中已有物品
-            int result = ctx.simulateInsertItem(36, new ItemStack(Items.DIAMOND, 10));
-            assertEquals(10, result);
+        @DisplayName("空头槽：仍可传入普通方块")
+        void transfer_emptyHeadSlot_acceptsNonArmor() {
+            ItemStack source = new ItemStack(Items.STONE, 2);
+            inventory.setItem(0, source.copy());
+
+            assertEquals(2, SlotAccessor.transferAmount(accessor(0), accessor(HEAD_SLOT), 2));
+            assertTrue(inventory.getItem(0).isEmpty());
+            assertTrue(ItemStack.matches(source, inventory.getItem(HEAD_SLOT)));
         }
 
         @Test
-        @DisplayName("simulateInsertItem 盔甲槽：超过 maxStack 时截断")
+        @DisplayName("头槽已有头盔：传输石头不扣源、不增加头盔数量")
+        void transfer_occupiedHeadSlot_rejectsDifferentItemWithoutChangingEitherSlot() {
+            ItemStack source = new ItemStack(Items.STONE, 2);
+            ItemStack helmet = new ItemStack(Items.IRON_HELMET);
+            inventory.setItem(0, source.copy());
+            inventory.setItem(HEAD_SLOT, helmet.copy());
+
+            int simulated = ctx.simulateInsertItem(HEAD_SLOT, source);
+            int transferred = SlotAccessor.transferAmount(accessor(0), accessor(HEAD_SLOT), 2);
+
+            assertAll(
+                () -> assertEquals(0, simulated, "模拟插入应拒绝异类"),
+                () -> assertEquals(0, transferred, "不应传出石头"),
+                () -> assertTrue(ItemStack.matches(source, inventory.getItem(0)), "源槽应保留两块石头"),
+                () -> assertTrue(ItemStack.matches(helmet, inventory.getItem(HEAD_SLOT)), "目标槽应保留一件头盔")
+            );
+        }
+
+        @Test
+        @DisplayName("头槽：同物品不同组件也不能合并")
+        void simulateInsertItem_headSlot_rejectsDifferentComponents() {
+            ItemStack namedStone = new ItemStack(Items.STONE);
+            namedStone.set(DataComponents.CUSTOM_NAME, Component.literal("头上的石头"));
+            inventory.setItem(HEAD_SLOT, namedStone);
+
+            assertEquals(0, ctx.simulateInsertItem(HEAD_SLOT, new ItemStack(Items.STONE, 2)));
+        }
+
+        @Test
+        @DisplayName("头槽：同栈只补到物品上限，满后不再接收")
+        void transfer_headSlot_capsMergeAtItemLimit() {
+            inventory.setItem(0, new ItemStack(Items.ENDER_PEARL, 4));
+            inventory.setItem(HEAD_SLOT, new ItemStack(Items.ENDER_PEARL, 15));
+
+            assertEquals(1, SlotAccessor.transferAmount(accessor(0), accessor(HEAD_SLOT), 4));
+            assertEquals(16, inventory.getItem(HEAD_SLOT).getCount());
+            assertEquals(3, inventory.getItem(0).getCount());
+            assertEquals(0, ctx.simulateInsertItem(HEAD_SLOT, inventory.getItem(0)));
+        }
+
+        @Test
+        @DisplayName("simulateInsertItem 空盔甲槽：超过物品上限时截断")
         void simulateInsertItem_armorSlot_exceedsMaxStack_truncates() {
             int result = ctx.simulateInsertItem(36, new ItemStack(Items.DIAMOND, 100));
             assertEquals(64, result);

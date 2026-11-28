@@ -387,9 +387,8 @@ public class SimpleContainerContext implements TickableContainerContext {
     @Override
     public int simulateInsertItem(int slot, ItemStack stack) {
         if (isArmorSlot(inventory, slot)) {
-            int slotLimit = getSlotLimit(slot);
-            int maxStack = Math.min(slotLimit, stack.getMaxStackSize());
-            return Math.min(stack.getCount(), maxStack);
+            // 盔甲槽只绕过装备准入，仍按普通槽位计算合并与余量。
+            return TickableContainerContext.super.simulateInsertItem(slot, stack);
         }
 
         // ⚠ 多方块容器陷阱：ContainerContext.getContainer 只返回「pos 那一个方块实体」的
