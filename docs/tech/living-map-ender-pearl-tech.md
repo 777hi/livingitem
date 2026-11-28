@@ -2960,6 +2960,6 @@ if (consumed < cost) {
 **修改文件**：`StructureMapDecorator`（落点改 locate + 条目优先）、`StructureMapDecoratorComponentEntryTest`（新）。
 
 **验证**：`gradlew test --tests '*StructureMapDecoratorComponentEntryTest' --tests '*MapCoordHelper*'` 全绿
-（条目同处 / 半像素容差 / 差 8 格不命中 / 图标类型不同不命中 / 无条目五例）；
-实机（藏宝图活化 → 只剩一枚红叉且压在宝箱上）待用户端复验。
+（条目同处 / 半像素容差 / 差 8 格不命中 / 图标类型不同不命中 / 无条目五例）；实机验证通过
+（藏宝图活化后只剩一枚红叉、压在宝箱上，传送落在宝箱上方）。
 

@@ -186,7 +186,7 @@
 | `LivingLeverData` | `domain/redstone/LivingLeverData.java` | 活拉杆数据：是否激活 |
 | `LivingRedstoneLampData` | `domain/redstone/LivingRedstoneLampData.java` | 活红石灯数据：是否点亮 |
 | `LivingRepeaterData` | `domain/redstone/LivingRepeaterData.java` | 活中继器数据：方向 + 延迟 + 供电 + 计时器 |
-| `LivingComparatorData` | `domain/redstone/LivingComparatorData.java` | 活比较器数据：方向 + 模式 + 供电 |
+| `LivingComparatorData` | `domain/redstone/LivingComparatorData.java` | 活比较器数据：方向 + 模式 + 输出强度 |
 | `LivingObserverData` | `domain/redstone/LivingObserverData.java` | 活侦测器物品级数据：仅持久输出方向；观测基线 / 延迟 / 脉冲相位不跟物品走 |
 | `LivingRedstoneDecorator` | `client/render/LivingRedstoneDecorator.java` | 活红石粉物品栏图标装饰器，绘制连接纹理 + 动态着色 |
 
@@ -1609,7 +1609,7 @@ A < B → 输出 0
   - 默认返回 0（不检测）
   - 可覆盖实现自定义检测（如熔炉进度、TNT 引信时间）
 
-输出上限统一受 `getSignalCap(count)` 约束。
+回退读物品的输出上限统一受 `getSignalCap(count)` 约束；边网格路径不截断（见 §6.5）。
 
 ### 6.5 信号输出
 
@@ -1665,6 +1665,15 @@ for (int sideDir : sideDirs) {
 int output = subtractMode ? max(0, A - B) : (A >= B ? A : 0);
 ```
 
+> **口径（2026-11-28 显式化）：比较器输出不按自身 cap 截断**
+> `signalA` / `signalB` 直接读上游出边，**不截到 `getSignalCap(自身堆叠数)`**；自身 cap 只约束
+> 「边网格无信号 → 回退读物品」那条 `readComparatorOutput` 路径。这与原版一致（`ComparatorBlock`
+> 比较模式输出就是 `A`，原版 `A` 天然 ≤ 15，所以看不出差别）。本模组上游出边可超过自身 cap
+> （`[红石块×4] → [粉×4] → [比较器×1]`：16 → 16 → 输出 16，而比较器自身 cap 15），
+> 此时 tooltip 同时显示「输出信号: 16」与「最大信号: 15」——「最大信号」是自身 cap，比较器只是
+> **原样转发上游**，不是缺陷。若改成截到自身 cap，背接超堆叠源时输出会从 16 降到 15；
+> 当前选择保持原版语义（不截断）。
+
 与中继器一样，比较器在 Phase 1 作为信号源直接写边，不参与 Phase 2 BFS 传播。但 Phase 4 会重新计算并写回边网格（Phase 3 只把输出强度写回组件），确保依赖 Phase 2 粉尘传播的信号（如后方是红石粉）能正确反映到输出。
 
 > **设计变更（v16）：比较器/中继器链改为「迭代到稳定」**
@@ -1688,6 +1697,9 @@ int output = subtractMode ? max(0, A - B) : (A >= B ? A : 0);
 | 堆叠数 | 1 | 2 | 3 | 4 | 5 | 8 | 16 | 32 | 64 |
 |--------|---|---|---|---|---|---|----|----|-----|-----|
 | 信号上限 | 15 | 4 | 9 | 16 | 25 | 64 | 256 | 1024 | 4096 |
+
+> 表值是「元件**自己当源**」的写边上限（火把 / 中继器 / 红石块 / 粉）。比较器不在内 —— 它原样转发上游出边，
+> 输出可超过自身 cap（见 §6.5）；tooltip 的「最大信号」即本表值。
 
 ### 7.3 信号源
 

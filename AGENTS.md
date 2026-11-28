@@ -187,6 +187,9 @@ python tools/check_icon_resources.py  # 图标声明入口与本地模型/parent
 python tools/doc_check.py             # 文档一致性：路径 / 测试全绿快照 / 入口体量 / 生成名单区 …
 ```
 
+> 📝 **改完代码顺手记一行**：在 `docs/archive/changelog.md` 顶部对应日期节追加一行
+> （修 bug 也记，体例见 `docs/README.md` §4.0）—— 纯改名 / 格式 / 挪位置不记。
+
 **任一为红就不要提交。** `check_layers` 与 `check_stack_ops` 是**棘轮**（基线只允许收紧），
 其余检查是零容忍门禁，所以「新引入的违规」一定会被看见。
 
