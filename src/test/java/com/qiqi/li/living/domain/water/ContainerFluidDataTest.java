@@ -98,6 +98,69 @@ class ContainerFluidDataTest {
         }
     }
 
+    /**
+     * 原版箱子口径（2026-11-28 实测 {@code InvWrapper(new SimpleContainer(27))}）：
+     * {@code getSlotLimit = 99}（{@code SimpleContainer} 用 {@code ABSOLUTE_MAX_STACK_SIZE}），
+     * 但**写回会被截到物品自身上限**（{@code setStackInSlot(65 圆石)} ⇒ 存 64）。
+     *
+     * <p>用 limit 64 的 {@link FakeHandler} 永远测不出「满组假成功」这类缺陷 ——
+     * 槽位上限 99 与物品上限 64 的分岔只有这种 handler 能复现。</p>
+     */
+    private static class VanillaHandler implements IItemHandlerModifiable {
+        final ItemStack[] slots;
+
+        VanillaHandler(int size) {
+            slots = new ItemStack[size];
+            for (int i = 0; i < size; i++) slots[i] = ItemStack.EMPTY;
+        }
+
+        @Override public int getSlots() { return slots.length; }
+        @Override public ItemStack getStackInSlot(int slot) { return slots[slot]; }
+
+        @Override
+        public void setStackInSlot(int slot, ItemStack stack) {
+            slots[slot] = stack.isEmpty() || stack.getCount() <= stack.getMaxStackSize()
+                ? stack : stack.copyWithCount(stack.getMaxStackSize());
+        }
+
+        @Override
+        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            if (stack.isEmpty()) return ItemStack.EMPTY;
+            ItemStack existing = slots[slot];
+            int max = Math.min(getSlotLimit(slot), stack.getMaxStackSize());
+            if (existing.isEmpty()) {
+                int toInsert = Math.min(stack.getCount(), max);
+                if (!simulate) slots[slot] = stack.copyWithCount(toInsert);
+                ItemStack remainder = stack.copy();
+                remainder.shrink(toInsert);
+                return remainder.isEmpty() ? ItemStack.EMPTY : remainder;
+            }
+            if (ItemStack.isSameItemSameComponents(existing, stack)) {
+                int space = max - existing.getCount();
+                if (space <= 0) return stack;
+                int toInsert = Math.min(stack.getCount(), space);
+                if (!simulate) slots[slot].grow(toInsert);
+                ItemStack remainder = stack.copy();
+                remainder.shrink(toInsert);
+                return remainder.isEmpty() ? ItemStack.EMPTY : remainder;
+            }
+            return stack;
+        }
+
+        @Override
+        public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            ItemStack existing = slots[slot];
+            if (existing.isEmpty()) return ItemStack.EMPTY;
+            int toExtract = Math.min(amount, existing.getCount());
+            ItemStack result = existing.copyWithCount(toExtract);
+            if (!simulate) slots[slot].shrink(toExtract);
+            return result;
+        }
+
+        @Override public int getSlotLimit(int slot) { return 99; }
+        @Override public boolean isItemValid(int slot, ItemStack stack) { return true; }
+    }
+
     private static ItemStack livingWaterBucket() {
         ItemStack s = new ItemStack(Items.WATER_BUCKET);
         LivingItemManager.setLiving(s, true);
@@ -690,6 +753,54 @@ class ContainerFluidDataTest {
         for (int t = 0; t < 120; t++) fluid.tick(ctx);   // 再跑几轮岩浆节拍
         assertTrue(ctx.getItem(1).getCount() > before,
             "产物格不是墙：岩浆重新流入同一格再反应 ⇒ 圆石累加（刷石机自动产出，无需玩家挖）");
+    }
+
+    @Test
+    @DisplayName("㊸ 原版箱子口径（槽位 99 + 写回截 64）：满组圆石不被「假成功」吞掉熔岩 ⇒ 当拍生熔岩源")
+    void vanillaSlotLimit_fullStack_spawnsSource() {
+        // 原版箱子 getSlotLimit = 99、圆石上限 64：修复前满 64 时 grow 到 65 被 handler 截回 64，
+        // 计数没涨却被当成功 ⇒ flows.remove 删熔岩 ⇒ 该格变干 ⇒ 焚毁相位永远看不见它（实测卡 64）。
+        registerProductionCadence();
+        VanillaHandler h = new VanillaHandler(9);
+        var ctx = new SimpleContainerContext(h);
+        var fluid = new ContainerFluidData();
+        fluid.registerGeneratedSource(0, Fluids.LAVA.getFluidType());
+        fluid.registerGeneratedSource(8, Fluids.WATER.getFluidType());
+        // 水前沿预置在 slot 2（level 6）：slot 1 的到达时间 岩浆 30 < 水 35 ⇒ 岩浆守得住接触格
+        fluid.getFlows().put(2,
+            new ContainerFluidData.FlowEntry(6, false, 3, Fluids.WATER.getFluidType()));
+        h.slots[1] = new ItemStack(Items.COBBLESTONE, 64);
+
+        fluid.tick(ctx);
+
+        assertTrue(fluid.isSource(1),
+            "满 64 ⇒ 反应不再吞产物（也不删熔岩）⇒ 焚毁相位当拍接手，该格生熔岩源");
+        assertTrue(ctx.getItem(1).isEmpty(), "满组圆石被消耗（不是永久停在 64）");
+        assertTrue(fluid.isSource(8), "水源存活");
+    }
+
+    @Test
+    @DisplayName("㊹ 原版箱子口径：63 ⇒ 64 真正累加；满 64 后下一岩浆拍转源（刷石机不卡死）")
+    void vanillaSlotLimit_growsToCapThenSpawns() {
+        registerProductionCadence();
+        VanillaHandler h = new VanillaHandler(9);
+        var ctx = new SimpleContainerContext(h);
+        var fluid = new ContainerFluidData();
+        fluid.registerGeneratedSource(0, Fluids.LAVA.getFluidType());
+        fluid.registerGeneratedSource(8, Fluids.WATER.getFluidType());
+        fluid.getFlows().put(2,
+            new ContainerFluidData.FlowEntry(6, false, 3, Fluids.WATER.getFluidType()));
+        h.slots[1] = new ItemStack(Items.COBBLESTONE, 63);
+
+        fluid.tick(ctx);
+        assertEquals(64, ctx.getItem(1).getCount(),
+            "63 → 64：写回被接受、计数真的涨（回读护栏不误伤正常累加）");
+        assertFalse(fluid.isSource(1), "本拍刚满 64，熔岩已被反应用掉");
+        assertFalse(fluid.hasFluidAt(1), "熔岩退去后该格无流体（等下一个岩浆节拍）");
+
+        for (int t = 0; t < 30; t++) fluid.tick(ctx);   // 岩浆 30t/格：第 31 拍正好回格
+        assertTrue(fluid.isSource(1), "满 64 后：岩浆回格当拍被焚毁相位接手 ⇒ 生熔岩源");
+        assertTrue(ctx.getItem(1).isEmpty(), "满组圆石被消耗，不会永久停在 64");
     }
 
     @Test

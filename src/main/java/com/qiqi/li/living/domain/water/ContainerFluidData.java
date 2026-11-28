@@ -406,7 +406,7 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
      * 刷石机·凝固反应（2026-10-06 定稿）：熔岩格四邻有水 ⇒ 该格熔岩退去、产物物品凝固落格
      * （原地累加：格上已是同种产物则 {@code +1}）。⚠️ <b>产物格不是墙</b>（2026-10-06 口径更正）——
      * 岩浆下一轮会重新流入同一格并再次反应 ⇒ <b>圆石数量持续增长</b>（刷石机自动产出）；
-     * 产物满组（64）后不再反应，岩浆停在格内。
+     * 产物满组后不再反应，岩浆停在格内（满组 = {@code min(槽位上限, 产物上限)}，2026-11-28）。
      * ⚠️ 只处理熔岩格——水格不反应（对齐原版：岩浆把自己转化掉，水不动）。
      */
     private void reactFrontiers(ContainerContext ctx) {
@@ -438,22 +438,36 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
         }
 
         for (Reaction r : reactions) {
-            ItemStack existing = ctx.getItem(r.slot());
-            if (existing.isEmpty()) {
-                ctx.setItem(r.slot(), r.product());
-            } else if (ItemStack.isSameItemSameComponents(existing, r.product())) {
-                // 容量按槽位上限判（A3：流体不问准入，不能用 simulateInsertItem —— 见 tryMoveInto javadoc）
-                long space = (long) ctx.getSlotLimit(r.slot()) - existing.getCount();
-                if (space < 1) continue;   // 产物放不下（槽满）⇒ 本拍不反应，岩浆留在格内
-                existing.grow(1);
-                ctx.setItem(r.slot(), existing);
-            } else {
+            int slot = r.slot();
+            ItemStack existing = ctx.getItem(slot);
+            if (!existing.isEmpty() && !ItemStack.isSameItemSameComponents(existing, r.product())) {
                 continue;   // 异种物品占据 ⇒ 本拍不反应，岩浆留在格内
             }
-            if (r.wasSource()) {
-                removeGeneratedSource(r.slot());   // 岩浆源被反应湮灭（源格产物 = 黑曜石，见 WaterRegistration）
+
+            // 容量 = min(槽位上限, 产物上限)：前者是**容器**口径，后者是**配方单位**口径（同
+            // ContainerContext#canFullyReceive 的写法）。2026-11-28 修正 —— 只按槽位上限判会误判：
+            // 原版箱子 getSlotLimit = 99（SimpleContainer 用 ABSOLUTE_MAX_STACK_SIZE），圆石上限 64
+            // ⇒ 满 64 时仍算出「还有 35 格空间」，grow 到 65 被 handler 截回 64（实测 stored=64）
+            // ⇒ 计数没涨却删掉熔岩 ⇒ 满组圆石永远等不到焚毁相位（游戏内实测卡 64 不动的真因）。
+            int capacity = Math.min(ctx.getSlotLimit(slot), r.product().getMaxStackSize());
+
+            if (existing.isEmpty()) {
+                ctx.setItem(slot, r.product());
+                if (ctx.getItem(slot).isEmpty()) continue;   // 写回被拒 ⇒ 本拍不反应
+            } else {
+                if (existing.getCount() >= capacity) continue;   // 满组 ⇒ 岩浆留在格内，交给焚毁相位
+                int before = existing.getCount();
+                existing.grow(1);
+                ctx.setItem(slot, existing);
+                // ⚠️ 只信回读：容器可能把超量写入静默截断（回读没涨 = 没真的落格）⇒ 不能删熔岩，
+                // 否则「反应成功」是假的，产物永久停在上限、本格也不再被焚毁相位看见。
+                if (ctx.getItem(slot).getCount() <= before) continue;
             }
-            flows.remove(r.slot());
+
+            if (r.wasSource()) {
+                removeGeneratedSource(slot);   // 岩浆源被反应湮灭（源格产物 = 黑曜石，见 WaterRegistration）
+            }
+            flows.remove(slot);
             // 产物格不是墙：下一轮 BFS 照常把岩浆送回来 ⇒ 再反应 ⇒ 产物累加
         }
     }
