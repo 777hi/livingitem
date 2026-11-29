@@ -760,7 +760,7 @@ public class SimpleContainerContext implements TickableContainerContext {
             if (entity == null && !ContainerContexts.isInDimension(serverPlayer, dimension)) continue;
             AbstractContainerMenu menu = serverPlayer.containerMenu;
             if (menu == null || menu == serverPlayer.inventoryMenu) continue;
-            var blockSlots = entity == null ? MenuSlotOwners.blockSlots(serverPlayer, menu, myPositions) : null;
+            var blockSlots = entity == null ? MenuSlotOwners.blockSlots(serverPlayer, menu, myPositions, level) : null;
 
             for (int i = 0; i < menu.slots.size(); i++) {
                 Slot slot = menu.slots.get(i);

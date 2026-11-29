@@ -107,6 +107,7 @@ R4_EXEMPT_CALLS = {
     "ItemFrameMapTeleportHandler.register",
     "MenuSlotOwners.registerEntityResolver",
     "MenuSlotOwners.registerMenuResolver",
+    "MenuSlotOwners.registerResolver",
 }
 
 REGISTRY_RE = re.compile(

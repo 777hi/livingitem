@@ -3,12 +3,16 @@ package com.qiqi.li.network;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -23,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
@@ -32,18 +37,25 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import com.qiqi.li.living.api.FluidSourceLedger;
 import com.qiqi.li.living.api.LivingItemManager;
+import com.qiqi.li.living.compat.sophisticated.SophisticatedStorageAdapter;
 import com.qiqi.li.living.container.ContainerContext;
 import com.qiqi.li.living.container.ContainerContexts;
 import com.qiqi.li.living.container.ContainerDataKey;
 import com.qiqi.li.living.container.ContainerDataStore;
+import com.qiqi.li.living.container.ContainerLayout;
+import com.qiqi.li.living.container.ContainerLivingItemHandler;
+import com.qiqi.li.living.container.ItemFormContainers;
+import com.qiqi.li.living.container.MenuSlotOwners;
 import com.qiqi.li.living.container.TickContext;
 import com.qiqi.li.living.container.TickableContainerContext;
 import com.qiqi.li.living.domain.portal.PortalInteractHandlers;
 import com.qiqi.li.living.domain.water.ContainerFluidData;
+import com.qiqi.li.living.domain.water.FluidFlowClientCache;
 import com.qiqi.li.living.domain.water.LivingBucketInteractHandlers;
 import com.qiqi.li.living.interaction.InteractionAction;
 import com.qiqi.li.living.interaction.InteractionEntry;
@@ -52,11 +64,19 @@ import com.qiqi.li.living.interaction.InteractionRegistry;
 import com.qiqi.li.living.interaction.MenuActionAccess;
 import com.qiqi.li.testutil.FakeContainerContext;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -68,10 +88,21 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
+import net.neoforged.neoforge.items.wrapper.RangedWrapper;
 import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.p3pp3rf1y.sophisticatedcore.common.gui.StorageInventorySlot;
+import net.p3pp3rf1y.sophisticatedcore.inventory.IInventoryPartHandler;
+import net.p3pp3rf1y.sophisticatedcore.inventory.InventoryHandler;
+import net.p3pp3rf1y.sophisticatedstorage.block.BarrelBlockEntity;
+import net.p3pp3rf1y.sophisticatedstorage.block.StorageWrapper;
+import net.p3pp3rf1y.sophisticatedstorage.common.gui.StorageContainerMenu;
 
 /** 真实服务端分发与桶源账本；世界门面维护在静态边界隔离。 */
 class GuiInteractionDispatchTest {
@@ -85,6 +116,9 @@ class GuiInteractionDispatchTest {
     private final List<InteractionEntry> addedEntries = new ArrayList<>();
     private final List<MenuActionAccess.Resolver> addedResolvers = new ArrayList<>();
     private MockedStatic<PortalInteractHandlers> portal;
+    private SophisticatedStorageAdapter storageAdapter;
+    private MenuSlotOwners.Resolver storageOwnerResolver;
+    private StorageFixture storageFixture;
     private ServerPlayer player;
     private FakeMenu menu;
     private Slot target;
@@ -118,6 +152,11 @@ class GuiInteractionDispatchTest {
         } finally {
             registeredEntries().removeAll(addedEntries);
             registeredResolvers().removeAll(addedResolvers);
+            if (storageOwnerResolver != null) registeredSlotOwners().remove(storageOwnerResolver);
+            if (storageAdapter != null) registeredItemSources().remove(storageAdapter);
+            if (storageFixture != null) {
+                ContainerLivingItemHandler.removeDataByPos(storageFixture.level, storageFixture.pos);
+            }
             Map<String, InteractionAction> actions = registeredActions();
             savedActions.forEach((id, action) -> {
                 if (action == null) actions.remove(id);
@@ -361,6 +400,187 @@ class GuiInteractionDispatchTest {
         HandlerContext context = useHandlerAliases();
         registerBucketActions();
         assertBucketPacketRejected(context, selected, pour);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"81, 9", "108, 12"})
+    void sophisticatedStorageBucketPayload_pourAndReopenThenScoopSharesTickState(int size, int width) {
+        StorageFixture fixture = useSophisticatedStorage(size);
+        TickableContainerContext tick = fixture.tickContext();
+        int physical = width - 1;
+        ItemStack fullBucket = living(Items.WATER_BUCKET);
+        StorageContainerMenu opened = fixture.open(17, fullBucket);
+        Slot pourTarget = opened.getSlot(physical);
+        assertSame(fixture.raw, ((SlotItemHandler) pourTarget).getItemHandler());
+        assertNotSame(fixture.raw, fixture.capability);
+        assertStorageIdentity(fixture, tick, pourTarget, width);
+        ContainerFluidData data = ContainerFluidData.getOrCreate(tick);
+
+        dispatchStorageBucket(opened, pourTarget, POUR);
+
+        assertLivingBucket(opened.getCarried(), Items.BUCKET);
+        assertEquals(Map.of(physical, Fluids.WATER.getFluidType()), data.getGeneratedSources());
+        assertTrue(fixture.raw.getStackInSlot(physical).isEmpty());
+        assertEquals(1, opened.broadcasts());
+        data.tick(tick);
+        assertSame(Fluids.WATER.getFluidType(), data.sourceFluid(physical));
+
+        StorageContainerMenu reopened = fixture.open(18, opened.getCarried());
+        Slot scoopTarget = reopened.getSlot(physical);
+        assertNotSame(pourTarget, scoopTarget);
+        assertStorageIdentity(fixture, tick, scoopTarget, width);
+        assertSame(data, ContainerFluidData.getOrCreate(ContainerContexts.resolve(player, scoopTarget)));
+        assertSame(Fluids.WATER.getFluidType(), data.sourceAt(physical));
+
+        dispatchStorageBucket(reopened, scoopTarget, SCOOP);
+
+        assertLivingBucket(reopened.getCarried(), Items.WATER_BUCKET);
+        assertTrue(data.getGeneratedSources().isEmpty());
+        data.tick(tick);
+        assertNull(data.sourceFluid(physical));
+        assertTrue(fixture.raw.getStackInSlot(physical).isEmpty());
+        assertEquals(1, reopened.broadcasts());
+        portal.verify(() -> PortalInteractHandlers.afterInteraction(player, pourTarget));
+        portal.verify(() -> PortalInteractHandlers.afterInteraction(player, scoopTarget));
+        portal.verifyNoMoreInteractions();
+        verifyNoInteractions(handler);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0", "44"})
+    void sophisticatedStorageBucketPayload_allowsOrdinarySlotsAfterTierUpgrade(int physical) {
+        StorageFixture fixture = useSophisticatedStorage(45);
+        var partitioner = fixture.raw.getInventoryPartitioner();
+        var originalPart = new IInventoryPartHandler.Default(27);
+        partitioner.setFirstPart(originalPart);
+        assertSame(originalPart, partitioner.getPartBySlot(physical));
+
+        TickableContainerContext tick = fixture.tickContext();
+        ContainerFluidData data = ContainerFluidData.getOrCreate(tick);
+        StorageContainerMenu opened = fixture.open(17, living(Items.WATER_BUCKET));
+        Slot target = opened.getSlot(physical);
+
+        dispatchStorageBucket(opened, target, POUR);
+
+        assertLivingBucket(opened.getCarried(), Items.BUCKET);
+        assertEquals(Map.of(physical, Fluids.WATER.getFluidType()), data.getGeneratedSources());
+        data.tick(tick);
+
+        dispatchStorageBucket(opened, target, SCOOP);
+
+        assertLivingBucket(opened.getCarried(), Items.WATER_BUCKET);
+        assertTrue(data.getGeneratedSources().isEmpty());
+    }
+
+    @Test
+    void sophisticatedStorageDirtySlot_doesNotSyncOldMenuAfterDimensionChange() {
+        StorageFixture oldStorage = useSophisticatedStorage(27);
+        StorageContainerMenu oldMenu = oldStorage.open(17, ItemStack.EMPTY);
+        Slot oldSlot = oldMenu.getSlot(PHYSICAL);
+        ItemStack oldStack = new ItemStack(Items.APPLE, 2);
+        oldStorage.raw.setStackInSlot(PHYSICAL, oldStack);
+        oldMenu.setRemoteSlot(oldSlot.index, oldStack.copy());
+
+        ServerPlayer viewer = mock(ServerPlayer.class);
+        StorageFixture currentStorage = new StorageFixture(27, viewer, Level.NETHER);
+        try {
+            when(player.level()).thenReturn(currentStorage.level);
+            StorageContainerMenu currentMenu = currentStorage.open(18, ItemStack.EMPTY);
+            Slot currentSlot = currentMenu.getSlot(PHYSICAL);
+            assertEquals(oldStorage.pos, currentStorage.pos);
+            assertSame(oldMenu, player.containerMenu);
+            assertEquals(List.of(oldStorage.pos), MenuSlotOwners.resolve(oldMenu, oldSlot, oldStorage.level),
+                "旧菜单在其宿主世界中仍指向已加载的有效木桶");
+            assertTrue(MenuSlotOwners.resolve(oldMenu, oldSlot).isEmpty(), "没有世界不能认领 Storage 槽");
+            assertNull(ContainerContexts.resolve(player, oldSlot), "旧菜单不能反查到当前世界同坐标的木桶");
+            assertFalse(ContainerContexts.isViewingPositions(player, Level.NETHER, List.of(currentStorage.pos)));
+            assertTrue(ContainerContexts.isViewingPositions(viewer, Level.NETHER, List.of(currentStorage.pos)));
+            var gui = ContainerContexts.resolve(viewer, currentSlot);
+            assertNotNull(gui);
+            assertSame(currentStorage.level, gui.getLevel());
+
+            MinecraftServer server = mock(MinecraftServer.class);
+            PlayerList players = mock(PlayerList.class);
+            when(oldStorage.level.getServer()).thenReturn(server);
+            when(currentStorage.level.getServer()).thenReturn(server);
+            when(server.getPlayerList()).thenReturn(players);
+            when(players.getPlayers()).thenReturn(List.of(player, viewer));
+            player.connection = mock(ServerGamePacketListenerImpl.class);
+            viewer.connection = mock(ServerGamePacketListenerImpl.class);
+
+            ItemStack updated = new ItemStack(Items.DIAMOND, 3);
+            currentStorage.raw.setStackInSlot(PHYSICAL, updated);
+            var tick = currentStorage.tickContext();
+            assertEquals(tick.getCacheKey(), gui.getCacheKey());
+            int logicalSlot = tick.toLogicalSlot(PHYSICAL);
+            tick.setTickContext(new TickContext(tick));
+            try {
+                tick.syncSlotToClients(logicalSlot, updated);
+                verifyNoInteractions(player.connection, viewer.connection);
+                tick.flushDirtySlots();
+            } finally {
+                tick.setTickContext(null);
+            }
+
+            var packets = ArgumentCaptor.forClass(ClientboundContainerSetSlotPacket.class);
+            verify(viewer.connection).send(packets.capture());
+            var packet = packets.getValue();
+            assertEquals(currentMenu.containerId, packet.getContainerId());
+            assertEquals(currentSlot.index, packet.getSlot());
+            assertTrue(ItemStack.matches(updated, packet.getItem()));
+            assertTrue(ItemStack.matches(updated, currentMenu.remoteSlots.get(currentSlot.index)));
+            verifyNoInteractions(player.connection);
+            assertTrue(ItemStack.matches(oldStack, oldMenu.remoteSlots.get(oldSlot.index)),
+                "旧菜单的远端槽位快照必须保持原值");
+        } finally {
+            ContainerLivingItemHandler.removeDataByPos(currentStorage.level, currentStorage.pos);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(StorageRejection.class)
+    void sophisticatedStorageBucketPayload_rejectsWithoutChangingCursorOrSource(StorageRejection rejection)
+            throws ReflectiveOperationException {
+        StorageFixture fixture = useSophisticatedStorage(27);
+        TickableContainerContext tick = fixture.tickContext();
+        ContainerFluidData data = ContainerFluidData.getOrCreate(tick);
+        StorageContainerMenu opened = fixture.open(17, living(Items.WATER_BUCKET),
+            rejection == StorageRejection.FOREIGN_HANDLER ? new ItemStackHandler(27) : fixture.raw);
+        int physical = ALIAS_PHYSICAL;
+        Slot clicked = rejection == StorageRejection.EXTRA_SLOT
+            ? opened.addExtraSlot(new StorageInventorySlot(fixture.raw, physical)) : opened.getSlot(physical);
+        switch (rejection) {
+            case STALE_BLOCK_ENTITY -> fixture.replaceWorldBlockEntity();
+            case LOCKED_SLOT -> {
+                fixture.raw.setInaccessibleSlot(physical);
+                assertStorageIdentity(fixture, tick, clicked, 9);
+            }
+            case OCCUPIED_COLUMNS -> fixture.wrapper.setColumnsTaken(2);
+            case LINKED -> fixture.blockEntity.setLinkedStorage(true);
+            case NONDEFAULT_PARTITION -> fixture.raw.getInventoryPartitioner().setFirstPart(fixture.raw::getSlots);
+            case NONDEFAULT_TAIL_PARTITION -> {
+                var partitioner = fixture.raw.getInventoryPartitioner();
+                int tail = fixture.raw.getSlots() - 1;
+                partitioner.setFirstPart(new IInventoryPartHandler.Default(tail));
+                partitioner.setOtherPartStart(tail);
+            }
+            case EXTRA_SLOT, FOREIGN_HANDLER -> { }
+        }
+
+        assertStorageBucketRejected(opened, clicked, POUR, data);
+        assertTrue(data.getGeneratedSources().isEmpty());
+
+        data.registerGeneratedSource(physical, Fluids.WATER.getFluidType());
+        data.tick(tick);
+        assertSame(Fluids.WATER.getFluidType(), data.sourceFluid(physical));
+        opened.setCarried(living(Items.BUCKET));
+        if (rejection == StorageRejection.LOCKED_SLOT) {
+            assertLockedScoopRejectedDespiteClientSource(opened, clicked, fixture.raw.getSlots(), data);
+        } else {
+            assertStorageBucketRejected(opened, clicked, SCOOP, data);
+        }
+        assertSame(Fluids.WATER.getFluidType(), data.sourceAt(physical));
+        assertTrue(fixture.raw.getStackInSlot(physical).isEmpty());
     }
 
     @Test
@@ -632,6 +852,92 @@ class GuiInteractionDispatchTest {
         portal.verifyNoInteractions();
     }
 
+    private StorageFixture useSophisticatedStorage(int size) {
+        registerBucketActions();
+        storageAdapter = new SophisticatedStorageAdapter();
+        storageOwnerResolver = storageAdapter::resolve;
+        MenuSlotOwners.registerResolver(storageOwnerResolver);
+        registerResolver(storageAdapter);
+        ItemFormContainers.register(storageAdapter);
+        storageFixture = new StorageFixture(size, player, Level.OVERWORLD);
+        return storageFixture;
+    }
+
+    private void assertStorageIdentity(StorageFixture fixture, TickableContainerContext tick,
+                                       Slot target, int width) {
+        assertEquals(List.of(fixture.pos), MenuSlotOwners.resolve(player.containerMenu, target, fixture.level));
+        TickableContainerContext gui = ContainerContexts.resolve(player, target);
+        assertNotNull(gui);
+        assertEquals(tick.getContainerKey(), gui.getContainerKey());
+        assertEquals(tick.getCacheKey(), gui.getCacheKey());
+        assertSame(tick.getLevel(), gui.getLevel());
+        assertEquals(fixture.raw.getSlots(), gui.getSize());
+        assertEquals(new ContainerLayout(width, ContainerLayout.Source.LIVE), tick.getLayout());
+        assertEquals(tick.getLayout(), gui.getLayout());
+        assertEquals(target.getContainerSlot(), gui.toLogicalSlot(target.getContainerSlot()));
+    }
+
+    private void dispatchStorageBucket(StorageContainerMenu menu, Slot target, String action) {
+        IPayloadContext network = mock(IPayloadContext.class);
+        when(network.player()).thenReturn(player);
+        doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(0).run();
+            return CompletableFuture.completedFuture(null);
+        }).when(network).enqueueWork(any(Runnable.class));
+        GuiInteractionPacket.handle(
+            new GuiInteractionPacket(target.index, target.getContainerSlot(), action, null, menu.containerId), network);
+    }
+
+    private static void assertLivingBucket(ItemStack stack, Item item) {
+        assertTrue(stack.is(item));
+        assertEquals(1, stack.getCount());
+        assertTrue(LivingItemManager.isLivingItem(stack));
+    }
+
+    private void assertStorageBucketRejected(StorageContainerMenu menu, Slot target, String action,
+                                             ContainerFluidData data) {
+        ItemStack bucket = menu.getCarried();
+        ItemStack before = bucket.copy();
+        var sources = Map.copyOf(data.getGeneratedSources());
+        var flows = Map.copyOf(data.getFlows());
+        assertTrue(target.isActive());
+        assertTrue(target.getItem().isEmpty());
+
+        dispatchStorageBucket(menu, target, action);
+
+        assertSame(bucket, menu.getCarried());
+        assertTrue(ItemStack.isSameItemSameComponents(before, bucket));
+        assertEquals(before.getCount(), bucket.getCount());
+        assertEquals(sources, data.getGeneratedSources());
+        assertEquals(flows, data.getFlows());
+        assertTrue(target.getItem().isEmpty());
+        assertEquals(0, menu.broadcasts());
+        portal.verifyNoInteractions();
+        verifyNoInteractions(handler);
+    }
+
+    private void assertLockedScoopRejectedDespiteClientSource(StorageContainerMenu menu, Slot target, int size,
+                                                              ContainerFluidData data)
+            throws ReflectiveOperationException {
+        Field blockSnapshot = FluidFlowClientCache.class.getDeclaredField("containerSnapshot");
+        Field renderTarget = FluidFlowClientCache.class.getDeclaredField("chestLikeTarget");
+        blockSnapshot.setAccessible(true);
+        renderTarget.setAccessible(true);
+        Object savedSnapshot = blockSnapshot.get(null);
+        Object savedTarget = renderTarget.get(null);
+        int physical = target.getContainerSlot();
+        try {
+            FluidFlowClientCache.update(FluidFlowClientCache.RenderTarget.BLOCK,
+                FluidFlowClientCache.copyOf(9, size, List.of(Fluids.WATER.getFluidType()),
+                    Map.of(physical, new int[]{0, -1, 0})));
+            assertEquals(0, FluidFlowClientCache.getChestLike().cells().get(physical)[0]);
+            assertStorageBucketRejected(menu, target, SCOOP, data);
+        } finally {
+            blockSnapshot.set(null, savedSnapshot);
+            renderTarget.set(null, savedTarget);
+        }
+    }
+
     private HandlerContext useHandlerAliases() {
         HandlerContext context = new HandlerContext();
         menu = new FakeMenu(17);
@@ -768,6 +1074,87 @@ class GuiInteractionDispatchTest {
         Field field = InteractionRegistry.class.getDeclaredField("ENTRIES");
         field.setAccessible(true);
         return (List<InteractionEntry>) field.get(null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<MenuSlotOwners.Resolver> registeredSlotOwners() throws ReflectiveOperationException {
+        Field field = MenuSlotOwners.class.getDeclaredField("SLOT_RESOLVERS");
+        field.setAccessible(true);
+        return (List<MenuSlotOwners.Resolver>) field.get(null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<ItemFormContainers.Source> registeredItemSources() throws ReflectiveOperationException {
+        Field field = ItemFormContainers.class.getDeclaredField("SOURCES");
+        field.setAccessible(true);
+        return (List<ItemFormContainers.Source>) field.get(null);
+    }
+
+    private enum StorageRejection {
+        STALE_BLOCK_ENTITY, EXTRA_SLOT, FOREIGN_HANDLER, LOCKED_SLOT, OCCUPIED_COLUMNS, LINKED,
+        NONDEFAULT_PARTITION, NONDEFAULT_TAIL_PARTITION
+    }
+
+    /** GUI 指向木桶替身；世界与区块共享同一个已加载 BE 表。 */
+    private static final class StorageFixture {
+        final BlockPos pos = new BlockPos(37, 64, -53);
+        final ServerLevel level = mock(ServerLevel.class);
+        final StorageWrapper wrapper;
+        final BarrelBlockEntity blockEntity;
+        final InventoryHandler raw;
+        final IItemHandler capability;
+        private final ServerPlayer player;
+        private final Map<BlockPos, BlockEntity> blockEntities = new HashMap<>();
+
+        StorageFixture(int size, ServerPlayer player, ResourceKey<Level> dimension) {
+            this.player = player;
+            wrapper = new StorageWrapper(size);
+            raw = wrapper.getInventoryHandler();
+            capability = new RangedWrapper(raw, 0, size);
+            blockEntity = createBarrel();
+            blockEntities.put(pos, blockEntity);
+
+            ServerChunkCache chunks = mock(ServerChunkCache.class);
+            LevelChunk chunk = mock(LevelChunk.class);
+            when(chunks.getChunkNow(SectionPos.blockToSectionCoord(pos.getX()),
+                SectionPos.blockToSectionCoord(pos.getZ()))).thenReturn(chunk);
+            when(chunk.getBlockEntities()).thenReturn(blockEntities);
+            when(level.getChunkSource()).thenReturn(chunks);
+            when(level.dimension()).thenReturn(dimension);
+            when(level.getBlockEntity(pos)).thenAnswer(invocation -> blockEntities.get(pos));
+            when(level.getBlockState(pos)).thenReturn(blockEntity.getBlockState());
+            when(level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null)).thenReturn(capability);
+            when(player.level()).thenReturn(level);
+            Inventory playerInventory = new Inventory(player);
+            when(player.getInventory()).thenReturn(playerInventory);
+        }
+
+        TickableContainerContext tickContext() {
+            TickableContainerContext tick = ContainerLivingItemHandler.resolveContextAt(level, pos, null);
+            assertNotNull(tick);
+            return tick;
+        }
+
+        StorageContainerMenu open(int id, ItemStack carried) {
+            return open(id, carried, raw);
+        }
+
+        StorageContainerMenu open(int id, ItemStack carried, IItemHandler slotInventory) {
+            StorageContainerMenu menu = new StorageContainerMenu(id, blockEntity, slotInventory);
+            menu.setCarried(carried);
+            player.containerMenu = menu;
+            return menu;
+        }
+
+        void replaceWorldBlockEntity() {
+            blockEntities.put(pos, createBarrel());
+        }
+
+        private BarrelBlockEntity createBarrel() {
+            BarrelBlockEntity barrel = new BarrelBlockEntity(pos, wrapper);
+            barrel.setLevel(level);
+            return barrel;
+        }
     }
 
     /** 我方存储与容器数据夹具；显示别名共享 handler 和同一真实流体数据。 */

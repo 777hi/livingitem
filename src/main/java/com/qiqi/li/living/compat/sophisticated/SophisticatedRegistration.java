@@ -4,7 +4,7 @@ import com.qiqi.li.living.container.ItemFormContainers;
 import com.qiqi.li.living.container.MenuSlotOwners;
 import com.qiqi.li.living.interaction.MenuActionAccess;
 
-/** 精妙背包联动的注册式接线；加载门面只负责模组存在性。 */
+/** 精妙联动的注册式接线；加载门面只负责模组存在性。 */
 public final class SophisticatedRegistration {
     private SophisticatedRegistration() {}
 
@@ -12,5 +12,12 @@ public final class SophisticatedRegistration {
         MenuSlotOwners.registerMenuResolver(new SophisticatedMenuResolver());
         MenuActionAccess.register(new SophisticatedMenuAccess());
         ItemFormContainers.register(new SophisticatedBackpackSource());
+    }
+
+    public static void registerStorage() {
+        var adapter = new SophisticatedStorageAdapter();
+        MenuSlotOwners.registerResolver(adapter::resolve);
+        MenuActionAccess.register(adapter);
+        ItemFormContainers.register(adapter);
     }
 }

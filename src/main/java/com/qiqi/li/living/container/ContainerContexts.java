@@ -141,7 +141,7 @@ public final class ContainerContexts {
         //
         // ⚠️ 只在前面都不命中时才走：玩家背包槽位已在分支 ① 提前返回，
         //    所以背包 GUI 下方的玩家物品栏区仍解析为玩家背包，不会被误并进方块容器。
-        for (BlockPos pos : MenuSlotOwners.resolve(player.containerMenu, slot)) {
+        for (BlockPos pos : MenuSlotOwners.resolve(player.containerMenu, slot, level)) {
             if (level.getBlockEntity(pos) instanceof BlockEntity be) {
                 return beContext(level, List.of(pos), List.of(be));
             }
@@ -222,7 +222,7 @@ public final class ContainerContexts {
         if (positions == null || positions.isEmpty() || !isInDimension(player, dimension)) return false;
         AbstractContainerMenu menu = player.containerMenu;
         if (menu == null || menu == player.inventoryMenu) return false;
-        var blockSlots = MenuSlotOwners.blockSlots(player, menu, positions);
+        var blockSlots = MenuSlotOwners.blockSlots(player, menu, positions, player.level());
         for (Slot slot : menu.slots) {
             if (blockSlots.matches(slot)) return true;
         }

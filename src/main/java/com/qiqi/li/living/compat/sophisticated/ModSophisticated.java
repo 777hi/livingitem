@@ -5,11 +5,7 @@ import org.slf4j.LoggerFactory;
 
 import net.neoforged.fml.ModList;
 
-/**
- * 精妙背包联动模块的加载门面（与 {@code ModCreate} / {@code ModSable} 同构）。
- *
- * <p>只在模组存在时注册 {@link SophisticatedMenuResolver}；没装则<b>零开销、零影响</b>。</p>
- */
+/** 精妙系列的加载门面；背包和存储独立注册。 */
 public final class ModSophisticated {
 
     public static final String MOD_ID = "sophisticatedbackpacks";
@@ -30,8 +26,13 @@ public final class ModSophisticated {
 
     /** 启动时调用一次（{@code LivingItem#commonSetup}）。 */
     public static void init() {
-        if (!isLoaded()) return;
-        SophisticatedRegistration.register();
-        LOGGER.info("[ModSophisticated] 已注册菜单位置、动作访问与物品形态容器来源");
+        if (isLoaded()) {
+            SophisticatedRegistration.register();
+            LOGGER.info("[ModSophisticated] 已注册精妙背包菜单与物品形态容器来源");
+        }
+        if (ModList.get().isLoaded("sophisticatedstorage")) {
+            SophisticatedRegistration.registerStorage();
+            LOGGER.info("[ModSophisticated] 已注册精妙存储菜单与放置态布局");
+        }
     }
 }

@@ -20,6 +20,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
@@ -52,11 +53,11 @@ import net.minecraft.world.level.block.entity.BlockEntity;
  */
 public final class MenuSlotOwners {
 
-    /** 单个槽的解析器。返回 {@code null}/空 = 不认识，交给下一级。 */
+    /** 单个槽在指定世界中的归属；返回 {@code null}/空 = 不认识，交给下一级。 */
     @FunctionalInterface
     public interface Resolver {
         @Nullable
-        List<BlockPos> resolve(AbstractContainerMenu menu, Slot slot);
+        List<BlockPos> resolve(AbstractContainerMenu menu, Slot slot, Level expectedLevel);
     }
 
     /**
@@ -194,12 +195,13 @@ public final class MenuSlotOwners {
         return null;
     }
 
-    /**
-     * 解析该菜单槽所属的容器位置（可能多个：大箱子两半）。
-     *
-     * @return 位置列表；无法解析时返回空列表（调用方按「匹配不上」处理）
-     */
+    /** 无世界证据时只走结构化或菜单级解析。 */
     public static List<BlockPos> resolve(AbstractContainerMenu menu, Slot slot) {
+        return resolve(menu, slot, null);
+    }
+
+    /** 解析菜单槽在指定世界中的位置；无法解析返回空列表。 */
+    public static List<BlockPos> resolve(AbstractContainerMenu menu, Slot slot, @Nullable Level expectedLevel) {
         Container container = slot.container;
 
         // ① 结构化：原版单箱 / 大箱 —— 无反射，永不失效
@@ -213,17 +215,19 @@ public final class MenuSlotOwners {
                 ? List.of(entity.blockPosition()) : List.of();
         }
 
-        List<BlockPos> registered = registeredSlotPositions(menu, slot);
+        List<BlockPos> registered = registeredSlotPositions(menu, slot, expectedLevel);
         if (!registered.isEmpty()) return registered;
 
         BlockPos menuPos = menuPosition(menu);
         return menuPos == null ? List.of() : List.of(menuPos);
     }
 
-    private static List<BlockPos> registeredSlotPositions(AbstractContainerMenu menu, Slot slot) {
+    private static List<BlockPos> registeredSlotPositions(AbstractContainerMenu menu, Slot slot,
+                                                          @Nullable Level expectedLevel) {
+        if (expectedLevel == null) return List.of();
         for (Resolver resolver : SLOT_RESOLVERS) {
             try {
-                List<BlockPos> out = resolver.resolve(menu, slot);
+                List<BlockPos> out = resolver.resolve(menu, slot, expectedLevel);
                 if (out != null && !out.isEmpty()) return out;
             } catch (RuntimeException e) {
                 ModLog.CONTAINER.debug("槽位位置解析器 {} 抛异常：{}", resolver.getClass().getName(), e.toString());
@@ -233,22 +237,26 @@ public final class MenuSlotOwners {
     }
 
     /** 方块派发用：实体位置和物品内容菜单的外层位置都不是方块槽归属。 */
-    static BlockSlotMatcher blockSlots(ServerPlayer player, AbstractContainerMenu menu, Collection<BlockPos> positions) {
-        return new BlockSlotMatcher(player, menu, positions);
+    static BlockSlotMatcher blockSlots(ServerPlayer player, AbstractContainerMenu menu, Collection<BlockPos> positions,
+                                       Level expectedLevel) {
+        return new BlockSlotMatcher(player, menu, positions, expectedLevel);
     }
 
     static final class BlockSlotMatcher {
         private final ServerPlayer player;
         private final AbstractContainerMenu menu;
         private final Collection<BlockPos> positions;
+        private final Level expectedLevel;
         private final boolean itemContentMenu;
         private final Entity menuEntity;
         private final boolean matchesMenuPosition;
 
-        private BlockSlotMatcher(ServerPlayer player, AbstractContainerMenu menu, Collection<BlockPos> positions) {
+        private BlockSlotMatcher(ServerPlayer player, AbstractContainerMenu menu, Collection<BlockPos> positions,
+                                 Level expectedLevel) {
             this.player = player;
             this.menu = menu;
             this.positions = positions;
+            this.expectedLevel = expectedLevel;
             itemContentMenu = ItemFormContainers.isItemContentMenu(menu, player);
             menuEntity = resolveMenuEntity(menu, null);
             BlockPos menuPos = itemContentMenu || menuEntity != null ? null : registeredMenuPosition(menu);
@@ -261,7 +269,7 @@ public final class MenuSlotOwners {
             if (!structured.isEmpty()) return matchesAny(structured);
             if (itemContentMenu || slot.container instanceof Entity) return false;
             if (EntityContainers.menuHostEntity(menu, slot) != null) return false;
-            List<BlockPos> registered = registeredSlotPositions(menu, slot);
+            List<BlockPos> registered = registeredSlotPositions(menu, slot, expectedLevel);
             return registered.isEmpty() ? matchesMenuPosition : matchesAny(registered);
         }
 

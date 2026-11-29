@@ -47,6 +47,7 @@
 | `PortalServerSync` | 登记 | `SENT` |
 | `RepresentativeFluids` | ⚠️ 本类无清理入口 | `CACHE` |
 | `SophisticatedMenuAccess` | ⚠️ 本类无清理入口 | `METHODS` |
+| `SophisticatedStorageAdapter` | ⚠️ 本类无清理入口 | `METHODS` |
 | `StaticCacheRegistry` | 登记 / 自带登出事件 | `CLIENT` `SERVER` |
 | `StructureMapDecorator` | ⚠️ 本类无清理入口 | `SCANNED_CHUNKS` |
 | `TransferTargetPolicies` | ⚠️ 本类无清理入口 | `POLICIES` |
