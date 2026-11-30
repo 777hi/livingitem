@@ -1,0 +1,112 @@
+package com.qiqi.li.living.domain.sapling;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.mojang.serialization.JsonOps;
+import com.qiqi.li.living.container.ContainerContext;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import org.junit.jupiter.api.Test;
+
+/** 每株余额守恒：冻结后的输出、拆堆、返还，以及未确认写入止付。 */
+class SaplingPlantTest {
+    private static SaplingPlant mature() {
+        return SaplingPlant.planted(new ItemStack(Items.SPRUCE_SAPLING, 8), true, true).advance().advance();
+    }
+
+    @Test
+    void splitAfterPartialDeliveryPreservesRemainingHarvestAndPaidSeed() {
+        var data = mature().freeze(List.of(new SaplingPlant.Portion(new ItemStack(Items.SPRUCE_LOG), 4)));
+        ItemStack eight = new ItemStack(Items.DIRT, 8);
+        LivingSaplingFunction.setPlant(eight, data);
+        var slots = new Slots(eight, 24, 24);
+        LivingSaplingFunction.deliver(slots.context, 0, eight, data, 1);
+        assertEquals(24, slots.output.getCount());
+        var left = LivingSaplingFunction.plant(slots.base);
+        assertNotNull(left);
+        assertTrue(left.mega());
+        assertFalse(left.reserved());
+        assertEquals(1, left.pending().getFirst().count());
+        var restored = SaplingPlant.CODEC.parse(JsonOps.INSTANCE,
+            SaplingPlant.CODEC.encodeStart(JsonOps.INSTANCE, left).getOrThrow()).getOrThrow();
+        assertEquals(left, restored);
+        ItemStack six = slots.base.copyWithCount(6);
+        ItemStack two = slots.base.copyWithCount(2);
+        var right = new Slots(six, 6, 6);
+        LivingSaplingFunction.deliver(right.context, 0, six, left, 1);
+        assertEquals(SaplingPlant.Phase.PLANTED, LivingSaplingFunction.plant(right.base).phase());
+        var cancellation = LivingSaplingFunction.plant(two).cancellation();
+        assertEquals(32, slots.output.getCount() + right.output.getCount() + two.getCount() * cancellation.getFirst().count());
+        assertTrue(cancellation.getLast().prototype().is(Items.SPRUCE_SAPLING));
+        assertEquals(1, cancellation.getLast().count());
+    }
+
+    @Test
+    void insufficientSpaceDoesNotDebitAndUncertainWriteCannotBeRetried() {
+        var data = mature().freeze(List.of(new SaplingPlant.Portion(new ItemStack(Items.SPRUCE_LOG), 3)));
+        ItemStack eight = new ItemStack(Items.DIRT, 8);
+        LivingSaplingFunction.setPlant(eight, data);
+        var blocked = new Slots(eight, 7, 0);
+        LivingSaplingFunction.deliver(blocked.context, 0, eight, data, 1);
+        assertEquals(data, LivingSaplingFunction.plant(blocked.base));
+        verify(blocked.context, never()).produce(anyInt(), any(), anyInt());
+        var uncertain = new Slots(eight, 16, 9);
+        LivingSaplingFunction.deliver(uncertain.context, 0, eight, data, 1);
+        assertTrue(LivingSaplingFunction.plant(uncertain.base).reserved());
+        assertEquals(9, uncertain.output.getCount());
+        assertEquals(1, LivingSaplingFunction.plant(uncertain.base).pending().getFirst().count());
+    }
+
+    @Test
+    void emptyHarvestAndMissingSampleHaveDifferentSettlement() {
+        var mature = mature();
+        assertEquals(SaplingPlant.Phase.PLANTED, mature.freeze(List.of()).phase());
+        assertEquals(SaplingPlant.Phase.REFUND, mature.refund().phase());
+        assertEquals(1, mature.refund().cancellation().getFirst().count());
+        var creative = SaplingPlant.planted(new ItemStack(Items.OAK_SAPLING), false, false).advance().advance();
+        assertTrue(creative.refund().cancellation().isEmpty());
+    }
+
+    @Test
+    void stochasticRoundingAndRetentionDoNotTurnAValidHarvestIntoEmpty() {
+        var state = Blocks.OAK_LEAVES.defaultBlockState();
+        var random = mock(RandomSource.class);
+        when(random.nextDouble()).thenReturn(0.49, 0.5);
+        var sample = new SaplingSamples.Sample(2, Map.of(state, 3L));
+        var extra = SaplingHarvest.roll(Items.OAK_SAPLING, sample, random, ignored -> List.of(new ItemStack(Items.STICK)));
+        var rounded = SaplingHarvest.roll(Items.OAK_SAPLING, sample, random, ignored -> List.of(new ItemStack(Items.STICK)));
+        assertEquals(2, extra.getFirst().count());
+        assertEquals(1, rounded.getFirst().count());
+        var seedOnly = SaplingHarvest.roll(Items.OAK_SAPLING, new SaplingSamples.Sample(1, Map.of(state, 1L)),
+            random, ignored -> List.of(new ItemStack(Items.OAK_SAPLING)));
+        assertEquals(1, seedOnly.getFirst().count());
+    }
+
+    private static final class Slots {
+        final ContainerContext context = mock(ContainerContext.class);
+        ItemStack base;
+        ItemStack output = ItemStack.EMPTY;
+
+        Slots(ItemStack base, int capacity, int written) {
+            this.base = base.copy();
+            when(context.getItem(anyInt())).thenAnswer(call -> (int) call.getArgument(0) == 0 ? this.base : output);
+            when(context.simulateInsertItem(eq(1), any())).thenReturn(capacity);
+            when(context.commitItemComponents(eq(0), any(), any())).thenAnswer(call -> {
+                if (!ItemStack.matches(this.base, call.getArgument(1))) return false;
+                this.base = call.getArgument(2);
+                return true;
+            });
+            when(context.produce(eq(1), any(), anyInt())).thenAnswer(call -> {
+                ItemStack prototype = call.getArgument(1);
+                output = prototype.copyWithCount(written);
+                return written;
+            });
+        }
+    }
+}

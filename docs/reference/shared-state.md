@@ -46,6 +46,7 @@
 | `PortalClientCache` | 登出 | `SNAPSHOTS` |
 | `PortalServerSync` | 登记 | `SENT` |
 | `RepresentativeFluids` | ⚠️ 本类无清理入口 | `CACHE` |
+| `SaplingSamples` | 登记 | `RUNTIME` |
 | `SophisticatedMenuAccess` | ⚠️ 本类无清理入口 | `METHODS` |
 | `SophisticatedStorageAdapter` | ⚠️ 本类无清理入口 | `METHODS` |
 | `StaticCacheRegistry` | 登记 / 自带登出事件 | `CLIENT` `SERVER` |

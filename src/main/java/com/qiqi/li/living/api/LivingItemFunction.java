@@ -42,6 +42,15 @@ public interface LivingItemFunction {
      */
     boolean canApply(ItemStack stack);
 
+    /** 已种植的物品不能再次种植或改写基底。 */
+    default boolean hasCrop(ItemStack stack) {
+        return false;
+    }
+
+    static boolean hasPlantedCrop(ItemStack stack) {
+        return LivingItemManager.getApplicableFunctions(stack).stream().anyMatch(function -> function.hasCrop(stack));
+    }
+
     /**
      * 【标识】获取功能的唯一标识符。
      *

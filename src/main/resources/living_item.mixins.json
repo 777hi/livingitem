@@ -11,6 +11,7 @@
     "BlockStateBaseMixin",
     "RedStoneWireBlockMixin",
     "BlockItemMixin",
+    "SaplingPlacementMixin",
     "PlayerAssistHarvestMixin"
   ],
   "injectors": {

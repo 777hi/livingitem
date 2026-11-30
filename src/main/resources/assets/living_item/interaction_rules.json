@@ -18,6 +18,8 @@
     { "id": "axe_strip_logs",     "target": "#minecraft:logs",             "button": "right", "action": "axe_strip", "predicate": "can_strip_with" },
     { "id": "axe_strip_bamboo",   "target": "minecraft:bamboo_block",      "button": "right", "action": "axe_strip", "predicate": "can_strip_with" },
 
+    { "id": "sapling_plant",      "target": "#living_item:sapling_bases",  "button": "right", "action": "plant_sapling", "predicate": "can_plant_sapling" },
+    { "id": "sapling_bonemeal",   "target": "#living_item:sapling_bases",  "trigger": "minecraft:bone_meal", "button": "right", "action": "sapling_bonemeal", "predicate": "can_fertilize_sapling" },
     { "id": "farmland_plant",     "target": "minecraft:farmland",         "button": "right", "action": "plant_crop", "predicate": "can_plant" },
     { "id": "farmland_bonemeal",  "target": "minecraft:farmland",         "trigger": "minecraft:bone_meal", "button": "right", "action": "bonemeal" },
     { "id": "beacon_feed",        "target": "minecraft:beacon",           "button": "right", "action": "beacon_feed", "predicate": "is_beacon_ore" },

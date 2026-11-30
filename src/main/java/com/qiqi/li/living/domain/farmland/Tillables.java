@@ -74,7 +74,8 @@ public final class Tillables {
     public static boolean canTillWith(ItemStack trigger, ItemStack target) {
         if (!LivingItemManager.isLivingItem(trigger)) return false;
         if (!LivingItemManager.isLivingItem(target)) return false;
-        return isHoeLike(trigger) && tilledResultOf(target) != null;
+        return isHoeLike(trigger) && tilledResultOf(target) != null
+            && !com.qiqi.li.living.api.LivingItemFunction.hasPlantedCrop(target);
     }
 
     /**

@@ -28,7 +28,7 @@ import net.minecraft.network.chat.Component;
  * <p>事件在<span>已按 (leftPos, topPos) 平移</span>的位姿里触发（原版与照抄型界面皆然）
  * ⇒ 位姿重置与 Z 抬升统一由 {@link GuiOverlays} 协议代管（2026-11-14 起，取代各自手选 Z），
  * 本类只做两族分流：地图 / HUD / 种植提示走覆盖层族（盖住一切内容），
- * 活耕地生长槽大图 / 活活塞伸缩态走槽位级族（夹在槽位物品与数量文字之间）。
+ * 活耕地生长槽大图 / 活树苗的上槽小苗 / 活活塞伸缩态走槽位级族（夹在槽位物品与数量文字之间）。
  * 两族内部一律用屏幕绝对坐标（{@code leftPos + slot.x}），不自行碰 Z。</p>
  */
 public final class LivingContainerOverlay {
@@ -46,6 +46,7 @@ public final class LivingContainerOverlay {
         });
         GuiOverlays.paintSlotLevel(guiGraphics, () -> {
             LivingFarmlandOverlay.render(guiGraphics, screen);
+            LivingSaplingSeedDecorator.renderGrowthSlots(guiGraphics, screen);
             LivingPistonOverlay.render(guiGraphics, screen);
         });
     }

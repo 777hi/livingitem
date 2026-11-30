@@ -152,6 +152,7 @@ public class LivingItem {
         com.qiqi.li.living.domain.tnt.TntComponents.REG.register(modEventBus);
         com.qiqi.li.living.domain.tnt.TntComponents.ATTACH_REG.register(modEventBus);
         com.qiqi.li.living.domain.farmland.FarmlandComponents.REG.register(modEventBus);
+        com.qiqi.li.living.domain.sapling.SaplingComponents.REG.register(modEventBus);
         com.qiqi.li.living.domain.furnace.FurnaceComponents.REG.register(modEventBus);
         com.qiqi.li.living.domain.brewing.BrewingStandComponents.REG.register(modEventBus);
         com.qiqi.li.living.domain.hopper.HopperComponents.REG.register(modEventBus);
@@ -312,6 +313,7 @@ public class LivingItem {
         com.qiqi.li.living.domain.piston.PistonRegistration.register();   // 活活塞（推 / 拉 / 机械压送）
         PowerRegistration.register();
         FarmlandRegistration.register();
+        com.qiqi.li.living.domain.sapling.SaplingRegistration.register();
         ToolRegistration.register();
         MapRegistration.register();
         BeaconRegistration.register();    // 活信标（Phase 1：仅功能骨架，光束为纯客户端渲染）
@@ -351,6 +353,8 @@ public class LivingItem {
     @SubscribeEvent
     public void onServerTick(ServerTickEvent.Pre event) {
         var server = event.getServer();
+        com.qiqi.li.living.domain.sapling.LivingSaplingFunction.beginTick();
+        com.qiqi.li.living.domain.sapling.LivingSaplingFunction.drainSamples(server);
 
         // 跨维度登记表清零（⚠️ 必须在这里、玩家循环【之前】——两张登记表都是全服一张
         // （PLAYER 宿主的上报就来自下面的玩家循环），而它们的 flush 是逐维度调用的；

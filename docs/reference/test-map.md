@@ -74,6 +74,7 @@ src/test/java/com/qiqi/li/
 │       ├── ClientMenuSlotsTest.java  # 纯映射接缝；lambda 提供已知显示槽映射，不验证客户端 Mixin 或屏幕解包。
 │       └── LivingChestTabSearchTest.java  # 活箱子标签页搜索过滤的纯函数单测（LivingChestTabSearch）。
 ├── living/
+│   ├── SaplingPlacementMixinTest.java  # 驱动真实 ItemStack.useOn 和 NeoForge 审批；仅替换世界存储与树苗结算。
 │   ├── api/
 │   │   ├── ActivationHookTest.java  # ⚠️ 源码无类注释
 │   │   ├── ActivationRuleConfigTest.java  # ⚠️ 源码无类注释
@@ -142,7 +143,8 @@ src/test/java/com/qiqi/li/
 │   │   ├── ItemFormSlotSyncTest.java  # 物品形态容器（活背包）的槽位直发通道（2026-10-31，活水车转向不刷新的根因修复）。
 │   │   ├── MenuSlotOwnersTest.java  # 「菜单槽 → 容器位置」解析守卫（契约 I-C5 / 专题 S3 / `D-container-09`）。
 │   │   ├── PlayerFluidDataPersistenceTest.java  # 玩家路径的流体落盘守卫（2026-10-07）—— 覆盖 CONTAINER_FLUID_DATA_PLAYER（ Map&lt;容器键, 数据&gt; ）的 「有源写回 / 变空移除 / 重进不复活…
-│   │   └── SimpleContainerContextTest.java  # SimpleContainerContext 的单元测试。
+│   │   ├── SimpleContainerContextTest.java  # SimpleContainerContext 的单元测试。
+│   │   └── StorageSlotsTest.java  # ⚠️ 源码无类注释
 │   ├── domain/
 │   │   ├── backpack/
 │   │   │   ├── LivingBackpackFunctionTest.java  # LivingBackpackFunction 的守卫（2026-10-22）。
@@ -268,6 +270,12 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── ContainerRedstoneIntegrationTest.java  # 红石驱动链路的端到端测试 —— 走真实 ContainerLivingItemHandler.processContext。
 │   │   │   ├── LivingObserverTest.java  # 活侦测器最终玩法：正面相邻槽语义快照 + 结算后采样 + 原版忙碌窗口。
 │   │   │   └── RedstoneHandlerSetChangedTest.java  # 红石交互 handler 的 就地改写标脏 （2026-10-27 审查 P2，与 IgniteHandler P3-4 同类）： LivingXxxData.set 是就地组件写，NBT 背书 ha…
+│   │   ├── sapling/
+│   │   │   ├── SaplingCaptureTest.java  # ⚠️ 源码无类注释
+│   │   │   ├── SaplingFertilizeInteractionTest.java  # ⚠️ 源码无类注释
+│   │   │   ├── SaplingPlantTest.java  # 每株余额守恒：冻结后的输出、拆堆、返还，以及未确认写入止付。
+│   │   │   ├── SaplingSamplesTest.java  # ⚠️ 源码无类注释
+│   │   │   └── SaplingVanillaCaptureTest.java  # ⚠️ 源码无类注释
 │   │   ├── sponge/
 │   │   │   ├── LivingSpongeAbsorbTest.java  # 活海绵吸收（第二段）——四邻直吸 + 逐源原子的行为契约 （设计稿 活海绵 §2.2 / §9.4 规则 1~5、8、10、11）。
 │   │   │   ├── LivingSpongeDataTest.java  # LivingSpongeData 的干/湿不变量与落盘 CODEC（设计稿 活海绵 §2.1）。

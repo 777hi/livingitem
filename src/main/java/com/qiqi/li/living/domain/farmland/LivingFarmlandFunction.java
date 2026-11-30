@@ -66,6 +66,11 @@ public class LivingFarmlandFunction implements LivingItemFunction {
     }
 
     @Override
+    public boolean hasCrop(ItemStack stack) {
+        return stack.is(Items.FARMLAND) && FarmlandPlantComponent.of(stack).isPlanted();
+    }
+
+    @Override
     public String getFunctionId() {
         return ID;
     }

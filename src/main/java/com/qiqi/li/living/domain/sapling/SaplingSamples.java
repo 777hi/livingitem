@@ -1,0 +1,193 @@
+package com.qiqi.li.living.domain.sapling;
+
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.Map;
+
+import javax.annotation.Nullable;
+
+import com.qiqi.li.living.util.StaticCacheRegistry;
+
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.saveddata.SavedData;
+
+/** 全服共享的采样账本；队列只在服务端线程使用，且从不落盘。 */
+final class SaplingSamples extends SavedData {
+    private static final String DATA_ID = "living_item_sapling_samples";
+    // 生成分支、虚拟基底或记账口径变更时须升版，旧数据不可混入。
+    static final int REVISION = 1;
+    static final int CAPACITY = 64;
+    private static final Factory<SaplingSamples> FACTORY = new Factory<>(SaplingSamples::new, SaplingSamples::load);
+    private static final Map<MinecraftServer, RuntimeState> RUNTIME = Collections.synchronizedMap(new IdentityHashMap<>());
+
+    static {
+        StaticCacheRegistry.onServerStop(SaplingSamples::clear);
+    }
+
+    record Key(Item seed, Block base, boolean mega) {
+        boolean accepts(BlockState state) {
+            return state.is(base) && SaplingProfiles.canPlant(seed, state) && SaplingProfiles.branch(seed, mega) != null;
+        }
+    }
+
+    record Sample(long count, Map<BlockState, Long> totals) {
+        Sample {
+            totals = Map.copyOf(totals);
+        }
+    }
+
+    private record Request(Key key, BlockState base) {}
+
+    private static final class RuntimeState {
+        final ArrayDeque<Request> requests = new ArrayDeque<>();
+        final Map<Key, Integer> pending = new HashMap<>();
+        final RandomSource random = RandomSource.create();
+        @Nullable SaplingSamples ledger;
+        long lastDrainTick = Long.MIN_VALUE;
+    }
+
+    private final Map<Key, Sample> samples = new HashMap<>();
+
+    static boolean hasRoom(MinecraftServer server) {
+        RuntimeState state = RUNTIME.get(server);
+        return state == null || state.requests.size() < CAPACITY;
+    }
+
+    static void enqueue(MinecraftServer server, Key key, BlockState base) {
+        if (!key.accepts(base)) throw new IllegalArgumentException("Invalid sapling sample key or base state");
+        if (!hasRoom(server)) throw new IllegalStateException("Sapling sample queue is full");
+        RuntimeState state = RUNTIME.computeIfAbsent(server, ignored -> new RuntimeState());
+        state.requests.addLast(new Request(key, base));
+        state.pending.merge(key, 1, Integer::sum);
+    }
+
+    static boolean pending(MinecraftServer server, Key key) {
+        RuntimeState state = RUNTIME.get(server);
+        return state != null && state.pending.containsKey(key);
+    }
+
+    @Nullable
+    static Sample sample(MinecraftServer server, Key key) {
+        RuntimeState state = RUNTIME.get(server);
+        return state == null || state.ledger == null ? null : state.ledger.get(key);
+    }
+
+    static boolean ready(MinecraftServer server) {
+        RuntimeState state = RUNTIME.get(server);
+        return state != null && state.ledger != null;
+    }
+
+    static void drain(MinecraftServer server) {
+        RuntimeState state = RUNTIME.computeIfAbsent(server, ignored -> new RuntimeState());
+        // 首次 tick 先装载账本；成熟和交付路径只读内存状态。
+        SaplingSamples ledger = state.ledger;
+        if (ledger == null) {
+            var overworld = server.overworld();
+            if (overworld == null) return;
+            ledger = overworld.getDataStorage().computeIfAbsent(FACTORY, DATA_ID);
+            state.ledger = ledger;
+        }
+        if (state.requests.isEmpty()) return;
+        int tick = server.getTickCount();
+        if (state.lastDrainTick == tick) return;
+        state.lastDrainTick = tick;
+        Request request = state.requests.removeFirst();
+        Key key = request.key();
+        try {
+            var registry = server.registryAccess().registry(Registries.CONFIGURED_FEATURE).orElse(null);
+            if (registry == null) return;
+            var feature = SaplingProfiles.select(key.seed(), key.mega(), registry, state.random);
+            if (feature == null) return;
+            var totals = SaplingCapture.capture(feature, request.base(), state.random);
+            if (!totals.isEmpty()) ledger.add(key, totals);
+        } finally {
+            state.pending.computeIfPresent(key, (ignored, count) -> count == 1 ? null : count - 1);
+        }
+    }
+
+    static void clear(MinecraftServer server) {
+        RUNTIME.remove(server);
+    }
+
+    void add(Key key, Map<BlockState, Long> delta) {
+        if (delta.isEmpty()) return;
+        Sample previous = samples.get(key);
+        Map<BlockState, Long> totals = previous == null ? new HashMap<>() : new HashMap<>(previous.totals());
+        try {
+            long count = previous == null ? 1 : Math.incrementExact(previous.count());
+            delta.forEach((state, amount) -> totals.merge(state, amount, Math::addExact));
+            samples.put(key, new Sample(count, totals));
+            setDirty();
+        } catch (ArithmeticException ignored) {
+            // 溢出时保留整份旧表，不更新分母或个别状态。
+        }
+    }
+
+    @Nullable
+    Sample get(Key key) {
+        return samples.get(key);
+    }
+
+    static SaplingSamples load(CompoundTag tag, HolderLookup.Provider registries) {
+        SaplingSamples ledger = new SaplingSamples();
+        if (tag.getInt("revision") != REVISION) return ledger;
+        for (Tag raw : tag.getList("samples", Tag.TAG_COMPOUND)) {
+            var entry = (CompoundTag) raw;
+            var seed = BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(entry.getString("seed"))).orElse(null);
+            var base = BuiltInRegistries.BLOCK.getOptional(ResourceLocation.tryParse(entry.getString("base"))).orElse(null);
+            if (seed == null || base == null || !entry.contains("mega", Tag.TAG_BYTE)) continue;
+            Key key = new Key(seed, base, entry.getBoolean("mega"));
+            if (!key.accepts(base.defaultBlockState())) continue;
+            long count = entry.getLong("count");
+            if (count <= 0) continue;
+            Map<BlockState, Long> totals = new HashMap<>();
+            var values = entry.getList("totals", Tag.TAG_COMPOUND);
+            for (Tag rawValue : values) {
+                var value = (CompoundTag) rawValue;
+                long amount = value.getLong("amount");
+                var state = BlockState.CODEC.parse(NbtOps.INSTANCE, value.getCompound("state")).result().orElse(null);
+                if (state == null || state.isAir() || amount <= 0 || totals.putIfAbsent(state, amount) != null) break;
+            }
+            if (!totals.isEmpty() && totals.size() == values.size()) ledger.samples.putIfAbsent(key, new Sample(count, totals));
+        }
+        return ledger;
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        tag.putInt("revision", REVISION);
+        ListTag entries = new ListTag();
+        samples.forEach((key, sample) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putString("seed", BuiltInRegistries.ITEM.getKey(key.seed()).toString());
+            entry.putString("base", BuiltInRegistries.BLOCK.getKey(key.base()).toString());
+            entry.putBoolean("mega", key.mega());
+            entry.putLong("count", sample.count());
+            ListTag totals = new ListTag();
+            sample.totals().forEach((state, amount) -> {
+                CompoundTag value = new CompoundTag();
+                value.put("state", BlockState.CODEC.encodeStart(NbtOps.INSTANCE, state).getOrThrow());
+                value.putLong("amount", amount);
+                totals.add(value);
+            });
+            entry.put("totals", totals);
+            entries.add(entry);
+        });
+        tag.put("samples", entries);
+        return tag;
+    }
+}

@@ -94,6 +94,8 @@ public final class GuiInteractionHelper {
 
         InteractionEntry entry = InteractionRegistry.findInteraction(trigger, target, button, onRelease);
         if (entry == null) return false;
+        if (com.qiqi.li.living.domain.sapling.SaplingRegistration.isStorageAction(entry.actionId())
+                && !supportsSaplingStorage(menu, menuSlot)) return false;
         if (AxeStripHandler.ACTION_ID.equals(entry.actionId()) && !supportsAxeStrip(menu, hoveredSlot)) return false;
 
         CompoundTag carriedTag = resolveCarriedTag(menu);
@@ -101,6 +103,16 @@ public final class GuiInteractionHelper {
         send(new GuiInteractionPacket(
             menuSlot, containerSlot, entry.actionId(), carriedTag, menuId));
         return true;
+    }
+
+    private static boolean supportsSaplingStorage(AbstractContainerMenu menu, int serverSlot) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof CreativeModeInventoryScreen) {
+            if (mc.player == null) return false;
+            menu = mc.player.inventoryMenu;
+        }
+        return serverSlot < menu.slots.size()
+            && com.qiqi.li.living.container.StorageSlots.isMenuStorage(menu, menu.getSlot(serverSlot));
     }
 
     static boolean supportsAxeStrip(AbstractContainerMenu menu, Slot slot) {

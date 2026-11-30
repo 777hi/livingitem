@@ -15,9 +15,11 @@ import com.qiqi.li.client.render.LivingFarmlandSeedDecorator;
 import com.qiqi.li.client.render.LivingHopperDecorator;
 import com.qiqi.li.client.render.LivingMapIconDecorator;
 import com.qiqi.li.client.render.LivingRedstoneDecorator;
+import com.qiqi.li.client.render.LivingSaplingSeedDecorator;
 import com.qiqi.li.living.compat.create.CreateCompat;
 import com.qiqi.li.living.domain.redstone.LivingComparatorData;
 import com.qiqi.li.living.domain.redstone.LivingRepeaterData;
+import com.qiqi.li.living.domain.sapling.LivingSaplingFunction;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.resources.ResourceLocation;
@@ -55,6 +57,7 @@ public final class LivingIconRegistry {
     private static final List<LivingIconSpec> SPECS = new ArrayList<>();
 
     private static final LivingDefaultDecorator DEFAULT_DECORATOR = new LivingDefaultDecorator();
+    private static final LivingSaplingSeedDecorator SAPLING_SEED_DECORATOR = new LivingSaplingSeedDecorator();
 
     /**
      * 活酿造台燃料条颜色 —— 取烈焰棒纹理（{@code assets/minecraft/textures/item/blaze_rod.png}）
@@ -458,6 +461,9 @@ public final class LivingIconRegistry {
         for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
             if (!dedicatedItems.contains(item)) {
                 event.register(item, DEFAULT_DECORATOR);
+            }
+            if (LivingSaplingFunction.isBase(item)) {
+                event.register(item, SAPLING_SEED_DECORATOR);
             }
         }
 

@@ -30,6 +30,7 @@ public class PlantCropHandler implements InteractionHandler {
     public static boolean canPlantWith(ItemStack trigger, ItemStack target) {
         if (trigger.isEmpty() || !LivingItemManager.isLivingItem(trigger)) return false;
         if (!CropClassifier.isSeedPlantableOnFarmland(trigger)) return false;
+        if (com.qiqi.li.living.api.LivingItemFunction.hasPlantedCrop(target)) return false;
         return trigger.getCount() >= target.getCount();   // 一堆耕地消耗等量种子
     }
 

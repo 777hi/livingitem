@@ -209,6 +209,10 @@ public class SimpleContainerContext implements TickableContainerContext {
             + "若确需支持，请为它提供稳定键（见本方法的两条合法分支）。");
     }
 
+    IItemHandler storageHandler() {
+        return handler;
+    }
+
     @Override
     public int getSize() {
         return handler.getSlots();
