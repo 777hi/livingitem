@@ -273,6 +273,7 @@ src/test/java/com/qiqi/li/
 │   │   │   └── RedstoneHandlerSetChangedTest.java  # 红石交互 handler 的 就地改写标脏 （2026-10-27 审查 P2，与 IgniteHandler P3-4 同类）： LivingXxxData.set 是就地组件写，NBT 背书 ha…
 │   │   ├── sapling/
 │   │   │   ├── SaplingCaptureTest.java  # ⚠️ 源码无类注释
+│   │   │   ├── SaplingCaptureWorldApiTest.java  # 虚拟世界的 WorldGenLevel 白名单 —— 挡住一个方法，整棵树的采集就作废。
 │   │   │   ├── SaplingFertilizeInteractionTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── SaplingPlantTest.java  # 每株余额守恒：冻结后的输出、拆堆、返还，与活耕地同款的 produce 记账。
 │   │   │   ├── SaplingProfileDerivationTest.java  # 生成分支现在从方块自身读（GrowerAccess），不再有一张手抄表。

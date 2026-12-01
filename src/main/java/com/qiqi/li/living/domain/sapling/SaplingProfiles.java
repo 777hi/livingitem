@@ -78,14 +78,15 @@ final class SaplingProfiles {
     }
 
     /** 从方块自身推导生成分支 —— 原版把结构放在私有字段里，见 {@link GrowerAccess}。
-     *  两条分支都为空（不是这几类方块、或字段读不到）时返回 {@code null}。 */
+     *
+     *  <p>⚠️ 两条分支都为空的 {@code TreeGrower} 是合法存在的（例如暮色的
+     *  {@code StructureTreeGrower}：它把 {@code growTree} 整个改写成放一个结构，四个 Optional
+     *  全是空）。这种方块仍然**算种子**，好让试种闸门给出明确的「种不出来」；
+     *  如果在这里返回 null，它就会从「被拒绝」退化成「点了没反应」。</p> */
     @Nullable
     private static Profile derive(Block block) {
         GrowerAccess.Snapshot snapshot = GrowerAccess.of(block);
-        if (snapshot == null) return null;
-        Branch ordinary = branchOf(snapshot, false);
-        Branch mega = branchOf(snapshot, true);
-        return ordinary == null && mega == null ? null : new Profile(ordinary, mega);
+        return snapshot == null ? null : new Profile(branchOf(snapshot, false), branchOf(snapshot, true));
     }
 
     @Nullable
@@ -151,7 +152,10 @@ final class SaplingProfiles {
         Profile profile = profile(seed);
         if (profile == null || count <= 0) return Optional.empty();
         if (profile.mega() != null && count % 4 == 0) return Optional.of(true);
-        return profile.ordinary() != null ? Optional.of(false) : Optional.empty();
+        if (profile.ordinary() != null) return Optional.of(false);
+        // 两条分支都空（结构树一类）：放行一次单株尝试，让试种闸门拒绝并给出提示；
+        // 只有「仅巨树」的种子才继续要求 4 株。
+        return profile.mega() == null ? Optional.of(false) : Optional.empty();
     }
 
     @Nullable

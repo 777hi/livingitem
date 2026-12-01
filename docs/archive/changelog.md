@@ -15,6 +15,13 @@
 
 ---
 
+## 2026-12-02
+
+- 🐛 **活树苗：暮色森林三种树苗的失败拆解** —— 实机试种三种树苗都「种不了」，日志显示是两类完全不同的原因：
+  - **矿石 / 时光树苗（配置树）**：`debug.log` 记 `虚拟采样中止：…（isOutsideBuildHeight）`。暮色的树 feature 先做高度守卫 `world.isOutsideBuildHeight(y)`，代理没实现该方法就直接 abort，整份采集作废。虚拟世界补上 `isOutsideBuildHeight`（`BlockPos` / `int` 两个重载）与 NeoForge `ILevelReaderExtension#isAreaLoaded`（合成区域恒为「已加载」）。
+  - **高大暮色橡树树苗（结构树）**：`StructureTreeGrower` 继承 `TreeGrower`（暮色用 access transformer `public-f` 去掉 final 后才允许继承），并把 `growTree` 整个改写成放一个**结构**，四个 Optional 全空 ⇒ 推导不出任何分支、`isSeed` 为假、点击毫无反应。改为「有 grower 但没分支」也算种子：`mode` 放行一次单株尝试，交给试种闸门给出明确的拒绝提示，而不是静默。
+  - 新增 `SaplingCaptureWorldApiTest`：用只调 `isOutsideBuildHeight` + `isAreaLoaded` 的假 feature 钉住「这两个方法不该让采集作废」，修复前必红。
+
 ## 2026-12-01
 
 - ⚡ **活树苗：识别层接进运行时 + 试种闸门** —— ① 删掉 14 条手抄 `PROFILES`，`isSeed` 从物品白名单改为**结构判据**（方块自带生成分支即算种子），模组只要仍用原版那三类方块就自动纳入；`select` 不再校验 feature 类型 —— 模组完全可能指向自定义 `Feature`，「类型对不对」交给试种用实际结果回答。分支按方块缓存（注册后不再变）。② **试种闸门**：扣种之前先跑一次真采样，成功才允许种，失败当场拒绝并给一条动作栏提示（只在「刚试出来」那次提示，之后静默）—— 把失败从「熬完一个生长周期、成熟时才发现没样本、退种」提前到点击那一刻。成功的那次采样同时作为首份样本记账，不为同一次种植采两遍。结论按 `(种子, 巨树)` 缓存在服务端内存。③ `SaplingCapture.abort(原因)` 记下被哪个方法/预算挡住，DEBUG 可见 —— 这是扩代理白名单的第一份数据。④ 新增 `SaplingTrialTest`（采样为空拒种并缓存 / 缺 feature 拒种 / 缺注册表放行，环境异常不赖玩家）与重写后的 `SaplingProfileDerivationTest`（橡木花变体、云杉巨树共用概率、深色橡木只有巨树、单分支四种各一例）；全量 2650 条通过。

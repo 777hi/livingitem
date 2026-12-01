@@ -131,6 +131,13 @@ final class SaplingCapture implements InvocationHandler {
         return switch (method.getName()) {
             case "getMinBuildHeight" -> MIN_Y;
             case "getMaxBuildHeight" -> MAX_Y;
+            case "isOutsideBuildHeight" -> {
+                // 两个重载（BlockPos / int）。暮色的树 feature 用它做高度守卫。
+                int y = args[0] instanceof BlockPos pos ? pos.getY() : (Integer) args[0];
+                yield y < MIN_Y || y >= MAX_Y;
+            }
+            // NeoForge 的 ILevelReaderExtension 默认方法：合成世界的这一片区域始终「已加载」。
+            case "isAreaLoaded" -> true;
             case "getHeight" -> {
                 if (method.getParameterCount() != 0) throw abort();
                 yield MAX_Y - MIN_Y;

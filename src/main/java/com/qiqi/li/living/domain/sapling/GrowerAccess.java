@@ -20,10 +20,15 @@ import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
  * <p><b>为什么要这一层</b>：原版把生成分支存在两个地方，都是私有字段 ——
  * {@code SaplingBlock.treeGrower}（以及 {@code TreeGrower} 里那七个字段）、
  * {@code MushroomBlock.feature} / {@code FungusBlock.feature}。NeoForge 没有提供任何读取它们的
- * 公开接口（2026-12-01 核对：{@code TreeGrower} 是 final、字段全 private，注册表 codec
- * 只按名字查表，没有可用分发路径）。所以只能自己读，而「自己读」有两种实现：
+ * 公开接口（2026-12-01 核对：{@code TreeGrower} 原版是 {@code final}、字段全 private，注册表
+ * codec 只按名字查表，没有可用分发路径）。所以只能自己读，而「自己读」有两种实现：
  * 生产走 L4 的 accessor mixin（字段消失 = 启动期报错，失败是响的），
  * 单元测试走反射（JUnit 里 mixin 不生效，静默失败是可接受的，因为测试会红）。</p>
+ *
+ * <p>⚠️ <b>第三方可以继承 {@code TreeGrower}</b>：暮色森林用 access transformer
+ * （{@code public-f net.minecraft.world.level.block.grower.TreeGrower}）把它去 final 后写了
+ * {@code StructureTreeGrower}。我们的 mixin 作用在父类上，子类通过继承拿到 {@link Fields}，
+ * 所以这类自定义 grower 照样读得到 —— 只是它四个 Optional 全空，推导出「没有分支」。</p>
  *
  * <p><b>契约放在这一层</b>：mixin 只能声明在 L4，而 L3 的 {@link SaplingProfiles} 要用这份数据 ——
  * 所以由 L3 定义接口、L4 实现（依赖倒置），而不是 L3 反向依赖 mixin 包。</p>
