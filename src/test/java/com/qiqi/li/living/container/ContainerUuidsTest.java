@@ -62,7 +62,7 @@ class ContainerUuidsTest {
         ItemStack original = shulker();
         UUID originalUuid = ContainerUuids.getOrCreateItem(original);
 
-        // ✅ 正确复制：先 strip 再 copy（精妙 cloneBackpack 的做法）
+        // ✅ 正确复制：先 strip 再 copy
         ContainerUuids.stripForCopy(original);
         ItemStack safeCopy = original.copy();
         UUID copyUuid = ContainerUuids.getOrCreateItem(safeCopy);

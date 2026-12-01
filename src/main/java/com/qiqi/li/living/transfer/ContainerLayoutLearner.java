@@ -33,22 +33,20 @@ import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
  *   <li>按 {@code y} 分组，每组一行</li>
  *   <li>要求每行格数相同（= 列数）</li>
  *   <li>要求每行内 {@code x} 等间距</li>
- *   <li>任一条不满足 ⇒ <b>不学</b>（熔炉的 L 形 / 酿造台的 2-2-1 / 精妙背包的升级槽污染都在此列）</li>
+ *   <li>任一条不满足 ⇒ <b>不学</b>（熔炉的 L 形 / 酿造台的 2-2-1 / 带升级槽的背包都在此列）</li>
  * </ul>
  *
  * <h3>⚠️ 两个已证实的局限（写在这里，别忘）</h3>
  * <ol>
  *   <li><b>菜单坐标可能不是玩家看到的那份。</b>坐标是 {@code Slot} 的 public 字段，
- *       <b>客户端 Screen 可以随便重排它</b>。实例：fxntstorage 的
- *       {@code AbstractStorageBoxScreen#initializeSlots()} 在客户端把槽位重排成
- *       {@code SLOTS_PER_ROW = 12} 列并竖向滚动，而服务端菜单里仍是
- *       {@code x = 序号×18, y = 0} 的一横排。⇒ 对这类模组，学到的是<b>服务端原始坐标</b>
- *       的列数，未必等于玩家所见。治不了（没有通用 API 问“你看到的布局是什么”），
+ *       <b>客户端 Screen 可以随便重排它</b>。实例：有的模组在客户端把槽位重排成
+ *       十几列并竖向滚动，而服务端菜单里仍是 {@code x = 序号×18, y = 0} 的一横排。
+ *       ⇒ 对这类模组，学到的是<b>服务端原始坐标</b>的列数，未必等于玩家所见。治不了（没有通用 API 问“你看到的布局是什么”），
  *       只能接受：多数模组不重排，那时服务端坐标就是真相。</li>
  *   <li><b>拿不到容器身份就学不了。</b>键需要 {@code (BE id, 槽数)}，而菜单槽的
  *       {@code container} 只有是<b>方块实体</b>时才给得出 id。用 NeoForge 官方
  *       {@code SlotItemHandler} 的模组（它的 container 是共享静态空容器）⇒ 学不了，
- *       除非给它注册菜单解析器（{@code MenuSlotOwners}）。实例：fxntstorage 全部容器。</li>
+ *       除非给它注册菜单解析器（{@code MenuSlotOwners}）。</li>
  * </ol>
  *
  * <h3>与规则表的关系</h3>

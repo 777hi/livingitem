@@ -709,14 +709,13 @@ public class SimpleContainerContext implements TickableContainerContext {
      * 这个<b>玩家物品栏</b>槽是不是被菜单方锁住了（玩家拿不走它）。
      *
      * <p>原版玩家物品栏槽恒可拿；只有第三方菜单会给自己的「锚点物品」套一个
-     * {@code mayPickup → false} 的槽。精妙背包 GUI 的「背包本体」槽就是这种
-     * （{@code StorageContainerMenuBase#addStorageItemSafeSlot}）—— 那个槽在菜单里的
-     * 编号就是它的 {@code storageItemSlotNumber}。</p>
+     * {@code mayPickup → false} 的槽。联动模组背包 GUI 的「背包本体」槽就是这种
+     * —— 那个槽在菜单里的编号就是它的 storage item 槽位号。</p>
      *
      * <p><b>为什么锁住的槽不能由我们同步</b>：它的内容不归我们管（我们既改不动它，
      * 也不该替菜单方宣布「它空了」）。2026-10-28 真机：背包本体离开物品栏时我们把
-     * 那个槽同步成空栈，精妙客户端 {@code BackpackWrapper.cacheSlotNumbers} 把
-     * {@code AirItem} 硬转成 {@code BackpackItem} ⇒ {@code ClassCastException} 断线
+     * 那个槽同步成空栈，第三方客户端把空栈硬转成自己的背包物品类型
+     * ⇒ {@code ClassCastException} 断线
      * （上游 bug，但空栈是我们发的）。菜单方自己的处理是<b>关界面</b>
      * （{@code hasSomethingMessedWithStorage}），交给它，别抢。</p>
      *

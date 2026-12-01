@@ -52,7 +52,7 @@ public final class LivingComponents {
      * <p>三种宿主各存一份，指向同一个 UUID：</p>
      * <ul>
      *   <li><b>方块容器</b>：BE 附件（{@code container/ContainerUuids} 读写）</li>
-     *   <li><b>物品形态容器</b>：本组件（潜影盒 / 精妙背包物品上）</li>
+     *   <li><b>物品形态容器</b>：本组件（潜影盒与联动模组的背包物品上）</li>
      *   <li><b>容器级数据</b>：SavedData 按这个 UUID 索引</li>
      * </ul>
      *

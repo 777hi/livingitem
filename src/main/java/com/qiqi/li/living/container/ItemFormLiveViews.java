@@ -25,7 +25,7 @@ import net.neoforged.neoforge.items.IItemHandler;
  *       背包被放进不 tick 的容器 / 玩家退出后，条目在 {@link #TTL_MS} 后失效 ⇒ 取不到货。</li>
  *   <li><b>不持久化</b>：重启后靠重新 tick 建立；停服清空。</li>
  *   <li><b>创造模式复制的背包共享 UUID</b> ⇒ 两个实例都登记、后写覆盖先写
- *       （与精妙背包本身「中键复制共享 UUID」同源，已知取舍）。</li>
+ *       （与物品本身「中键复制共享 UUID」的行为同源，已知取舍）。</li>
  * </ul>
  */
 public final class ItemFormLiveViews {

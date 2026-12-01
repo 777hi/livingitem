@@ -53,7 +53,7 @@ public final class WaterRegistration {
         ContainerTickHooks.register(new ContainerFluidWriteback());
         ContainerTickHooks.register(new ContainerStressWriteback());
 
-        // 容器级数据的第三方交接（2026-10-21）：破坏/放置之外，模组自己搬走容器时（如精妙蹲下拾取）
+        // 容器级数据的第三方交接（2026-10-21）：破坏/放置之外，模组自己搬走容器时（如蹲下拾取）
         // 也要把流体搬过去 —— 与破坏路径共用 ContainerDataMigration.moveOut / moveIn 同一份实现。
         // ⚠️ 必须写**匿名类**而不是方法引用：`ContainerDataMigration::moveOut` 只会覆盖 moveOut，
         //    另一个方向会静默失效（2026-10-21 真机三连失败的真凶，见 Mover 的 javadoc）。

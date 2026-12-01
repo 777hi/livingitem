@@ -22,7 +22,7 @@ import net.neoforged.neoforge.attachment.IAttachmentHolder;
  *
  * <p>守的是「时机与搬运解耦」这条设计本身：</p>
  * <ol>
- *   <li><b>捕获 → 交接</b>能把数据搬到目标物品（精妙蹲下拾取的核心路径）；</li>
+ *   <li><b>捕获 → 交接</b>能把数据搬到目标物品（第三方蹲下拾取的核心路径）；</li>
  *   <li><b>没有捕获 / 目标为空</b> ⇒ 一个 Mover 都不该跑（否则会往空气里搬）；</li>
  *   <li><b>一个 Mover 抛异常不连累其它</b>（流体炸了，相位照搬）；</li>
  *   <li><b>每次 capture 都先清残留</b>（上一次 RETURN 没执行也不会串味）。</li>
@@ -165,13 +165,13 @@ class ContainerHandoffTest {
     }
 
     @Test
-    @DisplayName("暂存的是副本：源栈被 shrink 后仍能恢复（精妙 tryPlace 会就地消耗手持栈）")
+    @DisplayName("暂存的是副本：源栈被 shrink 后仍能恢复（第三方 tryPlace 会就地消耗手持栈）")
     void stageRestore_copiesStack_soShrinkDoesNotLoseData() {
         ItemStack source = new ItemStack(Items.SHULKER_BOX);
         source.set(DataComponents.CUSTOM_NAME, Component.literal("still-here"));
 
         ContainerHandoff.stageRestore(source);
-        source.shrink(1);   // 模拟精妙 tryPlace 末尾的 getItemInHand().shrink(1)
+        source.shrink(1);   // 模拟第三方 tryPlace 末尾的 getItemInHand().shrink(1)
         assertTrue(source.isEmpty(), "前置：源栈已被消耗");
 
         AtomicInteger calls = new AtomicInteger();

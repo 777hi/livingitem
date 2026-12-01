@@ -39,7 +39,7 @@ import java.util.List;
  *
  * <p>⚠️ <b>渲染不在这里</b>（2026-10-29 迁出）：展开地图 / 方向配置 HUD / 种植提示 / 生长槽大图
  * 原先都注入本类的 {@code render} TAIL，但「照抄一份 {@code super.render}」的第三方界面
- * （如精妙背包 {@code StorageScreenBase.render → renderSuper}）从不调用父实现
+ * （例如重写 {@code render} 时把 {@code super.render} 抄一份、另起名 {@code renderSuper}）从不调用父实现
  * ⇒ 注入字节码永远不执行 ⇒ 那类 GUI 里这些叠加层全都不渲染。
  * 现已统一挂到 {@code ContainerScreenEvent.Render.Foreground}
  * （见 {@link com.qiqi.li.client.render.LivingContainerOverlay}）。</p>

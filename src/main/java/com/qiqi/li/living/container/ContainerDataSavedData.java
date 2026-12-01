@@ -29,7 +29,7 @@ import com.qiqi.li.living.api.LivingMod;
  * 按**容器 UUID** 索引，全局一份。
  *
  * <h3>为什么需要它</h3>
- * <p>物品形态容器（精妙背包 / 潜影盒）<b>没有 BE 可挂附件</b> ⇒ {@code getDataHosts()}
+ * <p>物品形态容器（潜影盒与联动模组的背包）<b>没有 BE 可挂附件</b> ⇒ {@code getDataHosts()}
  * 为空 ⇒ {@link ContainerContext#persist} 的 default 路径写不进去 ⇒ 数据只在内存表，
  * LRU 一回收就丢。本类是它的档案柜。</p>
  *
@@ -40,10 +40,10 @@ import com.qiqi.li.living.api.LivingMod;
  *   缓存   CONTAINER_DATA  内存表，按 cuuid 键                ← 热数据，LRU 可弃
  * </pre>
  *
- * <h3>参考实现：精妙背包的 {@code BackpackStorage}</h3>
- * <p>同款思路的成熟实现（{@code libs/src/SophisticatedBackpacks-1.21.x}），借了四条：</p>
+ * <h3>参考实现：同类模组的物品容器存储</h3>
+ * <p>同款思路的成熟实现，借了四条：</p>
  * <ol>
- *   <li><b>存 Overworld 的 DataStorage、文件名 = mod id</b> ⇒ 全局一份不分维度
+ *   <li><b>存 Overworld 的 DataStorage、文件名 = 模组 id</b> ⇒ 全局一份不分维度
  *       （容器会跨维度被带走）</li>
  *   <li>{@code Map<UUID, CompoundTag>} + {@code computeIfAbsent} + {@code setDirty()}
  *       （MC 自己的保存周期落盘，无需自管策略）</li>
@@ -52,7 +52,7 @@ import com.qiqi.li.living.api.LivingMod;
  *       GUI 数据走网络包同步轨 ⇒ 不清也不脏</li>
  * </ol>
  *
- * <h3>与精妙的差别</h3>
+ * <h3>与参考实现的差别</h3>
  * <ul>
  *   <li>值是<b>按 key 编码的 NBT</b> 而不是裸 CompoundTag：哪个 key 能进来由
  *       {@link ContainerDataKey#isSaved()} 判（attachment 与 codec 都声明了）——
@@ -61,7 +61,7 @@ import com.qiqi.li.living.api.LivingMod;
  * </ul>
  *
  * <p>⚠️ <b>线程</b>：只在服务端主线程读写（SavedData 的约定）；客户端返回空壳副本。
- * 探测用 {@link SidedThreadGroups#SERVER}（与精妙同款判据，不触发类加载）。</p>
+ * 探测用 {@link SidedThreadGroups#SERVER}（按线程名判据，不触发类加载）。</p>
  */
 public final class ContainerDataSavedData extends SavedData {
 

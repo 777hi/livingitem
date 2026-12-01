@@ -83,8 +83,8 @@ public final class FluidFlowServerSync {
         // ⇒ 必须在循环外问一次。
         //
         // ⚠️ 2026-10-23 真机实录：这段原本放在下面的逐槽循环里 ⇒ 同一个菜单被问 N 遍
-        // （N = 菜单槽位数，实测 60 次）。每次都会调到精妙的
-        // `BackpackContext.Item#getBackpackWrapper`，而锚点失效时它**每次都打一条 ERROR**
+        // （N = 菜单槽位数，实测 60 次）。每次都会调到第三方菜单解析器的
+        // 背包 wrapper 解析，而锚点失效时它**每次都打一条 ERROR**
         // ⇒ 关一次界面刷 60 条别人家的错误日志。更糟的是那 60 次里没有一次能解析出容器
         // （锚点失效 ⇒ 全部返回 null）⇒ 纯浪费。
         com.qiqi.li.living.container.ItemFormContainers.Handle itemForm =

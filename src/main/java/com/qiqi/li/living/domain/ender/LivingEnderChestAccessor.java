@@ -377,7 +377,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
                 //
                 // ⚠️ 曾经这里 reoffer 把条目放回队尾。后果：方块被搬走后 BE 永远不在
                 //    ⇒ 条目永远留在队里，每轮都在它身上失败一次；只有一条路由时
-                //    该频道彻底不出货（2026-10-29 真机：精妙背包被拾取后活末影箱停摆）。
+                //    该频道彻底不出货（2026-10-29 真机：物品形态容器被拾取后活末影箱停摆）。
                 LOGGER.debug("LivingEnderChestAccessor: extract source gone, drop route key={}, pos={}, entryKey={}",
                     channelKey, entry.sourcePos(), entry.containerKey());
                 return ItemStack.EMPTY;

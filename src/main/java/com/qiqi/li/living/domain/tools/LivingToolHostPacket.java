@@ -39,7 +39,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * <h3>为什么宿主键有三种（2026-10-26，活背包 6.1）</h3>
  * <p>原来只有 {@code BlockPos} —— 物品形态容器（活背包）没有方块位置，于是整条通道
  * 对它不可达，背包里的活工具在世界里<b>完全不可见</b>。而它的内容客户端也读不到：
- * 精妙的内容在服务端 {@code BackpackStorage}（SavedData），客户端只有一份按需填充的副本
+ * 物品形态容器的内容在服务端 SavedData，客户端只有一份按需填充的副本
  * ⇒ <b>没有"客户端自己算"这条路</b>，只能由服务端下发。</p>
  *
  * <p>⇒ 键扩成三种，位置由服务端给（物品形态的锚点来自

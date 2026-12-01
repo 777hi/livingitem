@@ -36,7 +36,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
  * 那等于把核心绑在某个模组的 API 形状上（曾为某个第三方容器内置过 {@code getBlockPosition} 反射，已删除）。</p>
  *
  * <p>难兼容的模组走<b>联动模块</b>（{@code living/compat/<mod>/}），由模块自己
- * {@link #registerMenuResolver 注册}，并受 {@code ModList.isLoaded} 门控 —— 与 Create / Sable
+ * {@link #registerMenuResolver 注册}，并受 {@code ModList.isLoaded} 门控 —— 与既有联动模块
  * 的软依赖同构。模组改 API 时只有该联动模块失效，核心与其它模组不受牵连。</p>
  *
  * <h3>两级解析（都是可靠来源）</h3>

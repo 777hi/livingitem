@@ -11,7 +11,7 @@ import javax.annotation.Nullable;
  */
 public enum SaplingRejection {
 
-    /** 有 {@code TreeGrower} 但四个 Optional 全空 —— 生长路径被方块自己改写（如暮色的结构树）。 */
+    /** 有 {@code TreeGrower} 但四个 Optional 全空 —— 生长路径被方块自己改写（改成放结构）。 */
     NO_BRANCH("livingitem.sapling.reject.no_branch"),
 
     /** 只在 {@code #minecraft:saplings} 里，读不到生成器 —— 自定义方块类，够不着它的生长配置。 */

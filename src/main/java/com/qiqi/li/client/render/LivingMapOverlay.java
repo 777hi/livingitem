@@ -26,10 +26,10 @@ import org.joml.Matrix4f;
  * 合成一张大图铺满那一片槽位（{@link LivingMapLayout} 负责找布局，本类负责画）。
  *
  * <h3>为什么挂在 {@code ContainerScreenEvent.Render.Foreground} 而不是 {@code render} 的 Mixin</h3>
- * <p>2026-10-29 真机：精妙背包界面里展开地图<b>完全不渲染</b>。根因同活流体那次
- * （2026-10-19，见 {@link ContainerFluidOverlay}）：精妙核心的
- * {@code StorageScreenBase.render} 把 {@code super.render} <b>抄了一份</b>
- * （{@code renderSuper}）而从不调用父实现 ⇒ 注入在 {@code AbstractContainerScreen.render}
+ * <p>2026-10-29 真机：某些模组容器界面里展开地图<b>完全不渲染</b>。根因同活流体那次
+ * （2026-10-19，见 {@link ContainerFluidOverlay}）：它们的 {@code render}
+ * 把 {@code super.render} <b>抄了一份</b>（另起名 {@code renderSuper}）
+ * 而从不调用父实现 ⇒ 注入在 {@code AbstractContainerScreen.render}
  * 里的字节码永远不执行。改挂 NeoForge 的容器界面渲染事件，原版与照抄型第三方界面都会发。</p>
  *
  * <p>⚠️ <b>坐标</b>：该事件在<span>已按 (leftPos, topPos) 平移</span>的位姿里触发（两类界面皆然），

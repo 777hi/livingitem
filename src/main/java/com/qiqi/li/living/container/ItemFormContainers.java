@@ -16,9 +16,9 @@ import net.neoforged.neoforge.items.IItemHandler;
  * 「<b>物品形态容器</b>」的注册口（2026-10-22，活背包 / `D-container-13`）。
  *
  * <h3>为什么需要它</h3>
- * <p>物品形态容器（精妙背包 / 潜影盒）的内容不在 {@code ItemHandler.BLOCK} 能力面上
- * —— 它由各模组自己实现（精妙的 {@code BackpackInventoryHandler} 是标准
- * {@link IItemHandler}，但我们拿不到它）。核心不认识这些模组类型（`D-container-09`）
+ * <p>物品形态容器（潜影盒与联动模组背包）的内容不在 {@code ItemHandler.BLOCK} 能力面上
+ * —— 它由各模组自己实现，标准 {@link IItemHandler} 的实现类不可枚举，我们拿不到。
+ * 所以核心不认识这些模组类型（`D-container-09`）
  * ⇒ 由<b>联动模块注册一个来源</b>，活背包功能只问来源要 handler。</p>
  *
  * <h3>两个问题分开答</h3>
@@ -40,7 +40,7 @@ public final class ItemFormContainers {
         /**
          * 取内容读写视图；拿不到返回 {@code null}（未初始化 / 结构变了）。
          *
-         * <p>⚠️ 调用方每 tick 调一次，实现方应自己缓存（精妙 wrapper 自带缓存）。</p>
+         * <p>⚠️ 调用方每 tick 调一次，实现方应自己缓存。</p>
          */
         @Nullable
         IItemHandler contentHandler(ItemStack stack);
@@ -51,8 +51,8 @@ public final class ItemFormContainers {
          * <p>为什么需要它：物品形态容器没有 BE / 没有菜单 / 没注册规则 ⇒
          * {@code SimpleContainerContext#getWidth()} 三层推断全不命中，只能靠
          * {@code resolveColumns(slotCount)} 启发式猜。而那个启发式会猜错 ——
-         * 精妙背包装 2 个占列升级（电池 / 流体罐，各占 2 列）后存储槽变成
-         * {@code 行数 × (9 − 占列数)}，54 格背包是 30 格 ⇒ 启发式选 10，真值 5
+         * 背包装上占列升级（电池 / 流体罐，各占 2 列）后存储槽变成
+         * {@code 行数 × (9 − 占列数)}，54 格被压成 30 格 ⇒ 启发式选 10，真值 5
          * ⇒ 邻居判定 / 流体渲染 / 漏斗传输全线错位。</p>
          *
          * <p>⇒ 能给出权威值的来源就该给，别让核心猜。</p>
@@ -68,7 +68,7 @@ public final class ItemFormContainers {
          * {@link #columns(ItemStack)} 答前者，本方法答后者。列数同样随升级变化
          * （储罐 / 电池各占 2 列），而方块形态拿不到 {@link #columns(ItemStack)} 这条路 ——
          * {@code SimpleContainerContext#getWidth()} 的规则表 / 已知类型表 / 启发式三层
-         * 对第三方 BE 全不命中 ⇒ 放置态一律掉到启发式，精妙背包装储罐后 30 槽被猜成
+         * 对第三方 BE 全不命中 ⇒ 放置态一律掉到启发式，装了储罐的背包 30 槽被猜成
          * 10 列（真值 5）⇒ 邻居判定 / 流体渲染 / 漏斗传输全线错位。</p>
          *
          * <p>⇒ 与 {@link #columns(ItemStack)} 同一条原则：能给出权威值的来源就给，

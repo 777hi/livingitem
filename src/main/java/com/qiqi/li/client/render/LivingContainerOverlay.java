@@ -19,8 +19,8 @@ import net.minecraft.network.chat.Component;
  *
  * <h3>挂点：{@code ContainerScreenEvent.Render.Foreground}</h3>
  * <p>这四项原先都注入在 {@code AbstractContainerScreen.render} 的 TAIL。2026-10-29 真机：
- * 精妙背包界面里<b>展开地图完全不渲染</b> —— 精妙核心的 {@code StorageScreenBase.render}
- * 把 {@code super.render} <b>抄了一份</b>（{@code renderSuper}）而从不调用父实现
+ * 某些模组容器界面里<b>展开地图完全不渲染</b> —— 它们的 {@code render}
+ * 把 {@code super.render} <b>抄了一份</b>（另起名 {@code renderSuper}）而从不调用父实现
  * ⇒ 父类里的注入字节码永远不执行。同类问题 2026-10-19 已在活流体上踩过一次
  * （见 {@link ContainerFluidOverlay} 的类注释），当时的结论是「形似的问题不止流体」——
  * 这次把剩下的四项一起收编到同一个事件挂点，不再按模组逐个补 Mixin。</p>

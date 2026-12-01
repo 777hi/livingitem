@@ -25,7 +25,7 @@ import net.minecraft.world.level.material.Fluids;
  * <p>守四件事：</p>
  * <ol>
  *   <li><b>按 UUID 往返</b>：put → get 等值；save → load 后还在（这是“跨重启”的唯一保障）</li>
- *   <li><b>空条目不写盘</b>（借精妙 {@code isPlayerBackpackOrNotEmpty}）：条目被清空后
+ *   <li><b>空条目不写盘</b>（同类实现的加载过滤）：条目被清空后
  *       save/load 不复活 ⇒ 存档瘦身</li>
  *   <li><b>isSaved 判据</b>：没声明 codec 的 key（应力这类 tick 级）写不进来</li>
  *   <li><b>remove 的层级</b>：移除最后一个 key 时连条目一起删（否则空条目堆积）</li>
@@ -76,7 +76,7 @@ class ContainerDataSavedDataTest {
     }
 
     @Test
-    @DisplayName("空条目不写盘（存档瘦身，借精妙的加载过滤）")
+    @DisplayName("空条目不写盘（存档瘦身）")
     void emptyEntries_notWritten() {
         ContainerDataSavedData data = ContainerDataSavedData.createForTest();
         data.put(UUID_A, ContainerFluidData.KEY, fluidWith(3));

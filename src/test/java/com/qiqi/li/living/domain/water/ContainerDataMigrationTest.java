@@ -168,7 +168,7 @@ class ContainerDataMigrationTest {
 
     // ── moveOut：破坏路径与「第三方交接」路径共用同一份实现（2026-10-21）─────────────
     //
-    // 精妙背包蹲下右键拾取走 putInPlayersHandAndRemove，两个事件都不触发 ⇒ 由
+    // 第三方蹲下右键拾取走 setItemInHand + removeBlock，两个事件都不触发 ⇒ 由
     // ContainerHandoff 在联动模块里补时机，搬的逻辑必须复用这里。下面三条钉住
     // 「交接路径拿到的语义与破坏路径完全一致」。
 

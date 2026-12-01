@@ -88,9 +88,9 @@ final class SaplingProfiles {
 
     /** 从方块自身推导生成分支 —— 原版把结构放在私有字段里，见 {@link GrowerAccess}。
      *
-     *  <p>⚠️ 两条分支都为空的 {@code TreeGrower} 是合法存在的（例如暮色的
-     *  {@code StructureTreeGrower}：它把 {@code growTree} 整个改写成放一个结构，四个 Optional
-     *  全是空）。这种方块仍然**算种子**，好让试种闸门给出明确的「种不出来」；
+     *  <p>⚠️ 两条分支都为空的 {@code TreeGrower} 是合法存在的（子类把 {@code growTree}
+     *  整个改写成放一个结构，四个 Optional 全是空）。这种方块仍然**算种子**，
+     *  好让试种闸门给出明确的「种不出来」；
      *  如果在这里返回 null，它就会从「被拒绝」退化成「点了没反应」。</p> */
     @Nullable
     private static Profile derive(Block block) {

@@ -49,7 +49,7 @@ public enum ContainerKind {
     /**
      * 物品形态容器：{@code cuuid_<containerUUID>}（2026-10-22，活背包）。
      *
-     * <p>覆盖精妙背包 / 潜影盒这类「本身是容器」的物品。与 {@link #ENTITY} 的共同点：
+     * <p>覆盖潜影盒与联动模组背包这类「本身是容器」的物品。与 {@link #ENTITY} 的共同点：
      * 身份是 UUID 而非位置 ⇒ 形态变化不漂移。与它的区别：<b>没有世界位置</b>
      * ⇒ {@code positionsOf} 为空、viewer 匹配走「玩家正看着的菜单」，
      * 持久层是 SavedData（按容器 UUID）而不是 BE 附件。</p>

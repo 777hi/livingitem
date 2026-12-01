@@ -63,8 +63,7 @@ public class ContainerEnergyStorage implements IEnergyStorage {
      * </ol>
      *
      * <p>🔴 <b>④ 不是优化</b>（2026-10-31 对齐流体 §10.4）：线缆类模组判「邻居能不能
-     * 存/发/收电」只看能力是否非 null（Flux {@code ForgeEnergyConnector#hasCapability}、
-     * Mekanism {@code acceptorCache}），非 null 就登记成 acceptor / 连接点。
+     * 存/发/收电」只看能力是否非 null，非 null 就登记成 acceptor / 连接点。
      * 此前宽注册给<b>所有</b> BE 都发实例（无灯 ⇒ 0 电量但 {@code canReceive=true}）
      * ⇒ 任何箱子 / 机器都被线缆认成储能，每拍白跑一轮存取模拟。</p>
      *

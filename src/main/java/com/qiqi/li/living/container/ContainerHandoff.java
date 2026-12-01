@@ -16,10 +16,10 @@ import com.qiqi.li.logging.ModLog;
  * <h3>解决什么</h3>
  * <p>容器级持久数据（流体 / 电力相位）的迁移原本只有两个挂点：
  * {@code BlockDropsEvent}（破坏）与 {@code EntityPlaceEvent}（放置）。
- * 但有些模组<b>自己搬走容器、自己放置容器</b>，两个事件都不给 —— 已知第一例是精妙背包：
- * 拾取走 {@code putInPlayersHandAndRemove}（{@code setItemInHand} + {@code removeBlock}，
- * 不产生掉落物）；放置走 {@code BackpackItem.tryPlace}（**不是 {@code BlockItem}**，
- * 自己 {@code setBlockAndUpdate}，绕开 {@code BlockItem.place}）⇒ 数据随 BE 蒸发。</p>
+ * 但有些模组<b>自己搬走容器、自己放置容器</b>，两个事件都不给：
+ * 拾取走 {@code setItemInHand} + {@code removeBlock}（不产生掉落物）；
+ * 放置走自定义的 {@code tryPlace}（**不是 {@code BlockItem}**，自己
+ * {@code setBlockAndUpdate}，绕开 {@code BlockItem.place}）⇒ 数据随 BE 蒸发。</p>
  *
  * <p>⇒ 本类提供<b>第三个挂点</b>：让「发现时机」与「搬什么」解耦，且**两个方向对称**。</p>
  *
@@ -103,7 +103,7 @@ public final class ContainerHandoff {
     /**
      * 待恢复的容器物品（放置方向）。
      *
-     * <p>⚠️ 存的是 {@link ItemStack#copy()} 而不是原栈：精妙的 {@code tryPlace} 会在
+     * <p>⚠️ 存的是 {@link ItemStack#copy()} 而不是原栈：第三方的 {@code tryPlace} 会在
      * {@code shrink(1)} 里<b>就地改</b>手持栈（同一对象），存引用会在 RETURN 时读到空栈。</p>
      */
     private static final ThreadLocal<ItemStack> PENDING_RESTORE = new ThreadLocal<>();
@@ -178,7 +178,7 @@ public final class ContainerHandoff {
     /**
      * 暂存时机：物品即将被第三方放置成方块（**必须在它被消耗之前**）。
      *
-     * <p>存副本：精妙 {@code tryPlace} 里的 {@code shrink(1)} 会就地改原栈。</p>
+     * <p>存副本：第三方 {@code tryPlace} 里的 {@code shrink(1)} 会就地改原栈。</p>
      */
     public static void stageRestore(@Nullable ItemStack source) {
         PENDING_RESTORE.remove();

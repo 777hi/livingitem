@@ -104,7 +104,7 @@ public class LivingTntFunction implements LivingItemFunction {
             LivingTntData.set(stack, data.withExplosion(explosion));
 
             // ⚠️ 必须**显式写回**，不能只靠「getItem 返回的栈是活引用」：
-            // NBT 背书的容器（精妙背包的 handler）里就地改组件不会触发它自己的保存钩子，
+            // NBT 背书的容器（第三方 item handler）里就地改组件不会触发它自己的保存钩子，
             // 而本函数的修改（引信递减）是唯一的数据来源。工具类早已这么做（writeBack），
             // TNT 此前漏了（2026-10-23 普查）。
             context.setItem(slot, stack);

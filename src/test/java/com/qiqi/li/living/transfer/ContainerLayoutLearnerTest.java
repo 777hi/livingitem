@@ -177,7 +177,7 @@ class ContainerLayoutLearnerTest {
     }
 
     @Test
-    @DisplayName("单排 N 个 ⇒ 1 行 N 列（fxntstorage 那种一排摆开的）")
+    @DisplayName("单排 N 个 ⇒ 1 行 N 列（一排摆开的那种）")
     void singleRow_learnsAllColumns() {
         List<Slot> slots = new java.util.ArrayList<>();
         for (int i = 0; i < 48; i++) {
@@ -594,7 +594,7 @@ class ContainerLayoutLearnerTest {
     }
 
     @Test
-    @DisplayName("拿不到容器身份 ⇒ 不学（fxntstorage 那种）")
+    @DisplayName("拿不到容器身份 ⇒ 不学（用共享空容器的那种）")
     void noIdentity_noLearn() {
         Container shared = mock(Container.class);   // SlotItemHandler 的共享静态空容器
         TestMenu menu = new TestMenu();
