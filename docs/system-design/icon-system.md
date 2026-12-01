@@ -125,6 +125,10 @@ register(LivingIconSpec.builder(Items.REDSTONE_TORCH)
 
 无需编写任何 Java 类。
 
+**派生模式（2026-12-01 加）**：若图标就是「该方块自身的侧面/整体纹理压平成 2D」，
+第 2 步可以整步省略 —— 用 `addDerivedVariant(name, predicate)`，模型在烘焙期由
+`DerivedIconModel` 从物品自身的原版模型现场生成，不落任何 JSON。适用面见 §5.2 ④。
+
 **2026-11-11 接缝纪律**：方向读取属于 spec 自身，通用解析器不得按物品类型分支、不得把未知物品当火把；新增方向图标只填 getter，保留原有视觉角与 GUI 外原模型回退。无参 `directional()` 已删除，不提供隐藏默认数据源。
 
 模型声明显式分本地路径与完整 ID：`addLocalVariant("base", "item/observer", ...)` 对应本仓库资源；外部模型用 `addVariant("base", ResourceLocation.parse("minecraft:item/observer"), ...)`。两级模型缓存及 Additional 注册都保留完整 ID。
@@ -153,6 +157,7 @@ register(LivingIconSpec.builder(Items.REDSTONE_TORCH)
 | 活水车 | `base` | ⚠️ **无自有纹理** —— 变体路径 `item/water_wheel` 对应的模型文件**不存在**，实际复用 Create 的水车模型 | 3D 旋转动画（Create 兼容） |
 | 活耕地 | `moist` / `dry` | `item/farmland_living_moist` / `item/farmland_living`（复用原版耕地顶面纹理） | 湿润切换 + 种子图标装饰器（`LivingFarmlandSeedDecorator`，已种植时叠加所种作物的种子图标） |
 | 活活塞（普通/粘性） | `base` | `item/living_piston`（**纯机身剖面** 16×12×16，UV [0,4,16,16] 引原版 `piston_side`；无 display 变换 = **16px 原版物品尺寸**） | 方向旋转 + 板/杆伸缩叠加层（`LivingPistonOverlay`，2D blit 原版贴图区域，零新资产；静止板贴机身前缘 = 朝向指示） |
+| 活树苗基底（13 种） | `planted` | **派生**（无 JSON）：原版方块模型 `#side` / `#all`，经 `DerivedIconModel` 现场压平 | 未种植时补活标记装饰器；已种植时平面图标自辨为活 |
 
 > ⚠️ **表中「纹理」列若写 `.png` 但该文件已不存在，以代码为准。**
 > 2026-09-22 起，**与原版同源的纹理已改为直接引用 `minecraft:` 路径**（铜家族 · 熔炉 · 漏斗 ·
@@ -165,6 +170,7 @@ register(LivingIconSpec.builder(Items.REDSTONE_TORCH)
 |------|------|--------|
 | `.addLocalVariant(name, path, predicate)` | 本地 living_item 模型路径，不接受 namespace | 必选（或显式 ID） |
 | `.addVariant(name, ResourceLocation modelId, predicate)` | 完整 namespaced 模型 ID，缓存不得丢 namespace | 必选（或本地路径） |
+| `.addDerivedVariant(name, predicate)` | 不写模型：烘焙期从物品原版模型派生平面图标；派生失败回退原版模型 | 三选一 |
 | `.decorator(IItemDecorator)` | 追加物品栏叠加层装饰器（**可多次调用**，按调用顺序渲染；NeoForge 原生支持一物品多装饰器） | 无 |
 | `.directional(directionGetter)` | 声明时绑定方向读取函数，只对活物品调用；不得与 rotating 同时启用 | 关闭 |
 | `.guiScale(float)` | 设置 GUI 中的缩放比例 | 1.0 |
@@ -214,6 +220,31 @@ register(LivingIconSpec.builder(Items.REDSTONE_TORCH)
 
 > ⚠️ **层叠加只解决「静态叠加」**。需要**按物品数据旋转某一层**（如漏斗箭头）时，
 > 模型层做不到 —— 见「渲染上下文覆盖范围」的方案 B/C。
+
+**④ 派生模式**（`addDerivedVariant`，不写模型）：
+```java
+LivingIconSpec.builder(Items.DIRT)
+    .addDerivedVariant("planted", stack -> LivingSaplingFunction.hasPlant(stack))
+```
+
+烘焙期 `DerivedIconModel.of(vanillaModel)` 从物品**自己的** `#inventory` 烘焙模型取精灵：
+
+1. 按 `north → south → west → east → up → down` 取第一个 `tintindex < 0` 的方块侧面
+   （跳过草方块的 `grass_block_side_overlay`，它带 `tintindex: 0`）
+2. 都没有则退到 unculled 面（`item/generated` 这类无 elements 的模型），再退到粒子图标
+3. 用该精灵烘一张 16×16 单片，几何与 `ItemModelGenerator` 一致（z 7.5–8.5），
+   `ItemTransforms.NO_TRANSFORMS` + `gui3d=false` + `usesBlockLight=false`
+
+判据靠得住是因为**方块模型的 `north` 面本来就写着「这个方块的侧面长什么样」**：
+草方块/菌丝/灰化土/菌岩是 `#side`，泥土/泥/黏土是 `#all` —— 与手写 `layer0` 逐像素一致。
+
+**失败即回退**：精灵是 `missingno`（模组方块没做物品模型，或模型是 `builtin/entity`）时
+`of()` 返回 null，`VariantModelStore` 不存条目，`resolveVariantModel` 回退原版模型 ——
+只丢平面图标，物品栏里不出紫黑格。
+
+**代价与边界**：静态门禁 `check_icon_resources.py` 看不见派生变体（没有资源可查），
+所以派生模式的正确性只能靠实机烟测；非立方体方块（台阶/栅栏）取侧面会得到怪异图标，
+但不会崩。⇒ **只在「图标 = 方块自身纹理压平」时使用**，需要自绘/多层/发光贴图仍走 ①②③。
 
 ### 5.3 DirectionalLivingModel 变换顺序
 

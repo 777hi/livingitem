@@ -18,8 +18,10 @@ HELPERS = {
     "registerWaxedChiseledCopper": (1,),
     "registerCopperBulb": (1, 2),
     "registerWaxedCopperBulb": (1, 2),
-    "registerSaplingBase": (1,),
 }
+# 派生变体（addDerivedVariant）烘焙期才生成模型，没有可静态校验的资源路径。
+DERIVED_ONLY_CALLS = ("register", "registerAll", "registerCopperIcons", "registerSaplingBaseIcons",
+                      "registerSaplingBase")
 TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|[A-Za-z_$][\w$]*|\S', re.S)
 
 
@@ -120,6 +122,11 @@ def declared_models(source: str) -> tuple[set[str], int]:
                     raise InvalidDeclaration(f"{method} 应为三个参数")
                 declarations.append((method, args[1]))
                 covered_calls.add(cursor)
+            elif method == "addDerivedVariant":
+                if len(args) != 2:
+                    raise InvalidDeclaration("addDerivedVariant 应为两个参数")
+                declarations.append((method, None))
+                covered_calls.add(cursor)
             elif method == "rotating":
                 is_rotating = True
             elif method == "build":
@@ -134,6 +141,8 @@ def declared_models(source: str) -> tuple[set[str], int]:
             rotating += 1
             continue
         for method, arg in declarations:
+            if method == "addDerivedVariant":
+                continue
             owner = next((v for v in helper_bodies.values() if v[0] < i < v[1]), None)
             if owner and len(arg) == 1 and arg[0] in owner[2] and method == "addLocalVariant":
                 owner[3].add(arg[0])
@@ -146,7 +155,7 @@ def declared_models(source: str) -> tuple[set[str], int]:
     for i, token in enumerate(ts[:-1]):
         if ts[i + 1] != "(":
             continue
-        if token in ("addLocalVariant", "addVariant"):
+        if token in ("addLocalVariant", "addVariant", "addDerivedVariant"):
             _, end = arguments(ts, i + 1)
             if end not in covered_calls:
                 raise InvalidDeclaration("存在 builder 链外的模型声明，检查器需显式支持")
@@ -157,7 +166,7 @@ def declared_models(source: str) -> tuple[set[str], int]:
                     raise InvalidDeclaration(f"未找到帮助方法定义 {token}")
                 for index in HELPERS[token]:
                     models.add(f"{OWN_NAMESPACE}:{string(args[index])}")
-            elif token not in ("register", "registerAll", "registerCopperIcons", "registerSaplingBaseIcons"):
+            elif token not in DERIVED_ONLY_CALLS:
                 # 只在本文件的图标声明域内接受已知注册形状。
                 raise InvalidDeclaration(f"未知图标注册调用 {token}")
     if not models:

@@ -3,6 +3,7 @@ package com.qiqi.li.client.icon;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -122,10 +123,10 @@ class LivingIconSpecTest {
         assertThrows(IllegalArgumentException.class,
             () -> LivingIconSpec.builder(Items.STONE).addLocalVariant("bad", "minecraft:item/stone", s -> true));
         BakedModel localModel = mock(BakedModel.class), foreignModel = mock(BakedModel.class);
-        LivingIconRegistry.VariantModelStore.put(local, localModel);
-        LivingIconRegistry.VariantModelStore.put(foreign, foreignModel);
-        assertSame(localModel, LivingIconRegistry.VariantModelStore.get(local));
-        assertSame(foreignModel, LivingIconRegistry.VariantModelStore.get(foreign));
+        LivingIconRegistry.VariantModelStore.put(Items.STONE, local, localModel);
+        LivingIconRegistry.VariantModelStore.put(Items.STONE, foreign, foreignModel);
+        assertSame(localModel, LivingIconRegistry.VariantModelStore.get(Items.STONE, local));
+        assertSame(foreignModel, LivingIconRegistry.VariantModelStore.get(Items.STONE, foreign));
         BakedModel vanilla = mock(BakedModel.class);
         var overrides = new GenericLivingItemOverrides(vanilla, spec);
         ItemStack stack = living(Items.STONE);
@@ -137,6 +138,49 @@ class LivingIconSpecTest {
         verify(localModel).getTransforms();
         second.getTransforms();
         verify(foreignModel).getTransforms();
+    }
+
+    @Test
+    void derivedVariantNeedsNoModelResourceAndFallsBackWhenMissing() {
+        var spec = LivingIconSpec.builder(Items.DIRT)
+            .addDerivedVariant("planted", s -> true).build();
+        var variant = spec.getVariants().getFirst();
+        assertTrue(variant.isDerived());
+        assertNull(variant.getModelId());
+
+        // 派生模型按物品分键：同名变体在泥土与黏土上互不覆盖
+        BakedModel dirtModel = mock(BakedModel.class), clayModel = mock(BakedModel.class);
+        LivingIconRegistry.VariantModelStore.put(Items.DIRT, variant, dirtModel);
+        LivingIconRegistry.VariantModelStore.put(Items.CLAY, variant, clayModel);
+        assertSame(dirtModel, LivingIconRegistry.VariantModelStore.get(Items.DIRT, variant));
+        assertSame(clayModel, LivingIconRegistry.VariantModelStore.get(Items.CLAY, variant));
+
+        // 派生失败（未 put）时回退原版模型，不出紫黑格
+        var claySpec = LivingIconSpec.builder(Items.CLAY)
+            .addDerivedVariant("planted", s -> true).build();
+        BakedModel vanilla = mock(BakedModel.class);
+        var overrides = new GenericLivingItemOverrides(vanilla, claySpec);
+        overrides.resolve(vanilla, living(Items.CLAY), null, null, 0).getTransforms();
+        verify(clayModel).getTransforms();
+        LivingIconRegistry.VariantModelStore.remove(Items.CLAY, variant);
+        overrides = new GenericLivingItemOverrides(vanilla, claySpec);
+        overrides.resolve(vanilla, living(Items.CLAY), null, null, 0).getTransforms();
+        verify(vanilla).getTransforms();
+    }
+
+    @Test
+    void derivedIconRefusesMissingTextureSoVanillaModelStays() {
+        BakedModel model = mock(BakedModel.class);
+        var quad = mock(net.minecraft.client.renderer.block.model.BakedQuad.class);
+        var sprite = mock(net.minecraft.client.renderer.texture.TextureAtlasSprite.class);
+        var contents = mock(net.minecraft.client.renderer.texture.SpriteContents.class);
+        when(sprite.contents()).thenReturn(contents);
+        when(contents.name()).thenReturn(ResourceLocation.withDefaultNamespace("missingno"));
+        when(quad.getSprite()).thenReturn(sprite);
+        when(quad.getTintIndex()).thenReturn(-1);
+        when(model.getQuads(isNull(), eq(net.minecraft.core.Direction.NORTH), any()))
+            .thenReturn(List.of(quad));
+        assertNull(DerivedIconModel.of(model), "缺纹理应拒绝派生，让 resolve 回退原版模型");
     }
 
     @Test

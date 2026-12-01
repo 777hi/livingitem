@@ -12,6 +12,8 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import org.jetbrains.annotations.Nullable;
+
 /**
  * 活物品图标的声明式配置。
  *
@@ -109,9 +111,23 @@ public class LivingIconSpec {
             this.predicate = predicate;
         }
 
+        /** 派生变体：modelId 为 null，图标在烘焙期从物品自身的原版模型现场派生。 */
+        private Variant(String name, Predicate<ItemStack> predicate) {
+            this.name = name;
+            this.modelId = null;
+            this.predicate = predicate;
+        }
+
+        static Variant derived(String name, Predicate<ItemStack> predicate) {
+            return new Variant(name, predicate);
+        }
+
         public String getName() { return name; }
+        /** 派生变体返回 null，调用方必须先用 {@link #isDerived()} 分流。 */
+        @Nullable
         public ResourceLocation getModelId() { return modelId; }
         public Predicate<ItemStack> getPredicate() { return predicate; }
+        public boolean isDerived() { return modelId == null; }
     }
 
     /**
@@ -141,6 +157,17 @@ public class LivingIconSpec {
         /** 添加完整模型 ID；变体按添加顺序匹配第一个 predicate 为 true 的项。 */
         public Builder addVariant(String name, ResourceLocation modelId, Predicate<ItemStack> predicate) {
             variants.add(new Variant(name, modelId, predicate));
+            return this;
+        }
+
+        /**
+         * 添加派生变体：不写模型 JSON，烘焙期从物品自身的原版模型取侧面纹理拼平面图标。
+         *
+         * <p>适合「任意方块活化后都要一个扁平图标」的场景（如活树苗基底）。
+         * 派生失败（模型缺失 / builtin/entity / 缺纹理）时回退原版模型，不产生紫黑格。</p>
+         */
+        public Builder addDerivedVariant(String name, Predicate<ItemStack> predicate) {
+            variants.add(Variant.derived(name, predicate));
             return this;
         }
 

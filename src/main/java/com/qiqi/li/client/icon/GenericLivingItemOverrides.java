@@ -104,7 +104,8 @@ public class GenericLivingItemOverrides extends ItemOverrides {
      * @return 上下文感知模型
      */
     private static String cacheKey(LivingIconSpec.Variant variant) {
-        return variant.getName() + "@" + variant.getModelId();
+        return variant.isDerived() ? variant.getName() + "@derived"
+            : variant.getName() + "@" + variant.getModelId();
     }
 
     private GenericContextAwareModel getOrCreateContextModel(LivingIconSpec.Variant variant) {
@@ -135,7 +136,7 @@ public class GenericLivingItemOverrides extends ItemOverrides {
      * 变体模型引用通过 {@link LivingIconRegistry.VariantModelStore} 获取。
      */
     private BakedModel resolveVariantModel(LivingIconSpec.Variant variant) {
-        BakedModel baked = LivingIconRegistry.VariantModelStore.get(variant);
+        BakedModel baked = LivingIconRegistry.VariantModelStore.get(spec.getItem(), variant);
         return baked != null ? baked : vanillaModel;
     }
 }

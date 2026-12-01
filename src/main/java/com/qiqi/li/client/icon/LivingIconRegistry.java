@@ -398,27 +398,29 @@ public final class LivingIconRegistry {
     }
 
     /**
-     * 活树苗基底：已种植 → 平面顶面纹理（自辨为活）；未种植 → 原版模型 + 活标记。
-     * 模型路径写成字面量，供 check_icon_resources 静态核验。
+     * 活树苗基底：已种植 → 平面侧面纹理（自辨为活）；未种植 → 原版模型 + 活标记。
+     *
+     * <p>图标不再逐方块写 JSON，由 {@link DerivedIconModel} 从方块物品的原版模型现场派生
+     * （草方块/菌丝/菌岩取 {@code #side}，泥土/泥取 {@code #all}，与原手写模型逐像素一致）。
+     * 派生失败（缺模型 / builtin/entity）时 {@link VariantModelStore} 取不到模型，
+     * resolve 回退原版模型 ⇒ 只丢平面图标，不出紫黑格。
+     *
+     * <p>注册范围仍由 {@link LivingSaplingFunction#isBase} 白名单决定 —— 「哪些方块算活基底」
+     * 是业务边界，不随图标能力放开。
      */
     private static void registerSaplingBaseIcons() {
-        registerSaplingBase(net.minecraft.world.item.Items.DIRT, "item/sapling_base_dirt");
-        registerSaplingBase(net.minecraft.world.item.Items.GRASS_BLOCK, "item/sapling_base_grass_block");
-        registerSaplingBase(net.minecraft.world.item.Items.PODZOL, "item/sapling_base_podzol");
-        registerSaplingBase(net.minecraft.world.item.Items.COARSE_DIRT, "item/sapling_base_coarse_dirt");
-        registerSaplingBase(net.minecraft.world.item.Items.MYCELIUM, "item/sapling_base_mycelium");
-        registerSaplingBase(net.minecraft.world.item.Items.ROOTED_DIRT, "item/sapling_base_rooted_dirt");
-        registerSaplingBase(net.minecraft.world.item.Items.MOSS_BLOCK, "item/sapling_base_moss_block");
-        registerSaplingBase(net.minecraft.world.item.Items.MUD, "item/sapling_base_mud");
-        registerSaplingBase(net.minecraft.world.item.Items.MUDDY_MANGROVE_ROOTS, "item/sapling_base_muddy_mangrove_roots");
-        registerSaplingBase(net.minecraft.world.item.Items.CLAY, "item/sapling_base_clay");
-        registerSaplingBase(net.minecraft.world.item.Items.CRIMSON_NYLIUM, "item/sapling_base_crimson_nylium");
-        registerSaplingBase(net.minecraft.world.item.Items.WARPED_NYLIUM, "item/sapling_base_warped_nylium");
+        int count = 0;
+        for (net.minecraft.world.item.Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
+            if (!LivingSaplingFunction.isBase(item)) continue;
+            registerSaplingBase(item);
+            count++;
+        }
+        LivingItem.LOGGER.info("已注册 {} 个活树苗基底图标（派生模式）", count);
     }
 
-    private static void registerSaplingBase(net.minecraft.world.item.Item item, String model) {
+    private static void registerSaplingBase(net.minecraft.world.item.Item item) {
         register(LivingIconSpec.builder(item)
-            .addLocalVariant("planted", model, stack -> LivingSaplingFunction.hasPlant(stack))
+            .addDerivedVariant("planted", stack -> LivingSaplingFunction.hasPlant(stack))
             // 进 spec 会脱离默认装饰器：未种植时按状态补回活标记，已种植时平面图标自辨为活。
             .decorator((graphics, font, stack, x, y) -> {
                 if (LivingSaplingFunction.hasPlant(stack)) return false;
@@ -441,15 +443,16 @@ public final class LivingIconRegistry {
      * 处理 ModelEvent.RegisterAdditional 事件，注册所有变体的独立模型。
      */
     public static void onRegisterAdditionalModels(ModelEvent.RegisterAdditional event) {
+        int registered = 0;
         for (LivingIconSpec spec : SPECS) {
             if (spec.isRotating()) continue;
             for (LivingIconSpec.Variant variant : spec.getVariants()) {
-                ModelResourceLocation loc = createVariantModelLocation(variant);
-                event.register(loc);
+                if (variant.isDerived()) continue; // 派生变体没有资源模型，烘焙期现场生成
+                event.register(createVariantModelLocation(variant));
+                registered++;
             }
         }
-        LivingItem.LOGGER.info("已注册 {} 个活物品变体模型",
-            SPECS.stream().filter(s -> !s.isRotating()).mapToInt(s -> s.getVariants().size()).sum());
+        LivingItem.LOGGER.info("已注册 {} 个活物品变体模型", registered);
     }
 
     /**
@@ -520,6 +523,18 @@ public final class LivingIconRegistry {
 
         if (!spec.isRotating()) {
             for (LivingIconSpec.Variant variant : spec.getVariants()) {
+                if (variant.isDerived()) {
+                    BakedModel derived = DerivedIconModel.of(vanillaModel);
+                    if (derived == null) {
+                        LivingItem.LOGGER.warn("活物品 {} 变体 {} 无法派生图标（缺模型/纹理），回退原版模型",
+                            spec.getItem(), variant.getName());
+                        VariantModelStore.remove(spec.getItem(), variant);
+                    } else {
+                        VariantModelStore.put(spec.getItem(), variant, derived);
+                    }
+                    continue;
+                }
+
                 ModelResourceLocation variantLoc = createVariantModelLocation(variant);
                 BakedModel variantModel = event.getModels().get(variantLoc);
 
@@ -527,11 +542,11 @@ public final class LivingIconRegistry {
                     LivingItem.LOGGER.warn("活物品 {} 变体 {} 的模型未找到", spec.getItem(), variant.getName());
                     // ⚠️ 缺失 = 从 STORE 移除（2026-10-27 审查 P3-1）：曾 continue 留旧条目
                     //    ⇒ 资源重载后 resolve 命中上一次的陈旧模型（其精灵已释放）⇒ 缺纹理
-                    VariantModelStore.remove(variant);
+                    VariantModelStore.remove(spec.getItem(), variant);
                     continue;
                 }
 
-                VariantModelStore.put(variant, variantModel);
+                VariantModelStore.put(spec.getItem(), variant, variantModel);
             }
         }
 
@@ -569,17 +584,29 @@ public final class LivingIconRegistry {
 
         private VariantModelStore() {}
 
-        public static void put(LivingIconSpec.Variant variant, BakedModel model) {
-            STORE.put(variant.getName() + "@" + variant.getModelId(), model);
+        /**
+         * 键必须带物品：派生变体的模型是「每个物品一份」（同名的 planted 在 13 个基底上各不相同）。
+         * 非派生仍按 {@code name@modelId} 区分（2026-10-27 审查 P3-2：同 spec 内重名不同路径会串模型）。
+         */
+        private static String key(Item item, LivingIconSpec.Variant variant) {
+            if (variant.isDerived()) {
+                return net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item)
+                    + "#" + variant.getName();
+            }
+            return variant.getName() + "@" + variant.getModelId();
         }
 
-        public static BakedModel get(LivingIconSpec.Variant variant) {
-            return STORE.get(variant.getName() + "@" + variant.getModelId());
+        public static void put(Item item, LivingIconSpec.Variant variant, BakedModel model) {
+            STORE.put(key(item, variant), model);
+        }
+
+        public static BakedModel get(Item item, LivingIconSpec.Variant variant) {
+            return STORE.get(key(item, variant));
         }
 
         /** 资源重载后发现模型缺失时移除陈旧条目（否则 resolve 命中已释放精灵的旧模型）。 */
-        public static void remove(LivingIconSpec.Variant variant) {
-            STORE.remove(variant.getName() + "@" + variant.getModelId());
+        public static void remove(Item item, LivingIconSpec.Variant variant) {
+            STORE.remove(key(item, variant));
         }
 
         public static void clear() {
