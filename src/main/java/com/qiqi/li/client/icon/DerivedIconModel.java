@@ -48,6 +48,13 @@ final class DerivedIconModel {
     private static final Direction[] SIDES = {
         Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, Direction.UP, Direction.DOWN
     };
+    /** 六个方向都必须有**空表**而不是缺键：{@code SimpleBakedModel#getQuads(state, dir, random)}
+     *  对缺键返回 {@code null}，而 {@code ItemRenderer#renderModelLists} 会逐个方向遍历并直接
+     *  调 {@code quads.isEmpty()} ⇒ 只要有一个方向缺失就是硬崩（2026-12-01 实机「打开装活树苗
+     *  基底的箱子即崩」的根因，崩溃报告里只看到 {@code Rendering item}，真实栈在 debug.log）。 */
+    private static final Map<Direction, List<BakedQuad>> NO_SIDE_QUADS = Map.of(
+        Direction.DOWN, List.of(), Direction.UP, List.of(), Direction.NORTH, List.of(),
+        Direction.SOUTH, List.of(), Direction.WEST, List.of(), Direction.EAST, List.of());
 
     @Nullable
     static BakedModel of(BakedModel source) {
@@ -55,8 +62,9 @@ final class DerivedIconModel {
         if (sprite == null || isMissing(sprite)) return null;
         BakedQuad quad = BAKERY.bakeQuad(FROM, TO, FACE, sprite, Direction.SOUTH,
             BlockModelRotation.X0_Y0, null, true);
-        // unculled 单面：ItemRenderer 只读 getQuads(null, null, random)。
-        return new SimpleBakedModel(List.of(quad), Map.of(), true, false, false,
+        // 单面全部挂在 unculled 通道（ItemRenderer 会读 getQuads(null, null, random)）；
+        // 六个方向补空表，见 NO_SIDE_QUADS。
+        return new SimpleBakedModel(List.of(quad), NO_SIDE_QUADS, true, false, false,
             sprite, ItemTransforms.NO_TRANSFORMS, ItemOverrides.EMPTY);
     }
 
