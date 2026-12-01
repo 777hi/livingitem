@@ -68,6 +68,8 @@ import com.qiqi.li.network.LivingTagPacket;
 import com.qiqi.li.network.HopperDirectionPacket;
 import com.qiqi.li.network.SlotDirectionPacket;
 import com.qiqi.li.network.GuiInteractionPacket;
+import com.qiqi.li.network.SaplingUnsupportedPacket;
+import net.neoforged.neoforge.network.PacketDistributor;
 import com.qiqi.li.network.CarriedUpdatePacket;
 import com.qiqi.li.living.domain.ender.EnderChannelSyncPacket;
 import com.qiqi.li.network.LivingChestAccessPacket;
@@ -314,6 +316,9 @@ public class LivingItem {
         PowerRegistration.register();
         FarmlandRegistration.register();
         com.qiqi.li.living.domain.sapling.SaplingRegistration.register();
+        // 试种闸门的拒绝结论下发到客户端（领域层不依赖 network，由这里接线）。
+        com.qiqi.li.living.domain.sapling.SaplingRegistration.setUnsupportedNotifier(
+            (player, seed) -> PacketDistributor.sendToPlayer(player, new SaplingUnsupportedPacket(seed)));
         ToolRegistration.register();
         MapRegistration.register();
         BeaconRegistration.register();    // 活信标（Phase 1：仅功能骨架，光束为纯客户端渲染）
@@ -737,6 +742,8 @@ public class LivingItem {
         // 联机可见性（最小版）：近处玩家背包里的无记忆活工具清单（UUID + ItemStack），
         // 供客户端给【其它玩家】画背后的待机环（自己那份不发 —— 本机渲染更实时，且能走挖掘环）
         registrar.playToClient(LivingToolPlayerPacket.TYPE, LivingToolPlayerPacket.STREAM_CODEC, LivingToolPlayerPacket::handle);
+        // 活树苗：试种闸门拒绝时下发「这颗种子种不出来」，供容器界面内联提示
+        registrar.playToClient(SaplingUnsupportedPacket.TYPE, SaplingUnsupportedPacket.STREAM_CODEC, SaplingUnsupportedPacket::handle);
     }
 
     /**

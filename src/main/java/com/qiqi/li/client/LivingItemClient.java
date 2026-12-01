@@ -73,6 +73,15 @@ public class LivingItemClient {
             TlmClientConfig.attach(modEventBus);
         }
         LivingIconRegistry.registerAll();
+        // 试种闸门的拒绝结论由服务端下发（动作栏在开界面时看不到），这里注入客户端接收器。
+        com.qiqi.li.network.SaplingUnsupportedPacket.registerClientReceiver(
+            com.qiqi.li.client.input.SaplingHint::markUnsupported);
+    }
+
+    /** 离开世界时清空「种不出来的种子」名单 —— 服务端判定随服务器实例重置。 */
+    @SubscribeEvent
+    static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        com.qiqi.li.client.input.SaplingHint.clear();
     }
 
     @SubscribeEvent

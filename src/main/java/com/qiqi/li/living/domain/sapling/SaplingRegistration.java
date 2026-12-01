@@ -9,8 +9,10 @@ import com.qiqi.li.living.interaction.InteractionPredicates;
 import com.qiqi.li.living.interaction.InteractionRegistry;
 import com.qiqi.li.living.transfer.SlotInteractions;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -18,7 +20,14 @@ public final class SaplingRegistration {
     public static final String PLANT_ACTION = "plant_sapling";
     public static final String FERTILIZE_ACTION = "sapling_bonemeal";
 
+    /** 「这颗种子种不出来」的通知通道，由 L4 接线层注入（领域层不依赖 network 包）。 */
+    private static volatile BiConsumer<ServerPlayer, Item> unsupportedNotifier = (player, seed) -> {};
+
     private SaplingRegistration() {}
+
+    public static void setUnsupportedNotifier(BiConsumer<ServerPlayer, Item> notifier) {
+        unsupportedNotifier = notifier;
+    }
 
     public static void register() {
         LivingItemManager.registerFunction(new LivingSaplingFunction());
@@ -66,11 +75,9 @@ public final class SaplingRegistration {
         // 试种闸门：「认得出」不等于「种得出来」—— 扣种之前先确认虚拟采样真的产得出东西。
         SaplingSamples.Trial trial = SaplingSamples.trial(player.server, key, soil);
         if (!trial.supported()) {
-            // 只在「本次刚试出来」时提示，之后同一颗种子静默拒绝，避免每次点击刷屏。
-            if (trial.fresh()) {
-                player.displayClientMessage(
-                    net.minecraft.network.chat.Component.translatable("livingitem.sapling.unsupported"), true);
-            }
+            // 每次拒绝都通知：客户端据此在**容器界面内**提示（动作栏会被界面挡住）。
+            // 客户端按物品去重，重复通知只是幂等的置位。
+            unsupportedNotifier.accept(player, seed.getItem());
             return;
         }
         boolean paid = !player.isCreative();

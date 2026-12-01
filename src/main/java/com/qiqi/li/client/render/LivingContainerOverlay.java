@@ -7,6 +7,7 @@ import com.qiqi.li.client.gui.LivingButton;
 import com.qiqi.li.client.input.AxeStripHint;
 import com.qiqi.li.client.input.FarmlandPlantHint;
 import com.qiqi.li.client.input.LivingItemInputHandler;
+import com.qiqi.li.client.input.SaplingHint;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -42,6 +43,7 @@ public final class LivingContainerOverlay {
             LivingMapOverlay.render(guiGraphics, screen, mouseX, mouseY);
             renderDirectionHud(guiGraphics, screen, mouseX, mouseY);
             renderPlantHint(guiGraphics, screen, mouseX, mouseY);
+            renderSaplingHint(guiGraphics, screen, mouseX, mouseY);
             renderAxeStripHint(guiGraphics, screen, mouseX, mouseY);
         });
         GuiOverlays.paintSlotLevel(guiGraphics, () -> {
@@ -84,6 +86,14 @@ public final class LivingContainerOverlay {
     private static void renderPlantHint(GuiGraphics guiGraphics, AbstractContainerScreen<?> screen,
                                         int mouseX, int mouseY) {
         List<Component> lines = FarmlandPlantHint.getHintLines(screen.getMenu(), screen.getSlotUnderMouse());
+        if (lines == null || lines.isEmpty()) return;
+        guiGraphics.renderTooltip(Minecraft.getInstance().font, lines, Optional.empty(), mouseX, mouseY);
+    }
+
+    /** 活树苗：光标持「种不出来」的种子悬停活基底时，提示它无法虚拟种植（2026-12-02）。 */
+    private static void renderSaplingHint(GuiGraphics guiGraphics, AbstractContainerScreen<?> screen,
+                                          int mouseX, int mouseY) {
+        List<Component> lines = SaplingHint.getHintLines(screen.getMenu(), screen.getSlotUnderMouse());
         if (lines == null || lines.isEmpty()) return;
         guiGraphics.renderTooltip(Minecraft.getInstance().font, lines, Optional.empty(), mouseX, mouseY);
     }

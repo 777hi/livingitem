@@ -17,6 +17,8 @@
 
 ## 2026-12-02
 
+- 🐛 **活树苗「种不出来」的反馈改成容器界面内提示** —— 原先走动作栏 `displayClientMessage(..., true)` 且只在首次判定时发一条：动作栏属于 HUD，**开着箱子界面时整块被挡住**，玩家既看不到也看不到第二次。改为服务端拒绝时下发 `SaplingUnsupportedPacket`（只带物品 id），客户端记进 `SaplingHint` 黑名单，之后光标拿着这颗种子悬停活基底就在鼠标处画一行红字 —— 与活耕地/斧削提示同款走 `LivingContainerOverlay` 的覆盖层族，排在物品图标之上。黑名单在离开世界时清空（服务端判定随服务器实例重置）。新增 `SaplingHintTest`（命中 / 未标记 / 空光标 / 非活基底）。
+
 - 🐛 **活树苗：暮色森林三种树苗的失败拆解** —— 实机试种三种树苗都「种不了」，日志显示是两类完全不同的原因：
   - **矿石 / 时光树苗（配置树）**：`debug.log` 记 `虚拟采样中止：…（isOutsideBuildHeight）`。暮色的树 feature 先做高度守卫 `world.isOutsideBuildHeight(y)`，代理没实现该方法就直接 abort，整份采集作废。虚拟世界补上 `isOutsideBuildHeight`（`BlockPos` / `int` 两个重载）与 NeoForge `ILevelReaderExtension#isAreaLoaded`（合成区域恒为「已加载」）。
   - **高大暮色橡树树苗（结构树）**：`StructureTreeGrower` 继承 `TreeGrower`（暮色用 access transformer `public-f` 去掉 final 后才允许继承），并把 `growTree` 整个改写成放一个**结构**，四个 Optional 全空 ⇒ 推导不出任何分支、`isSeed` 为假、点击毫无反应。改为「有 grower 但没分支」也算种子：`mode` 放行一次单株尝试，交给试种闸门给出明确的拒绝提示，而不是静默。

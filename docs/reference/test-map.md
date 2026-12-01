@@ -43,7 +43,8 @@ src/test/java/com/qiqi/li/
 │   │   ├── AxeStripHintTest.java  # ⚠️ 源码无类注释
 │   │   ├── FarmlandPlantHintTest.java  # 活耕地种植悬停提示守卫（2026-10-12）—— 光标持活种子悬停活耕地时的客户端反馈。
 │   │   ├── LivingChestDepositHelperTest.java  # 活箱子「Shift+左键 存放」判定（批次 3，2026-11-01）。
-│   │   └── LivingItemInputKeyMapTest.java  # 方向键码表守卫（2026-10-29）—— 方向输入主通道的「键码 → 方向字符」映射与字符归一化。
+│   │   ├── LivingItemInputKeyMapTest.java  # 方向键码表守卫（2026-10-29）—— 方向输入主通道的「键码 → 方向字符」映射与字符归一化。
+│   │   └── SaplingHintTest.java  # 活树苗「种不出来」提示的门槛。
 │   ├── render/
 │   │   ├── BeamColorSectionsTest.java  # 光束颜色分段与原版渲染顶点的 ARGB 契约守卫。
 │   │   ├── LivingBrewingStandDecoratorTest.java  # 酿造白幕装饰器的纯判据单测（2026-10-13 改为「本地动画」后）。
