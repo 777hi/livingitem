@@ -45,19 +45,34 @@ final class SoilProbe implements InvocationHandler {
     private static final ThreadLocal<SoilProbe> PROBES = ThreadLocal.withInitial(SoilProbe::new);
 
     private BlockState soil = Blocks.AIR.defaultBlockState();
+    private boolean wet;
     private LevelReader view;
 
     private SoilProbe() {}
 
     /**
-     * 问原版：这颗植物能不能立在这块土壤上。
+     * 问原版：这颗植物能不能立在这块土壤上（默认「干燥」口径）。
      *
      * @param plant 植物方块状态（树苗/菌/蘑菇的 {@code defaultBlockState()}）
      * @param soil  脚下的方块状态
      */
     static boolean canSurvive(BlockState plant, BlockState soil) {
+        return canSurvive(plant, soil, false);
+    }
+
+    /**
+     * 同上，但可以要求把「基底下方的格子」当成水。
+     *
+     * <p><b>为什么需要这一档</b>：有些树苗的 {@code canSurvive} 会检查世界上下文 ——
+     * 例如 Bountiful Fares 的棕榈树苗（物品是椰子）要求 11×11 范围内有水、上方 5×5×8 净空。
+     * 活基底是**堆叠物品**、没有真实世界位置，这类检查在纯内存探针里必然为假。
+     * 于是取**并集语义**：干燥世界站不住时，再问一次「泡在水里的基底上方」——
+     * 只要存在一个我们能建模的世界让它立住，就算这块土壤能承载它。</p>
+     */
+    static boolean canSurvive(BlockState plant, BlockState soil, boolean wet) {
         SoilProbe probe = PROBES.get();
         probe.soil = soil;
+        probe.wet = wet;
         try {
             return plant.canSurvive(probe.view(), PLANT);
         } catch (RuntimeException ignored) {
@@ -80,6 +95,7 @@ final class SoilProbe implements InvocationHandler {
                 return SOIL.equals(args[0]) ? soil : Blocks.AIR.defaultBlockState();
             }
             case "getFluidState": {
+                if (wet && ((BlockPos) args[0]).getY() < SOIL.getY()) return Fluids.WATER.defaultFluidState();
                 return SOIL.equals(args[0]) ? soil.getFluidState() : Fluids.EMPTY.defaultFluidState();
             }
             case "getRawBrightness":

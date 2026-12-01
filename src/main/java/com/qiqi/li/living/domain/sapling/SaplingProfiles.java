@@ -174,7 +174,9 @@ final class SaplingProfiles {
      *  又误许蘑菇种在耕地上 —— 2026-12-01 探针实测，两处都已随本次改造归位。</p> */
     static boolean canPlant(Item seed, BlockState base) {
         if (!(seed instanceof BlockItem blockItem) || !isSeed(seed)) return false;
-        return SoilProbe.canSurvive(blockItem.getBlock().defaultBlockState(), base);
+        BlockState plant = blockItem.getBlock().defaultBlockState();
+        // 并集语义：干燥世界站不住时，再问一次「基底泡在水里」—— 见 {@link SoilProbe#canSurvive}。
+        return SoilProbe.canSurvive(plant, base) || SoilProbe.canSurvive(plant, base, true);
     }
 
     static Optional<Boolean> mode(Item seed, int count) {

@@ -280,7 +280,8 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── SaplingProfileDerivationTest.java  # 生成分支现在从方块自身读（GrowerAccess），不再有一张手抄表。
 │   │   │   ├── SaplingSamplesTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── SaplingTrialTest.java  # 试种闸门 —— 「认得出」不等于「种得出来」。
-│   │   │   └── SaplingVanillaCaptureTest.java  # ⚠️ 源码无类注释
+│   │   │   ├── SaplingVanillaCaptureTest.java  # ⚠️ 源码无类注释
+│   │   │   └── SoilProbeTest.java  # 土壤探针的两种口径：干燥与水下。
 │   │   ├── sponge/
 │   │   │   ├── LivingSpongeAbsorbTest.java  # 活海绵吸收（第二段）——四邻直吸 + 逐源原子的行为契约 （设计稿 活海绵 §2.2 / §9.4 规则 1~5、8、10、11）。
 │   │   │   ├── LivingSpongeDataTest.java  # LivingSpongeData 的干/湿不变量与落盘 CODEC（设计稿 活海绵 §2.1）。
