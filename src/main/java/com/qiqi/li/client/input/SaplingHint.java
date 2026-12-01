@@ -1,7 +1,7 @@
 package com.qiqi.li.client.input;
 
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import javax.annotation.Nullable;
@@ -14,6 +14,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import com.qiqi.li.living.api.LivingItemManager;
+import com.qiqi.li.living.domain.sapling.SaplingRejection;
 import com.qiqi.li.living.domain.sapling.LivingSaplingFunction;
 
 /**
@@ -31,13 +32,14 @@ import com.qiqi.li.living.domain.sapling.LivingSaplingFunction;
  */
 public final class SaplingHint {
 
-    /** 服务端判定「虚拟采样为空」的种子；按物品记，离开世界时清空。 */
-    private static final Set<Item> UNSUPPORTED = ConcurrentHashMap.newKeySet();
+    /** 服务端判定种不出来的种子 → 理由；离开世界时清空。 */
+    private static final Map<Item, SaplingRejection> UNSUPPORTED = new ConcurrentHashMap<>();
 
     private SaplingHint() {}
 
-    public static void markUnsupported(Item seed) {
-        if (seed != null) UNSUPPORTED.add(seed);
+    public static void markUnsupported(Item seed, SaplingRejection rejection) {
+        if (seed == null) return;
+        UNSUPPORTED.put(seed, rejection == null ? SaplingRejection.SAMPLE_EMPTY : rejection);
     }
 
     /** 离开世界时清空 —— 服务端的判定随服务器实例重置，客户端不该留着上个存档的结论。 */
@@ -54,9 +56,11 @@ public final class SaplingHint {
     /** 纯逻辑（可单测）：命中返回一行红字，否则 {@code null}。 */
     @Nullable
     static List<Component> tryBuildLines(ItemStack carried, ItemStack target) {
-        if (carried.isEmpty() || !UNSUPPORTED.contains(carried.getItem())) return null;
+        if (carried.isEmpty()) return null;
+        SaplingRejection rejection = UNSUPPORTED.get(carried.getItem());
+        if (rejection == null) return null;
         if (target.isEmpty() || !LivingItemManager.isLivingItem(target)) return null;
         if (!LivingSaplingFunction.isBase(target.getItem())) return null;
-        return List.of(Component.translatable("livingitem.sapling.unsupported.hint").withStyle(ChatFormatting.RED));
+        return List.of(Component.translatable(rejection.translationKey()).withStyle(ChatFormatting.RED));
     }
 }

@@ -762,7 +762,7 @@
 ## 活树苗 · 第三方兼容的三堵墙（2026-12-01 调查，第一堵已拆）
 
 - **第一堵「能种在哪」—— 已拆**：`canPlant` 改问原版 `BlockState#canSurvive`，用 `SoilProbe`（纯内存 `LevelReader` 代理，只认一格土壤 + 光照常数 0）当世界。`Soil` 枚举整段删除，三处偏差归位（菌收窄 10 种基底、蘑菇误许耕地、蘑菇误拒暗处）。第三方土壤只要实现 NeoForge `canSustainPlant` 钩子即自动接入，不需要我们的注册 API。
-- **第二堵「长成什么」—— 已拆（2026-12-01）**：`TreeGrower` 是 `final`、七个字段全 `private final`，`Registries.BLOCK_TYPE` 的 codec 只按名字查表、没有分发路径。已铺 `GrowerAccess`（L3 契约 + 反射兜底）与四个 accessor mixin（L4），`isSeed` 随之从 14 项白名单改成**结构判据**，模组树苗自动纳入；`PROFILES` 手抄表整段删除。**剩余**：`BlockGrowFeatureEvent` 旁路观测（模组在事件里换树时我们读到的仍是方块声明，发现分叉要靠它），以及「模组若不用原版三类方块（自定义 `SaplingBlock` 之外的实现）仍然认不出」——这条是设计边界。
+- **第二堵「长成什么」—— 已拆（2026-12-01）**：`TreeGrower` 是 `final`、七个字段全 `private final`，`Registries.BLOCK_TYPE` 的 codec 只按名字查表、没有分发路径。已铺 `GrowerAccess`（L3 契约 + 反射兜底）与四个 accessor mixin（L4），`isSeed` 随之从 14 项白名单改成**结构判据**，模组树苗自动纳入；`PROFILES` 手抄表整段删除。**剩余**：`BlockGrowFeatureEvent` 旁路观测（模组在事件里换树时我们读到的仍是方块声明，发现分叉要靠它）；以及「自定义方块类」现在靠 `#minecraft:saplings` 标签兜底认出来，但读不到生成器 ⇒ 只能明确拒绝（`UNREADABLE`），要真支持得让模组提供声明入口。
 - **第三堵「种得出来」—— 有闸门，覆盖度仍是硬上限**：`WorldGenLevel` 继承 `ServerLevelAccessor`，`getLevel()` 要真 `ServerLevel`；NeoForge 不提供任何空实现。2026-12-01 起：① `abort(原因)` 记下被哪个方法挡住（DEBUG），② 试种闸门保证「种不出来」当场拒绝，并用 `SaplingHint` 在容器界面内持续提示（动作栏会被界面挡住，不能用于此）。**2026-12-02 首轮实测（暮色森林）**：矿石/时光树苗死在 `isOutsideBuildHeight`（已补，同时补 `isAreaLoaded`）；高大暮色橡树树苗是**结构树**（`StructureTreeGrower` 改写 `growTree` 放结构），不可能虚拟采样 —— 现在会被识别并明确拒绝。**下一步**：继续拿其它模组树苗试种，按 `虚拟采样中止` 日志里的方法名决定是否扩白名单；结构树这类「原理上不支持」的应当积累成一份已知清单。
 - **两个尚未处理的运行时耦合**（都是事件，不是 API）：
   - `BlockGrowFeatureEvent`：真实生长在 `TreeGrower.growTree` 里触发、模组可在此换树；我们的虚拟种植直接 `ConfiguredFeature.place`，**永远不触发它** ⇒ 用事件改写树形的模组，真实种植与活树苗产出会分叉（改 datapack JSON 的模组则跟得上，`SaplingSamples` 每次结算现取注册表）。

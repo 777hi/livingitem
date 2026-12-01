@@ -1,5 +1,6 @@
 package com.qiqi.li.living.domain.sapling;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -39,18 +40,21 @@ class SaplingTrialTest {
         SaplingSamples.Trial first = SaplingSamples.trial(server, OAK_KEY, Blocks.DIRT.defaultBlockState());
         assertFalse(first.supported(), "采样为空 ⇒ 不能种");
         assertTrue(first.fresh(), "第一次是刚试出来的，值得提示一次");
+        assertEquals(SaplingRejection.SAMPLE_EMPTY, first.rejection(), "理由要能区分代理缺口");
         assertNull(first.totals());
 
         SaplingSamples.Trial second = SaplingSamples.trial(server, OAK_KEY, Blocks.DIRT.defaultBlockState());
         assertFalse(second.supported());
         assertFalse(second.fresh(), "结论已缓存，不该再试一次也不该再提示");
+        assertEquals(SaplingRejection.SAMPLE_EMPTY, second.rejection(), "缓存也要保住理由");
     }
 
     @Test
     void missingFeatureIsRejected() {
         MinecraftServer server = serverWith(emptyFeatures());
-        assertFalse(SaplingSamples.trial(server, OAK_KEY, Blocks.DIRT.defaultBlockState()).supported(),
-            "注册表里没有这个 feature ⇒ 种不出来");
+        var trial = SaplingSamples.trial(server, OAK_KEY, Blocks.DIRT.defaultBlockState());
+        assertFalse(trial.supported(), "注册表里没有这个 feature ⇒ 种不出来");
+        assertEquals(SaplingRejection.NO_FEATURE, trial.rejection());
     }
 
     @Test
@@ -61,6 +65,7 @@ class SaplingTrialTest {
         SaplingSamples.Trial trial = SaplingSamples.trial(server, OAK_KEY, Blocks.DIRT.defaultBlockState());
         assertTrue(trial.supported());
         assertFalse(trial.fresh());
+        assertNull(trial.rejection());
     }
 
     private static MinecraftServer serverWith(MappedRegistry<ConfiguredFeature<?, ?>> features) {
@@ -72,12 +77,17 @@ class SaplingTrialTest {
         return server;
     }
 
-    /** 把「什么都不放」的 feature 挂到橡木用的 key 上 —— 采样必然为空。 */
+    /** 把「什么都不放」的 feature 挂到橡木可能用到的**全部** key 上 —— 采样必然为空。
+     *  四个都要挂：橡木的普通分支有 10% 概率走副树（FANCY_OAK），花变体还会优先取
+     *  {@code OAK_BEES_005}，只挂一个 key 会随机落到「解析不到」而不是「采样为空」。 */
     private static MappedRegistry<ConfiguredFeature<?, ?>> features() {
         MappedRegistry<ConfiguredFeature<?, ?>> registry =
             new MappedRegistry<>(Registries.CONFIGURED_FEATURE, Lifecycle.stable());
-        Registry.register(registry, TreeFeatures.OAK,
-            new ConfiguredFeature<>(Feature.NO_OP, NoneFeatureConfiguration.INSTANCE));
+        for (var key : java.util.List.of(TreeFeatures.OAK, TreeFeatures.OAK_BEES_005,
+                TreeFeatures.FANCY_OAK, TreeFeatures.FANCY_OAK_BEES_005)) {
+            Registry.register(registry, key,
+                new ConfiguredFeature<>(Feature.NO_OP, NoneFeatureConfiguration.INSTANCE));
+        }
         return registry;
     }
 

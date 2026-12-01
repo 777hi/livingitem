@@ -62,8 +62,8 @@ final class SaplingSamples extends SavedData {
     private static final class RuntimeState {
         final ArrayDeque<Request> requests = new ArrayDeque<>();
         final Map<Key, Integer> pending = new HashMap<>();
-        /** 试种结论：这颗种子（+巨树模式）在这套环境里种不种得出来，见 {@link #trial}。 */
-        final Map<Key, Boolean> support = new HashMap<>();
+        /** 试种结论：这颗种子（+巨树模式）在这套环境里种不种得出来、为什么，见 {@link #trial}。 */
+        final Map<Key, Verdict> support = new HashMap<>();
         final RandomSource random = RandomSource.create();
         @Nullable SaplingSamples ledger;
         long lastDrainTick = Long.MIN_VALUE;
@@ -122,8 +122,12 @@ final class SaplingSamples extends SavedData {
         }
     }
 
-    /** 试种闸门的判定 —— 见 {@link #trial}。 */
-    record Trial(boolean supported, boolean fresh, @Nullable Map<BlockState, Long> totals) {}
+    /** 试种闸门的判定 —— 见 {@link #trial}。{@code fresh} = 本次真的跑了一次（不是缓存命中）。 */
+    record Trial(boolean supported, boolean fresh, @Nullable SaplingRejection rejection,
+                 @Nullable Map<BlockState, Long> totals) {}
+
+    /** 缓存的试种结论：能否种 + 拒绝理由。 */
+    private record Verdict(boolean supported, @Nullable SaplingRejection rejection) {}
 
     /**
      * 种植前的试种闸门 —— 「认得出」不等于「种得出来」。
@@ -133,28 +137,32 @@ final class SaplingSamples extends SavedData {
      * 成功才允许扣，失败直接拒绝。结论按 {@link Key} 缓存，同一颗种子只试一次。</p>
      *
      * <p>成功时把这次的收成同时返回 —— 它就是**首份样本**，由调用方在确认扣种之后记账。
-     * 这样采样不白跑，也不会在扣种失败时留下一条不存在的样本。</p>
+     * 这样采样不白跑，也不会在扣种失败时留下一条不存在的样本。拒绝时带 {@link SaplingRejection}，
+     * 让界面能说清「原理不支持」还是「暂时不支持」。</p>
      */
     static Trial trial(MinecraftServer server, Key key, BlockState base) {
         RuntimeState state = RUNTIME.computeIfAbsent(server, ignored -> new RuntimeState());
-        Boolean known = state.support.get(key);
-        if (known != null) return new Trial(known, false, null);
+        Verdict known = state.support.get(key);
+        if (known != null) return new Trial(known.supported(), false, known.rejection(), null);
         var registry = server.registryAccess().registry(Registries.CONFIGURED_FEATURE).orElse(null);
         // 拿不到注册表属于环境异常，不该由玩家承担 ⇒ 放行，让既有链路照跑。
-        if (registry == null) return new Trial(true, false, null);
+        if (registry == null) return new Trial(true, false, null, null);
         var feature = SaplingProfiles.select(key.seed(), key.mega(), registry, state.random);
         if (feature == null) {
-            state.support.put(key, false);
-            return new Trial(false, true, null);
+            return reject(state, key, SaplingRejection.NO_FEATURE);
         }
         var totals = SaplingCapture.capture(feature, base, state.random);
         if (totals.isEmpty()) {
-            state.support.put(key, false);
-            ModLog.GENERAL.info("活树苗：{} 的虚拟采样为空，已拒绝种植（不扣种子）", key.seed());
-            return new Trial(false, true, null);
+            return reject(state, key, SaplingRejection.SAMPLE_EMPTY);
         }
-        state.support.put(key, true);
-        return new Trial(true, true, totals);
+        state.support.put(key, new Verdict(true, null));
+        return new Trial(true, true, null, totals);
+    }
+
+    private static Trial reject(RuntimeState state, Key key, SaplingRejection rejection) {
+        state.support.put(key, new Verdict(false, rejection));
+        ModLog.GENERAL.info("活树苗：{} 无法虚拟种植（{}），已拒绝并不扣种子", key.seed(), rejection);
+        return new Trial(false, true, rejection, null);
     }
 
     /** 记下试种产出的首份样本（本次不再入队，避免同一次种植采两遍）。 */

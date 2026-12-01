@@ -318,7 +318,8 @@ public class LivingItem {
         com.qiqi.li.living.domain.sapling.SaplingRegistration.register();
         // 试种闸门的拒绝结论下发到客户端（领域层不依赖 network，由这里接线）。
         com.qiqi.li.living.domain.sapling.SaplingRegistration.setUnsupportedNotifier(
-            (player, seed) -> PacketDistributor.sendToPlayer(player, new SaplingUnsupportedPacket(seed)));
+            (player, seed, rejection) -> PacketDistributor.sendToPlayer(
+                player, new SaplingUnsupportedPacket(seed, rejection)));
         ToolRegistration.register();
         MapRegistration.register();
         BeaconRegistration.register();    // 活信标（Phase 1：仅功能骨架，光束为纯客户端渲染）

@@ -21,11 +21,15 @@ public final class SaplingRegistration {
     public static final String FERTILIZE_ACTION = "sapling_bonemeal";
 
     /** 「这颗种子种不出来」的通知通道，由 L4 接线层注入（领域层不依赖 network 包）。 */
-    private static volatile BiConsumer<ServerPlayer, Item> unsupportedNotifier = (player, seed) -> {};
+    public interface RejectionNotifier {
+        void notify(ServerPlayer player, Item seed, SaplingRejection rejection);
+    }
+
+    private static volatile RejectionNotifier unsupportedNotifier = (player, seed, rejection) -> {};
 
     private SaplingRegistration() {}
 
-    public static void setUnsupportedNotifier(BiConsumer<ServerPlayer, Item> notifier) {
+    public static void setUnsupportedNotifier(RejectionNotifier notifier) {
         unsupportedNotifier = notifier;
     }
 
@@ -72,12 +76,19 @@ public final class SaplingRegistration {
         boolean mega = SaplingProfiles.mode(seed.getItem(), before.getCount()).orElseThrow();
         var soil = LivingSaplingFunction.baseState(before);
         SaplingSamples.Key key = new SaplingSamples.Key(seed.getItem(), soil.getBlock(), mega);
+        // 先看「原理上就不支持」的形状（结构树 / 读不到生成器），再交给试种闸门实跑一次。
+        SaplingRejection known = SaplingProfiles.rejection(seed.getItem());
+        if (known != null) {
+            unsupportedNotifier.notify(player, seed.getItem(), known);
+            return;
+        }
         // 试种闸门：「认得出」不等于「种得出来」—— 扣种之前先确认虚拟采样真的产得出东西。
         SaplingSamples.Trial trial = SaplingSamples.trial(player.server, key, soil);
         if (!trial.supported()) {
             // 每次拒绝都通知：客户端据此在**容器界面内**提示（动作栏会被界面挡住）。
             // 客户端按物品去重，重复通知只是幂等的置位。
-            unsupportedNotifier.accept(player, seed.getItem());
+            unsupportedNotifier.notify(player, seed.getItem(),
+                trial.rejection() == null ? SaplingRejection.SAMPLE_EMPTY : trial.rejection());
             return;
         }
         boolean paid = !player.isCreative();

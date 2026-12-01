@@ -32,13 +32,22 @@ final class SaplingProfiles {
         Blocks.WARPED_NYLIUM);
 
     /** 纯土壤/菌岩材质：基底层的这些改写属于地面整理（如巨树铺灰化土），不算整树产出。
-     *  不含 rooted_dirt / muddy_mangrove_roots —— 那些是树体根块。 */
-    private static final Set<Block> GROUND_MATERIALS = Set.of(Blocks.DIRT, Blocks.GRASS_BLOCK, Blocks.PODZOL,
+     *
+     *  <p>主判据是标签 —— 模组草方块在树生长时换成的「自己那种泥土」会进 {@code #dirt}，
+     *  自动算作整理；手抄的 11 项只兜「标签尚未绑定」的时刻（单测环境）。
+     *  见 {@link #isGroundMaterial}。</p> */
+    private static final Set<Block> VANILLA_GROUND = Set.of(Blocks.DIRT, Blocks.GRASS_BLOCK, Blocks.PODZOL,
         Blocks.COARSE_DIRT, Blocks.MYCELIUM, Blocks.MOSS_BLOCK, Blocks.MUD,
-        Blocks.CLAY, Blocks.CRIMSON_NYLIUM, Blocks.WARPED_NYLIUM);
+        Blocks.CLAY, Blocks.CRIMSON_NYLIUM, Blocks.WARPED_NYLIUM, Blocks.FARMLAND);
+
+    /** 在 {@code #dirt} 标签里、但属于**树体**而不是地面整理的两块 —— 它们必须继续算产出。 */
+    private static final Set<Block> ROOT_BLOCKS = Set.of(Blocks.ROOTED_DIRT, Blocks.MUDDY_MANGROVE_ROOTS);
 
     static boolean isGroundMaterial(Block block) {
-        return GROUND_MATERIALS.contains(block) || block == Blocks.FARMLAND;
+        if (ROOT_BLOCKS.contains(block)) return false;
+        if (VANILLA_GROUND.contains(block)) return true;
+        BlockState state = block.defaultBlockState();
+        return state.is(BlockTags.DIRT) || state.is(BlockTags.NYLIUM);
     }
 
     // 蜂巢版优先；仅缺失该资源时回退到同一树形的无花版。
@@ -132,9 +141,29 @@ final class SaplingProfiles {
      *
      *  <p>模组树苗因此自动纳入（只要它的方块还是原版那三类之一）。「认得出」不等于
      *  「种得出来」：虚拟采样失败时由 {@code SaplingSamples#trial} 在种植那一刻拒绝，
-     *  **绝不扣种子** —— 这一步是「认出但种不出」唯一的安全网。</p> */
+     *  **绝不扣种子** —— 这一步是「认出但种不出」唯一的安全网。</p>
+     *
+     *  <p>另有兜底：只出现在 {@code #minecraft:saplings} 标签里、读不到生成器的方块
+     *  （自定义方块类的模组树苗）也算种子 —— 它终归种不出来，但至少会走到试种闸门
+     *  给出明确拒绝，而不是「点了没反应」。见 {@link #rejection}。</p> */
     static boolean isSeed(Item item) {
-        return profile(item) != null;
+        return profile(item) != null || taggedSapling(item);
+    }
+
+    /** 「这颗种子为什么种不出来」—— {@code null} = 有分支，交给试种闸门判断。 */
+    @Nullable
+    static SaplingRejection rejection(Item seed) {
+        Profile profile = profile(seed);
+        if (profile == null) {
+            return taggedSapling(seed) ? SaplingRejection.UNREADABLE : null;
+        }
+        return profile.ordinary() == null && profile.mega() == null ? SaplingRejection.NO_BRANCH : null;
+    }
+
+    /** 只在 {@code #minecraft:saplings} 里、读不到生成器的方块。 */
+    private static boolean taggedSapling(Item item) {
+        return item instanceof BlockItem blockItem
+            && blockItem.getBlock().defaultBlockState().is(BlockTags.SAPLINGS);
     }
 
     /** 栽培准入 —— 问原版，不查表。
@@ -144,16 +173,20 @@ final class SaplingProfiles {
      *  以及第三方土壤实现的 NeoForge {@code canSustainPlant} 钩子。手抄表把菌收窄了 10 种基底，
      *  又误许蘑菇种在耕地上 —— 2026-12-01 探针实测，两处都已随本次改造归位。</p> */
     static boolean canPlant(Item seed, BlockState base) {
-        if (!(seed instanceof BlockItem blockItem) || profile(blockItem.getBlock()) == null) return false;
+        if (!(seed instanceof BlockItem blockItem) || !isSeed(seed)) return false;
         return SoilProbe.canSurvive(blockItem.getBlock().defaultBlockState(), base);
     }
 
     static Optional<Boolean> mode(Item seed, int count) {
+        if (count <= 0) return Optional.empty();
         Profile profile = profile(seed);
-        if (profile == null || count <= 0) return Optional.empty();
+        if (profile == null) {
+            // 标签兜底的「读不到生成器」：放行一次尝试，让试种闸门给出 UNREADABLE。
+            return taggedSapling(seed) ? Optional.of(false) : Optional.empty();
+        }
         if (profile.mega() != null && count % 4 == 0) return Optional.of(true);
         if (profile.ordinary() != null) return Optional.of(false);
-        // 两条分支都空（结构树一类）：放行一次单株尝试，让试种闸门拒绝并给出提示；
+        // 两条分支都空（结构树一类）：放行一次单株尝试，让试种闸门拒绝并给出 NO_BRANCH；
         // 只有「仅巨树」的种子才继续要求 4 株。
         return profile.mega() == null ? Optional.of(false) : Optional.empty();
     }

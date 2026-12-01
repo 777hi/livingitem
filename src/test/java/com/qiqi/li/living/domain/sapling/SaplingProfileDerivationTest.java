@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import net.minecraft.data.worldgen.features.TreeFeatures;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -73,6 +74,24 @@ class SaplingProfileDerivationTest {
             SaplingProfiles.branch(Items.CRIMSON_FUNGUS, false).main().plain());
         assertEquals(TreeFeatures.WARPED_FUNGUS_PLANTED,
             SaplingProfiles.branch(Items.WARPED_FUNGUS, false).main().plain());
+    }
+
+    @Test
+    @DisplayName("有分支的种子没有预设拒绝理由；普通方块根本不是种子")
+    void rejectionOnlyForUnsupportedShapes() {
+        assertNull(SaplingProfiles.rejection(Items.OAK_SAPLING));
+        assertNull(SaplingProfiles.rejection(Items.CRIMSON_FUNGUS));
+        assertNull(SaplingProfiles.rejection(Items.STONE));
+    }
+
+    @Test
+    @DisplayName("地面整理口径：dirt 系算整理，缠根泥土/泥泞红树根算树体")
+    void groundMaterialExcludesRootBlocks() {
+        assertTrue(SaplingProfiles.isGroundMaterial(Blocks.DIRT));
+        assertTrue(SaplingProfiles.isGroundMaterial(Blocks.CLAY), "黏土不在 #dirt 里，单独列入");
+        assertFalse(SaplingProfiles.isGroundMaterial(Blocks.ROOTED_DIRT), "缠根泥土是树体根块");
+        assertFalse(SaplingProfiles.isGroundMaterial(Blocks.MUDDY_MANGROVE_ROOTS), "泥泞红树根是树体");
+        assertFalse(SaplingProfiles.isGroundMaterial(Blocks.OAK_LOG));
     }
 
     @Test

@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.qiqi.li.living.api.LivingItemManager;
+import com.qiqi.li.living.domain.sapling.SaplingRejection;
 
 /**
  * 活树苗「种不出来」提示的门槛。
@@ -39,12 +40,22 @@ class SaplingHintTest {
     @Test
     @DisplayName("黑名单里的种子悬停活基底 → 一行提示")
     void unsupportedSeedOverBase_showsHint() {
-        SaplingHint.markUnsupported(Items.OAK_SAPLING);
+        SaplingHint.markUnsupported(Items.OAK_SAPLING, SaplingRejection.SAMPLE_EMPTY);
         List<Component> lines = SaplingHint.tryBuildLines(
             new ItemStack(Items.OAK_SAPLING, 2), livingBase());
         assertNotNull(lines);
         assertEquals(1, lines.size());
-        assertEquals("livingitem.sapling.unsupported.hint",
+        assertEquals(SaplingRejection.SAMPLE_EMPTY.translationKey(),
+            assertInstanceOf(TranslatableContents.class, lines.get(0).getContents()).getKey());
+    }
+
+    @Test
+    @DisplayName("不同拒绝理由用各自的文案")
+    void rejectionReasonPicksItsOwnText() {
+        SaplingHint.markUnsupported(Items.OAK_SAPLING, SaplingRejection.NO_BRANCH);
+        List<Component> lines = SaplingHint.tryBuildLines(new ItemStack(Items.OAK_SAPLING, 2), livingBase());
+        assertNotNull(lines);
+        assertEquals(SaplingRejection.NO_BRANCH.translationKey(),
             assertInstanceOf(TranslatableContents.class, lines.get(0).getContents()).getKey());
     }
 
@@ -57,7 +68,7 @@ class SaplingHintTest {
     @Test
     @DisplayName("悬停的不是活基底 / 光标为空 → 不提示")
     void wrongTargetOrEmptyCarried_noHint() {
-        SaplingHint.markUnsupported(Items.OAK_SAPLING);
+        SaplingHint.markUnsupported(Items.OAK_SAPLING, SaplingRejection.SAMPLE_EMPTY);
         ItemStack plainDirt = new ItemStack(Items.DIRT, 2);
         assertNull(SaplingHint.tryBuildLines(new ItemStack(Items.OAK_SAPLING, 2), plainDirt),
             "目标不是活物品");
