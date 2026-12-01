@@ -86,6 +86,42 @@ final class SaplingProfiles {
         Map.entry(Items.WARPED_FUNGUS, new Profile(branch(TreeFeatures.WARPED_FUNGUS_PLANTED), null, Feature.HUGE_FUNGUS))
     );
 
+    /** 从方块自身读出的生成分支（不含 feature 类型，那要按方块类另行判定）。 */
+    record Derived(@Nullable Branch ordinary, @Nullable Branch mega) {}
+
+    /** 从方块自身推导生成分支 —— 迁移阶段的对照实现。
+     *
+     *  <p>顺序是「先证明推导 == 手抄，再让运行时改用它」：{@link SaplingProfileDerivationTest}
+     *  逐项比对本方法与 {@link #PROFILES}，全绿之后才允许删表。这样推导出错是测试红，不是玩家崩。</p> */
+    @Nullable
+    static Derived derive(Block block) {
+        GrowerAccess.Snapshot snapshot = GrowerAccess.of(block);
+        return snapshot == null ? null : new Derived(branchOf(snapshot, false), branchOf(snapshot, true));
+    }
+
+    @Nullable
+    private static Branch branchOf(GrowerAccess.Snapshot snapshot, boolean mega) {
+        if (mega) {
+            if (snapshot.megaTree() == null) return null;
+            Variant secondary = snapshot.secondaryMegaTree() == null
+                ? null
+                : new Variant(snapshot.secondaryMegaTree(), null);
+            return new Branch(new Variant(snapshot.megaTree(), null), secondary, chanceOf(secondary, snapshot));
+        }
+        if (snapshot.tree() == null) return null;
+        Variant secondary = snapshot.secondaryTree() == null
+            ? null
+            : new Variant(snapshot.secondaryTree(), snapshot.secondaryFlowers());
+        return new Branch(new Variant(snapshot.tree(), snapshot.flowers()), secondary, chanceOf(secondary, snapshot));
+    }
+
+    /** 没有副分支时把概率归零 —— {@code TreeGrower} 只有一个 {@code secondaryChance} 供普通/巨树
+     *  两条分支共用（云杉是 0.5），而我们模型里概率只在有副分支时有意义。
+     *  归一化不让任何行为改变：{@code Branch#choose} 对空副分支根本不看概率。 */
+    private static float chanceOf(@Nullable Variant secondary, GrowerAccess.Snapshot snapshot) {
+        return secondary == null ? 0.0F : snapshot.secondaryChance();
+    }
+
     /** 「哪些方块值得登记成活基底物品」—— 与「能种什么」是两件事。
      *
      *  <p>判据放在标签上而不是逐块列举：模组方块进了 {@code #minecraft:dirt} 或 {@code #nylium}
@@ -104,6 +140,11 @@ final class SaplingProfiles {
 
     static boolean isSeed(Item item) {
         return PROFILES.containsKey(item);
+    }
+
+    /** 已登记的全部种子。迁移期用于逐项比对（{@code SaplingProfileDerivationTest}）。 */
+    static Set<Item> seeds() {
+        return PROFILES.keySet();
     }
 
     /** 栽培准入 —— 问原版，不查表。

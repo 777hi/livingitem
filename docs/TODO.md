@@ -762,8 +762,8 @@
 ## 活树苗 · 第三方兼容的三堵墙（2026-12-01 调查，第一堵已拆）
 
 - **第一堵「能种在哪」—— 已拆**：`canPlant` 改问原版 `BlockState#canSurvive`，用 `SoilProbe`（纯内存 `LevelReader` 代理，只认一格土壤 + 光照常数 0）当世界。`Soil` 枚举整段删除，三处偏差归位（菌收窄 10 种基底、蘑菇误许耕地、蘑菇误拒暗处）。第三方土壤只要实现 NeoForge `canSustainPlant` 钩子即自动接入，不需要我们的注册 API。
-- **第二堵「长成什么」—— 无 API**：`TreeGrower` 是 `final`，7 个字段全 `private final`；`Registries.BLOCK_TYPE` 虽登记 `sapling` 的 MapCodec，但注册表 `byNameCodec()` 只写 id，**没有可用的分发编码路径**（2026-12-01 核实）。要自动识别模组树苗只能 accessor mixin 或反射 —— 属于碰私有成员，是否做待定。
-- **第三堵「种得出来」—— 代理覆盖度是硬上限**：`WorldGenLevel` 继承 `ServerLevelAccessor`，`getLevel()` 要真 `ServerLevel`；NeoForge 不提供任何空实现。模组 feature 一旦调 `getBiome` / `getChunk` / `getLevel` 就 abort，整份采样静默降级成只出种子。
+- **第二堵「长成什么」—— 读取通道已建，尚未接入**：`TreeGrower` 是 `final`，七个字段全 `private final`；`Registries.BLOCK_TYPE` 虽登记 `sapling` 的 MapCodec，但注册表 `byNameCodec()` 只写 id，**没有可用的分发编码路径**。2026-12-01 已铺好 `GrowerAccess`（L3 契约 + 反射兜底）与四个 accessor mixin（L4），能一次读出普通/巨树、主/副、花变体与 `secondaryChance`；`SaplingProfiles.derive(Block)` 与手抄表逐字段相等的护栏测试已绿，但运行时仍在用 `PROFILES`。**下一步**：① 用推导替换 `PROFILES`（只留杜鹃两条特判），②「试种闸门」—— 认定活种子前先跑一次采样，成功才采纳、失败绝不吃种子（否则「认出但种不出」会静默吞掉玩家一颗种子），③ `BlockGrowFeatureEvent` 旁路观测，发现「实际长出来的 feature 不在声明里」时告警。
+- **第三堵「种得出来」—— 代理覆盖度是硬上限**：`WorldGenLevel` 继承 `ServerLevelAccessor`，`getLevel()` 要真 `ServerLevel`；NeoForge 不提供任何空实现。模组 feature 一旦调 `getBiome` / `getChunk` / `getLevel` 就 abort，整份采样静默降级成只出种子。**目前 abort 不带原因**（`SaplingCapture.abort()` 只置 `failed`），失败与「还没采过」在账本里无法区分 —— 要扩白名单先得让失败可诊断。
 - **两个尚未处理的运行时耦合**（都是事件，不是 API）：
   - `BlockGrowFeatureEvent`：真实生长在 `TreeGrower.growTree` 里触发、模组可在此换树；我们的虚拟种植直接 `ConfiguredFeature.place`，**永远不触发它** ⇒ 用事件改写树形的模组，真实种植与活树苗产出会分叉（改 datapack JSON 的模组则跟得上，`SaplingSamples` 每次结算现取注册表）。
   - `AlterGroundEvent`：在 `AlterGroundDecorator.place` 里，**位于 feature 内部**，我们的代理跑得到 ⇒ 任何装了监听器的模组，其 handler 都会在假世界上执行，摸到未实现方法就 abort。装的模组越多，采样失败率越高且无告警。附带一个口径问题：`SaplingCapture` 的 `GROUND_MATERIALS`（排除 y≤-1 的纯土壤改写）本质是在**模拟**这件事的结果，模组草方块若通过 NeoForge `IBlockExtension#onTreeGrow` 换成「自己那种泥土」，我们认不出，会把基底当产出。要不要改成监听事件或问 `onTreeGrow`，与上面两条一起待定。

@@ -12,7 +12,11 @@
     "RedStoneWireBlockMixin",
     "BlockItemMixin",
     "SaplingPlacementMixin",
-    "PlayerAssistHarvestMixin"
+    "PlayerAssistHarvestMixin",
+    "SaplingBlockGrowerMixin",
+    "TreeGrowerFieldsMixin",
+    "MushroomBlockFeatureMixin",
+    "FungusBlockFeatureMixin"
   ],
   "injectors": {
     "defaultRequire": 1

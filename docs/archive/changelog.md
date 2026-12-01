@@ -17,6 +17,8 @@
 
 ## 2026-12-01
 
+- ⚡ **活树苗：补齐「长成什么」的读取通道（迁移第一步，不改运行时行为）** —— 原版把生成分支藏在私有字段里：`SaplingBlock.treeGrower`（protected final）、`TreeGrower` 的七个字段、`MushroomBlock` / `FungusBlock` 的 `feature`。NeoForge 没有任何公开读取接口（`TreeGrower` 是 final，注册表 codec 只按名字查表，没有分发路径）。新增 `GrowerAccess`（L3 定义契约 + 反射兜底）与四个 accessor mixin（L4 实现，遵循 `living_item$` 前缀 + 显式字段名铁律），一次读出完整快照：普通/巨树分支、主/副、花变体与 `secondaryChance`；杜鹃不是 `SaplingBlock`（把 `TreeGrower.AZALEA` 写死在 `performBonemeal` 里），单独认这个常量。**本轮不接运行时**：`SaplingProfiles.derive(Block)` 只服务新增的 `SaplingProfileDerivationTest` —— 逐项断言「从方块推导」与手抄的 14 条 `PROFILES` 逐字段相等，全绿之后才允许删表。测试已抓出第一处表述差异：云杉普通分支手抄记 0 概率、原版字段是 0.5（`TreeGrower` 只有一份 `secondaryChance` 供两条分支共用），推导侧按「无副分支即归零」归一化，行为不变。四个 mixin 已在 `runData` 启动中确认全部应用（`Mixing … into …` 四条，无 apply failed）。
+
 - 🐛 **活树苗基底图标崩溃修复（打开箱子即崩）** —— 实机打开装着「已种植基底」的箱子崩溃，报告只有 `NullPointerException: Rendering item`，真实栈在 `debug.log`：`SimpleBakedModel#getQuads(state, dir, random)` 对**未登记的方向返回 null**，而 `ItemRenderer#renderModelLists` 逐个方向遍历后直接 `quads.isEmpty()`。派生图标当时只交了 unculled 单面、侧面表传的是空 `Map` ⇒ 六个方向全是 null，必崩（与 Sodium 无关，Sodium 只是把报错栈帧换成了自己的 `renderModelFast`）。改为六个方向各给空表，新增 `DerivedIconModelTest` 钉住「每个方向都非 null」——这条契约在静态测试里看不出来，只能靠单测复现。
 
 - 🐛 **活耕地图标被活树苗基底覆盖修复** —— 上一版把基底图标注册改成遍历 `isBase`，而活耕地也在 `isBase` 里（原版 `BushBlock.mayPlaceOn` 认耕地），于是耕地被注册了第二份 spec。`injectModel` 是直接 `put` 原版模型位、后者盖前者 ⇒ 耕地的润/干两态变体整个失效，退回原版 3D 模型。改为跳过已有 spec 的物品，并在注释里写明这个重入。

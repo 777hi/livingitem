@@ -275,6 +275,7 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── SaplingCaptureTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── SaplingFertilizeInteractionTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── SaplingPlantTest.java  # 每株余额守恒：冻结后的输出、拆堆、返还，与活耕地同款的 produce 记账。
+│   │   │   ├── SaplingProfileDerivationTest.java  # 迁移护栏：从方块推导出的生成分支必须与手抄的 PROFILES 逐字段相等。
 │   │   │   ├── SaplingSamplesTest.java  # ⚠️ 源码无类注释
 │   │   │   └── SaplingVanillaCaptureTest.java  # ⚠️ 源码无类注释
 │   │   ├── sponge/
