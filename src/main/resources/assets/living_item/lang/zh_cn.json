@@ -272,6 +272,7 @@
   "livingitem.activation.deny_rule": "§c该物品无法被活化§r",
   "livingitem.activation.verdict.allow": "§a允许§r",
   "livingitem.activation.verdict.deny_rule": "§c规则禁止§r",
+  "livingitem.sapling.unsupported": "§c这颗树苗在虚拟种植里长不出来，未扣除任何种子§r",
   "livingitem.activation.verdict.deny_unclaimed": "§c无功能认领§r",
   "command.livingitem.activation_reloaded": "§a已从配置文件重新加载活化规则§r",
   "command.livingitem.activation_list": "§6活化规则概况§r：§e%d§7 条生效规则，default=§f%s§7，denyUnclaimed=§f%s§r\n§7改完 JSON 用 §f/livingitem activation reload §7生效；验证单个物品用 §f/livingitem activation test§r",

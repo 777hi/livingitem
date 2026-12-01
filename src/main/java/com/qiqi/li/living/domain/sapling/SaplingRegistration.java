@@ -61,11 +61,27 @@ public final class SaplingRegistration {
         ItemStack before = target.context().getItem(target.slot()).copy();
         if (!canPlant(seed, before) || !SaplingSamples.hasRoom(player.server)) return;
         boolean mega = SaplingProfiles.mode(seed.getItem(), before.getCount()).orElseThrow();
+        var soil = LivingSaplingFunction.baseState(before);
+        SaplingSamples.Key key = new SaplingSamples.Key(seed.getItem(), soil.getBlock(), mega);
+        // 试种闸门：「认得出」不等于「种得出来」—— 扣种之前先确认虚拟采样真的产得出东西。
+        SaplingSamples.Trial trial = SaplingSamples.trial(player.server, key, soil);
+        if (!trial.supported()) {
+            // 只在「本次刚试出来」时提示，之后同一颗种子静默拒绝，避免每次点击刷屏。
+            if (trial.fresh()) {
+                player.displayClientMessage(
+                    net.minecraft.network.chat.Component.translatable("livingitem.sapling.unsupported"), true);
+            }
+            return;
+        }
         boolean paid = !player.isCreative();
         SaplingPlant data = SaplingPlant.planted(seed, paid, mega);
         if (payAndCommit(player, target, before, seed, paid ? before.getCount() : 0, data)) {
-            var soil = LivingSaplingFunction.baseState(before);
-            SaplingSamples.enqueue(player.server, new SaplingSamples.Key(data.seed(), soil.getBlock(), mega), soil);
+            if (trial.totals() != null) {
+                // 试种已经采过一份，直接记账，不再入队 —— 否则同一次种植要采两遍。
+                SaplingSamples.record(player.server, key, trial.totals());
+            } else {
+                SaplingSamples.enqueue(player.server, key, soil);
+            }
         }
     }
 

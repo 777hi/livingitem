@@ -3,22 +3,20 @@ package com.qiqi.li.living.domain.sapling;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import javax.annotation.Nullable;
 
 import net.minecraft.core.Registry;
-import net.minecraft.data.worldgen.features.TreeFeatures;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
-import net.minecraft.world.level.levelgen.feature.Feature;
 
 /** 原版种植物与生成分支。栽培准入不在这张表里 —— 见 {@link #canPlant}。 */
 final class SaplingProfiles {
@@ -57,46 +55,37 @@ final class SaplingProfiles {
         }
     }
 
-    /** 生成分支（{@code TreeGrower} 的 tree / mega_tree）与 feature 类型。
-     *  栽培准入不在这里 —— 那是原版 {@code canSurvive} 的答案，见 {@link #canPlant}。 */
-    private record Profile(@Nullable Branch ordinary, @Nullable Branch mega, Feature<?> feature) {
+    /** 生成分支：普通与巨树各一条。栽培准入不在这里 —— 那是原版 {@code canSurvive} 的答案。 */
+    private record Profile(@Nullable Branch ordinary, @Nullable Branch mega) {
         @Nullable Branch branch(boolean useMega) {
             return useMega ? mega : ordinary;
         }
     }
 
-    private static final Map<Item, Profile> PROFILES = Map.ofEntries(
-        Map.entry(Items.OAK_SAPLING, tree(
-            new Branch(new Variant(TreeFeatures.OAK, TreeFeatures.OAK_BEES_005),
-                new Variant(TreeFeatures.FANCY_OAK, TreeFeatures.FANCY_OAK_BEES_005), 0.1F), null)),
-        Map.entry(Items.SPRUCE_SAPLING, tree(branch(TreeFeatures.SPRUCE),
-            new Branch(plain(TreeFeatures.MEGA_SPRUCE), plain(TreeFeatures.MEGA_PINE), 0.5F))),
-        Map.entry(Items.BIRCH_SAPLING, tree(branch(TreeFeatures.BIRCH, TreeFeatures.BIRCH_BEES_005), null)),
-        Map.entry(Items.JUNGLE_SAPLING, tree(branch(TreeFeatures.JUNGLE_TREE_NO_VINE), branch(TreeFeatures.MEGA_JUNGLE_TREE))),
-        Map.entry(Items.ACACIA_SAPLING, tree(branch(TreeFeatures.ACACIA), null)),
-        Map.entry(Items.DARK_OAK_SAPLING, tree(null, branch(TreeFeatures.DARK_OAK))),
-        Map.entry(Items.CHERRY_SAPLING, tree(branch(TreeFeatures.CHERRY, TreeFeatures.CHERRY_BEES_005), null)),
-        Map.entry(Items.MANGROVE_PROPAGULE, tree(
-            new Branch(plain(TreeFeatures.MANGROVE), plain(TreeFeatures.TALL_MANGROVE), 0.85F), null)),
-        Map.entry(Items.AZALEA, tree(branch(TreeFeatures.AZALEA_TREE), null)),
-        Map.entry(Items.FLOWERING_AZALEA, tree(branch(TreeFeatures.AZALEA_TREE), null)),
-        Map.entry(Items.RED_MUSHROOM, new Profile(branch(TreeFeatures.HUGE_RED_MUSHROOM), null, Feature.HUGE_RED_MUSHROOM)),
-        Map.entry(Items.BROWN_MUSHROOM, new Profile(branch(TreeFeatures.HUGE_BROWN_MUSHROOM), null, Feature.HUGE_BROWN_MUSHROOM)),
-        Map.entry(Items.CRIMSON_FUNGUS, new Profile(branch(TreeFeatures.CRIMSON_FUNGUS_PLANTED), null, Feature.HUGE_FUNGUS)),
-        Map.entry(Items.WARPED_FUNGUS, new Profile(branch(TreeFeatures.WARPED_FUNGUS_PLANTED), null, Feature.HUGE_FUNGUS))
-    );
+    /** 方块 → 生成分支。{@code TreeGrower} 是方块注册后就不再变的静态属性，而
+     *  {@link #isSeed} / {@link #mode} 会在**客户端每帧**的交互谓词里被问到 ——
+     *  没有缓存的话每帧都要读一遍私有字段并新建 Branch/Variant。 */
+    private static final Map<Block, Optional<Profile>> CACHE = new ConcurrentHashMap<>();
 
-    /** 从方块自身读出的生成分支（不含 feature 类型，那要按方块类另行判定）。 */
-    record Derived(@Nullable Branch ordinary, @Nullable Branch mega) {}
-
-    /** 从方块自身推导生成分支 —— 迁移阶段的对照实现。
-     *
-     *  <p>顺序是「先证明推导 == 手抄，再让运行时改用它」：{@link SaplingProfileDerivationTest}
-     *  逐项比对本方法与 {@link #PROFILES}，全绿之后才允许删表。这样推导出错是测试红，不是玩家崩。</p> */
     @Nullable
-    static Derived derive(Block block) {
+    private static Profile profile(Block block) {
+        return CACHE.computeIfAbsent(block, key -> Optional.ofNullable(derive(key))).orElse(null);
+    }
+
+    @Nullable
+    private static Profile profile(Item seed) {
+        return seed instanceof BlockItem blockItem ? profile(blockItem.getBlock()) : null;
+    }
+
+    /** 从方块自身推导生成分支 —— 原版把结构放在私有字段里，见 {@link GrowerAccess}。
+     *  两条分支都为空（不是这几类方块、或字段读不到）时返回 {@code null}。 */
+    @Nullable
+    private static Profile derive(Block block) {
         GrowerAccess.Snapshot snapshot = GrowerAccess.of(block);
-        return snapshot == null ? null : new Derived(branchOf(snapshot, false), branchOf(snapshot, true));
+        if (snapshot == null) return null;
+        Branch ordinary = branchOf(snapshot, false);
+        Branch mega = branchOf(snapshot, true);
+        return ordinary == null && mega == null ? null : new Profile(ordinary, mega);
     }
 
     @Nullable
@@ -138,13 +127,13 @@ final class SaplingProfiles {
         return state.is(BlockTags.DIRT) || state.is(BlockTags.NYLIUM);
     }
 
+    /** 是不是一颗「可栽培的种子」—— 判据是方块自带生成分支，**不再有物品白名单**。
+     *
+     *  <p>模组树苗因此自动纳入（只要它的方块还是原版那三类之一）。「认得出」不等于
+     *  「种得出来」：虚拟采样失败时由 {@code SaplingSamples#trial} 在种植那一刻拒绝，
+     *  **绝不扣种子** —— 这一步是「认出但种不出」唯一的安全网。</p> */
     static boolean isSeed(Item item) {
-        return PROFILES.containsKey(item);
-    }
-
-    /** 已登记的全部种子。迁移期用于逐项比对（{@code SaplingProfileDerivationTest}）。 */
-    static Set<Item> seeds() {
-        return PROFILES.keySet();
+        return profile(item) != null;
     }
 
     /** 栽培准入 —— 问原版，不查表。
@@ -154,12 +143,12 @@ final class SaplingProfiles {
      *  以及第三方土壤实现的 NeoForge {@code canSustainPlant} 钩子。手抄表把菌收窄了 10 种基底，
      *  又误许蘑菇种在耕地上 —— 2026-12-01 探针实测，两处都已随本次改造归位。</p> */
     static boolean canPlant(Item seed, BlockState base) {
-        if (!PROFILES.containsKey(seed) || !(seed instanceof BlockItem blockItem)) return false;
+        if (!(seed instanceof BlockItem blockItem) || profile(blockItem.getBlock()) == null) return false;
         return SoilProbe.canSurvive(blockItem.getBlock().defaultBlockState(), base);
     }
 
     static Optional<Boolean> mode(Item seed, int count) {
-        Profile profile = PROFILES.get(seed);
+        Profile profile = profile(seed);
         if (profile == null || count <= 0) return Optional.empty();
         if (profile.mega() != null && count % 4 == 0) return Optional.of(true);
         return profile.ordinary() != null ? Optional.of(false) : Optional.empty();
@@ -167,33 +156,18 @@ final class SaplingProfiles {
 
     @Nullable
     static Branch branch(Item seed, boolean mega) {
-        Profile profile = PROFILES.get(seed);
+        Profile profile = profile(seed);
         return profile == null ? null : profile.branch(mega);
     }
 
+    /** 取这次生长要用哪个配置。**不再校验 feature 类型**：模组树苗可能指向自定义
+     *  {@code Feature}，「类型对不对」交给试种（{@code SaplingSamples#trial}）用实际结果回答，
+     *  而不是靠一张我们猜的类型表把它挡在门外。 */
     @Nullable
     static ConfiguredFeature<?, ?> select(Item seed, boolean mega, Registry<ConfiguredFeature<?, ?>> registry, RandomSource random) {
-        Profile profile = PROFILES.get(seed);
+        Profile profile = profile(seed);
         Branch branch = profile == null ? null : profile.branch(mega);
-        if (branch == null) return null;
-        var configured = branch.choose(random).resolve(registry);
-        return configured != null && configured.feature() == profile.feature() ? configured : null;
-    }
-
-    private static Profile tree(@Nullable Branch ordinary, @Nullable Branch mega) {
-        return new Profile(ordinary, mega, Feature.TREE);
-    }
-
-    private static Variant plain(ResourceKey<ConfiguredFeature<?, ?>> key) {
-        return new Variant(key, null);
-    }
-
-    private static Branch branch(ResourceKey<ConfiguredFeature<?, ?>> main) {
-        return new Branch(plain(main), null, 0);
-    }
-
-    private static Branch branch(ResourceKey<ConfiguredFeature<?, ?>> main, ResourceKey<ConfiguredFeature<?, ?>> flowers) {
-        return new Branch(new Variant(main, flowers), null, 0);
+        return branch == null ? null : branch.choose(random).resolve(registry);
     }
 
     private SaplingProfiles() {}

@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 
+import javax.annotation.Nullable;
+
 import com.qiqi.li.logging.ModLog;
 
 import net.minecraft.core.BlockPos;
@@ -44,6 +46,9 @@ final class SaplingCapture implements InvocationHandler {
     private int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
     private int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
     private boolean failed;
+    /** 中止原因（方法名 / 预算名）—— 只为诊断，见 {@link #abort(String)}。 */
+    @Nullable
+    private String abortReason;
 
     static Map<BlockState, Long> capture(ConfiguredFeature<?, ?> feature, BlockState base, RandomSource random) {
         if (feature.config() instanceof HugeFungusConfiguration config && !config.planted) return Map.of();
@@ -55,6 +60,7 @@ final class SaplingCapture implements InvocationHandler {
             if (feature.place(level, null, random, BlockPos.ZERO) && !capture.failed) return capture.totals();
         } catch (Abort ignored) {
             // 不接受被中止的局部写入。
+            ModLog.GENERAL.debug("虚拟采样中止：{}（{}）", feature, capture.abortReason);
         } catch (RuntimeException exception) {
             ModLog.GENERAL.debug("Virtual sapling generation failed", exception);
         }
@@ -159,7 +165,7 @@ final class SaplingCapture implements InvocationHandler {
             case "equals" -> proxy == args[0];
             case "hashCode" -> System.identityHashCode(proxy);
             case "toString" -> "Virtual sapling level";
-            default -> throw abort();
+            default -> throw abort(method.getName());
         };
     }
 
@@ -192,9 +198,21 @@ final class SaplingCapture implements InvocationHandler {
         }
     }
 
-    private Abort abort() {
+    /** 中止采样并记下原因 —— 没有原因的话，「模组树苗种不出来」在日志里永远是空的，
+     *  扩代理白名单就只能靠猜（2026-12-01 试种闸门落地时补）。 */
+    private Abort abort(String reason) {
         failed = true;
+        if (abortReason == null) abortReason = reason;
         return new Abort();
+    }
+
+    private Abort abort() {
+        return abort("budget");
+    }
+
+    @Nullable
+    String abortReason() {
+        return abortReason;
     }
 
     private static final class Abort extends RuntimeException {

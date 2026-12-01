@@ -272,6 +272,7 @@
   "livingitem.activation.deny_rule": "§cThis item cannot be activated§r",
   "livingitem.activation.verdict.allow": "§aAllowed§r",
   "livingitem.activation.verdict.deny_rule": "§cDenied by rule§r",
+  "livingitem.sapling.unsupported": "§cThis sapling cannot be grown virtually — nothing was consumed§r",
   "livingitem.activation.verdict.deny_unclaimed": "§cNo function claims it§r",
   "command.livingitem.activation_reloaded": "§aReloaded activation rules from config§r",
   "command.livingitem.activation_list": "§6Activation rules§r: §e%d§7 effective, default=§f%s§7, denyUnclaimed=§f%s§r\n§7After editing JSON run §f/livingitem activation reload§7; verify a single item with §f/livingitem activation test§r",

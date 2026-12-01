@@ -275,8 +275,9 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── SaplingCaptureTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── SaplingFertilizeInteractionTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── SaplingPlantTest.java  # 每株余额守恒：冻结后的输出、拆堆、返还，与活耕地同款的 produce 记账。
-│   │   │   ├── SaplingProfileDerivationTest.java  # 迁移护栏：从方块推导出的生成分支必须与手抄的 PROFILES 逐字段相等。
+│   │   │   ├── SaplingProfileDerivationTest.java  # 生成分支现在从方块自身读（GrowerAccess），不再有一张手抄表。
 │   │   │   ├── SaplingSamplesTest.java  # ⚠️ 源码无类注释
+│   │   │   ├── SaplingTrialTest.java  # 试种闸门 —— 「认得出」不等于「种得出来」。
 │   │   │   └── SaplingVanillaCaptureTest.java  # ⚠️ 源码无类注释
 │   │   ├── sponge/
 │   │   │   ├── LivingSpongeAbsorbTest.java  # 活海绵吸收（第二段）——四邻直吸 + 逐源原子的行为契约 （设计稿 活海绵 §2.2 / §9.4 规则 1~5、8、10、11）。

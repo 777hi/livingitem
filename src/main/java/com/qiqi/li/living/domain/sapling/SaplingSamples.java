@@ -8,6 +8,7 @@ import java.util.Map;
 
 import javax.annotation.Nullable;
 
+import com.qiqi.li.logging.ModLog;
 import com.qiqi.li.living.util.StaticCacheRegistry;
 
 import net.minecraft.core.HolderLookup;
@@ -61,6 +62,8 @@ final class SaplingSamples extends SavedData {
     private static final class RuntimeState {
         final ArrayDeque<Request> requests = new ArrayDeque<>();
         final Map<Key, Integer> pending = new HashMap<>();
+        /** 试种结论：这颗种子（+巨树模式）在这套环境里种不种得出来，见 {@link #trial}。 */
+        final Map<Key, Boolean> support = new HashMap<>();
         final RandomSource random = RandomSource.create();
         @Nullable SaplingSamples ledger;
         long lastDrainTick = Long.MIN_VALUE;
@@ -100,14 +103,8 @@ final class SaplingSamples extends SavedData {
     static void drain(MinecraftServer server) {
         RuntimeState state = RUNTIME.computeIfAbsent(server, ignored -> new RuntimeState());
         // 首次 tick 先装载账本；成熟和交付路径只读内存状态。
-        SaplingSamples ledger = state.ledger;
-        if (ledger == null) {
-            var overworld = server.overworld();
-            if (overworld == null) return;
-            ledger = overworld.getDataStorage().computeIfAbsent(FACTORY, DATA_ID);
-            state.ledger = ledger;
-        }
-        if (state.requests.isEmpty()) return;
+        SaplingSamples ledger = ledger(server, state);
+        if (ledger == null || state.requests.isEmpty()) return;
         int tick = server.getTickCount();
         if (state.lastDrainTick == tick) return;
         state.lastDrainTick = tick;
@@ -123,6 +120,56 @@ final class SaplingSamples extends SavedData {
         } finally {
             state.pending.computeIfPresent(key, (ignored, count) -> count == 1 ? null : count - 1);
         }
+    }
+
+    /** 试种闸门的判定 —— 见 {@link #trial}。 */
+    record Trial(boolean supported, boolean fresh, @Nullable Map<BlockState, Long> totals) {}
+
+    /**
+     * 种植前的试种闸门 —— 「认得出」不等于「种得出来」。
+     *
+     * <p>模组树苗的生成配置可能调用虚拟世界代理没实现的方法而中止；若照常扣种，玩家等半天
+     * 只会拿回一颗同样的树苗（最坏的静默失败）。所以扣种之前先跑一次**真采样**：
+     * 成功才允许扣，失败直接拒绝。结论按 {@link Key} 缓存，同一颗种子只试一次。</p>
+     *
+     * <p>成功时把这次的收成同时返回 —— 它就是**首份样本**，由调用方在确认扣种之后记账。
+     * 这样采样不白跑，也不会在扣种失败时留下一条不存在的样本。</p>
+     */
+    static Trial trial(MinecraftServer server, Key key, BlockState base) {
+        RuntimeState state = RUNTIME.computeIfAbsent(server, ignored -> new RuntimeState());
+        Boolean known = state.support.get(key);
+        if (known != null) return new Trial(known, false, null);
+        var registry = server.registryAccess().registry(Registries.CONFIGURED_FEATURE).orElse(null);
+        // 拿不到注册表属于环境异常，不该由玩家承担 ⇒ 放行，让既有链路照跑。
+        if (registry == null) return new Trial(true, false, null);
+        var feature = SaplingProfiles.select(key.seed(), key.mega(), registry, state.random);
+        if (feature == null) {
+            state.support.put(key, false);
+            return new Trial(false, true, null);
+        }
+        var totals = SaplingCapture.capture(feature, base, state.random);
+        if (totals.isEmpty()) {
+            state.support.put(key, false);
+            ModLog.GENERAL.info("活树苗：{} 的虚拟采样为空，已拒绝种植（不扣种子）", key.seed());
+            return new Trial(false, true, null);
+        }
+        state.support.put(key, true);
+        return new Trial(true, true, totals);
+    }
+
+    /** 记下试种产出的首份样本（本次不再入队，避免同一次种植采两遍）。 */
+    static void record(MinecraftServer server, Key key, Map<BlockState, Long> totals) {
+        SaplingSamples ledger = ledger(server, RUNTIME.computeIfAbsent(server, ignored -> new RuntimeState()));
+        if (ledger != null) ledger.add(key, totals);
+    }
+
+    @Nullable
+    private static SaplingSamples ledger(MinecraftServer server, RuntimeState state) {
+        if (state.ledger != null) return state.ledger;
+        var overworld = server.overworld();
+        if (overworld == null) return null;
+        state.ledger = overworld.getDataStorage().computeIfAbsent(FACTORY, DATA_ID);
+        return state.ledger;
     }
 
     static void clear(MinecraftServer server) {
