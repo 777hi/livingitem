@@ -25,6 +25,16 @@ final class SaplingProfiles {
         Blocks.COARSE_DIRT, Blocks.MYCELIUM, Blocks.ROOTED_DIRT, Blocks.MOSS_BLOCK, Blocks.MUD,
         Blocks.MUDDY_MANGROVE_ROOTS);
 
+    /** 纯土壤/菌岩材质：基底层的这些改写属于地面整理（如巨树铺灰化土），不算整树产出。
+     *  不含 rooted_dirt / muddy_mangrove_roots —— 那些是树体根块。 */
+    private static final Set<Block> GROUND_MATERIALS = Set.of(Blocks.DIRT, Blocks.GRASS_BLOCK, Blocks.PODZOL,
+        Blocks.COARSE_DIRT, Blocks.MYCELIUM, Blocks.MOSS_BLOCK, Blocks.MUD,
+        Blocks.CLAY, Blocks.CRIMSON_NYLIUM, Blocks.WARPED_NYLIUM);
+
+    static boolean isGroundMaterial(Block block) {
+        return GROUND_MATERIALS.contains(block) || block == Blocks.FARMLAND;
+    }
+
     private enum Soil {
         TREE, CLAY_TREE, MUSHROOM, CRIMSON, WARPED;
 

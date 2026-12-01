@@ -18,6 +18,7 @@ HELPERS = {
     "registerWaxedChiseledCopper": (1,),
     "registerCopperBulb": (1, 2),
     "registerWaxedCopperBulb": (1, 2),
+    "registerSaplingBase": (1,),
 }
 TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|[A-Za-z_$][\w$]*|\S', re.S)
 
@@ -156,7 +157,7 @@ def declared_models(source: str) -> tuple[set[str], int]:
                     raise InvalidDeclaration(f"未找到帮助方法定义 {token}")
                 for index in HELPERS[token]:
                     models.add(f"{OWN_NAMESPACE}:{string(args[index])}")
-            elif token not in ("register", "registerAll", "registerCopperIcons"):
+            elif token not in ("register", "registerAll", "registerCopperIcons", "registerSaplingBaseIcons"):
                 # 只在本文件的图标声明域内接受已知注册形状。
                 raise InvalidDeclaration(f"未知图标注册调用 {token}")
     if not models:

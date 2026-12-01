@@ -176,6 +176,11 @@ public final class LivingIconRegistry {
             .decorator(new LivingFarmlandSeedDecorator())
             .build());
 
+        // 活树苗基底（2026-12-01）：已种植时换成平面顶面纹理图标（与活耕地同款风格、
+        // 零新 PNG），一眼区别于原版 3D 方块；未种植时不设匹配变体 ⇒ 走 fallback 原版模型
+        // + 默认活标记。种植物全尺寸图标仍由 SAPLING_SEED_DECORATOR 叠加。
+        registerSaplingBaseIcons();
+
         registerCopperIcons();
 
         if (CreateCompat.isLoaded()) {
@@ -389,6 +394,36 @@ public final class LivingIconRegistry {
         register(LivingIconSpec.builder(item)
             .addLocalVariant("base", texture, stack -> true)
             .decorator(new com.qiqi.li.client.render.LivingWaxedChiseledDecorator())
+            .build());
+    }
+
+    /**
+     * 活树苗基底：已种植 → 平面顶面纹理（自辨为活）；未种植 → 原版模型 + 活标记。
+     * 模型路径写成字面量，供 check_icon_resources 静态核验。
+     */
+    private static void registerSaplingBaseIcons() {
+        registerSaplingBase(net.minecraft.world.item.Items.DIRT, "item/sapling_base_dirt");
+        registerSaplingBase(net.minecraft.world.item.Items.GRASS_BLOCK, "item/sapling_base_grass_block");
+        registerSaplingBase(net.minecraft.world.item.Items.PODZOL, "item/sapling_base_podzol");
+        registerSaplingBase(net.minecraft.world.item.Items.COARSE_DIRT, "item/sapling_base_coarse_dirt");
+        registerSaplingBase(net.minecraft.world.item.Items.MYCELIUM, "item/sapling_base_mycelium");
+        registerSaplingBase(net.minecraft.world.item.Items.ROOTED_DIRT, "item/sapling_base_rooted_dirt");
+        registerSaplingBase(net.minecraft.world.item.Items.MOSS_BLOCK, "item/sapling_base_moss_block");
+        registerSaplingBase(net.minecraft.world.item.Items.MUD, "item/sapling_base_mud");
+        registerSaplingBase(net.minecraft.world.item.Items.MUDDY_MANGROVE_ROOTS, "item/sapling_base_muddy_mangrove_roots");
+        registerSaplingBase(net.minecraft.world.item.Items.CLAY, "item/sapling_base_clay");
+        registerSaplingBase(net.minecraft.world.item.Items.CRIMSON_NYLIUM, "item/sapling_base_crimson_nylium");
+        registerSaplingBase(net.minecraft.world.item.Items.WARPED_NYLIUM, "item/sapling_base_warped_nylium");
+    }
+
+    private static void registerSaplingBase(net.minecraft.world.item.Item item, String model) {
+        register(LivingIconSpec.builder(item)
+            .addLocalVariant("planted", model, stack -> LivingSaplingFunction.hasPlant(stack))
+            // 进 spec 会脱离默认装饰器：未种植时按状态补回活标记，已种植时平面图标自辨为活。
+            .decorator((graphics, font, stack, x, y) -> {
+                if (LivingSaplingFunction.hasPlant(stack)) return false;
+                return DEFAULT_DECORATOR.render(graphics, font, stack, x, y);
+            })
             .build());
     }
 

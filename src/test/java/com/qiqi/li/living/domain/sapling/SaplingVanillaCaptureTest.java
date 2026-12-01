@@ -121,7 +121,7 @@ class SaplingVanillaCaptureTest {
     }
 
     @Test
-    void highFungiAreNotClippedAndTreesCaptureRealSoilChanges() {
+    void highFungiAreNotClippedAndBaseSoilRewritesAreExcluded() {
         int highSeed = IntStream.range(0, 1024).filter(seed -> {
             RandomSource random = RandomSource.create(seed);
             int height = random.nextInt(10) + 4;
@@ -130,8 +130,11 @@ class SaplingVanillaCaptureTest {
         assertTrue(total(capture(TreeFeatures.CRIMSON_FUNGUS_PLANTED, Blocks.CRIMSON_NYLIUM, highSeed), Blocks.CRIMSON_STEM) >= 22);
         assertTrue(total(capture(TreeFeatures.WARPED_FUNGUS_PLANTED, Blocks.WARPED_NYLIUM, highSeed), Blocks.WARPED_STEM) >= 22);
         assertTrue(capture(TreeFeatures.CRIMSON_FUNGUS_PLANTED, Blocks.WARPED_NYLIUM, highSeed).isEmpty());
-        assertEquals(1L, total(capture(TreeFeatures.OAK, Blocks.GRASS_BLOCK, 0), Blocks.DIRT));
+        assertEquals(0L, total(capture(TreeFeatures.OAK, Blocks.GRASS_BLOCK, 0), Blocks.DIRT),
+            "草方块被橡树改写成泥土属于基底整理，不计入收成");
         assertEquals(0L, total(capture(TreeFeatures.OAK, Blocks.DIRT, 0), Blocks.DIRT));
+        assertEquals(0L, total(capture(TreeFeatures.MEGA_SPRUCE, Blocks.DIRT, 0), Blocks.PODZOL),
+            "巨型云杉铺的 133 块灰化土在基底层，不计入收成");
     }
 
     @Test

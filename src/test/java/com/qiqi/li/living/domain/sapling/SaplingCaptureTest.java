@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 
 class SaplingCaptureTest {
     @Test
-    void countsOnlyFinalNonAirChangesIncludingSoilAndKeepsMutablePositionsByValue() {
+    void countsOnlyAirGrownBlocksAndExcludesBaseSoilRewrites() {
         BlockState soil = Blocks.FARMLAND.defaultBlockState().setValue(BlockStateProperties.MOISTURE, 7);
         BlockState log = Blocks.OAK_LOG.defaultBlockState();
         BlockState dirt = Blocks.DIRT.defaultBlockState();
@@ -38,7 +38,7 @@ class SaplingCaptureTest {
             level.setBlock(pos, soil, 3);
             return true;
         }, soil);
-        assertEquals(Map.of(log, 1L, dirt, 1L), sample);
+        assertEquals(Map.of(log, 1L), sample, "基底层(y=-1)的泥土改写不计入收成");
     }
 
     @Test

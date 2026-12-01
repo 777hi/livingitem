@@ -75,7 +75,11 @@ final class SaplingCapture implements InvocationHandler {
     private Map<BlockState, Long> totals() {
         Map<BlockState, Long> totals = new HashMap<>();
         changes.forEach((pos, state) -> {
-            if (!state.isAir() && state != initial(pos)) totals.merge(state, 1L, Long::sum);
+            if (state.isAir() || state == initial(pos)) return;
+            // 基底层(y<=-1)被改写成纯土壤/菌岩属于地面整理（巨型针叶树铺灰化土、
+            // 草方块变泥土），排除；红树根/树体结构仍在收成内。
+            if (!initial(pos).isAir() && SaplingProfiles.isGroundMaterial(state.getBlock())) return;
+            totals.merge(state, 1L, Long::sum);
         });
         return Map.copyOf(totals);
     }
