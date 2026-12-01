@@ -38,9 +38,15 @@ final class SaplingSamples extends SavedData {
         StaticCacheRegistry.onServerStop(SaplingSamples::clear);
     }
 
+    /** 请求与 key 是否自洽：基底就是 key 声明的那个方块，且这颗种子的分支确实存在。
+     *
+     *  <p>⚠️ 这里<b>不</b>问「这个土壤到底能不能种」：栽培准入已改为活查询（原版
+     *  {@code canSurvive}，见 {@code SaplingProfiles#canPlant}），而它依赖标签与模组环境 ——
+     *  把它写进队列和落盘校验里，会让「玩家卸了一个数据包」变成「存量账本凭空消失」。
+     *  能不能种在入队前由 {@code SaplingRegistration#plant} 判过一次。</p> */
     record Key(Item seed, Block base, boolean mega) {
         boolean accepts(BlockState state) {
-            return state.is(base) && SaplingProfiles.canPlant(seed, state) && SaplingProfiles.branch(seed, mega) != null;
+            return state.is(base) && SaplingProfiles.branch(seed, mega) != null;
         }
     }
 

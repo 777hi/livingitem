@@ -405,13 +405,19 @@ public final class LivingIconRegistry {
      * 派生失败（缺模型 / builtin/entity）时 {@link VariantModelStore} 取不到模型，
      * resolve 回退原版模型 ⇒ 只丢平面图标，不出紫黑格。
      *
-     * <p>注册范围仍由 {@link LivingSaplingFunction#isBase} 白名单决定 —— 「哪些方块算活基底」
-     * 是业务边界，不随图标能力放开。
+     * <p>注册范围由 {@link LivingSaplingFunction#isBase} 决定（标签驱动），但**跳过已有 spec
+     * 的物品** —— 活耕地本身也在 {@code isBase} 里（原版 {@code BushBlock.mayPlaceOn} 认耕地），
+     * 它的润/干两态图标先注册；再注册一份会以「后者覆盖前者」的方式把耕地图标换成泥土平面
+     * （{@code injectModel} 直接 put 原版模型位），这是 2026-12-01 引入派生图标时踩到的重入。
      */
     private static void registerSaplingBaseIcons() {
+        Set<net.minecraft.world.item.Item> taken = new HashSet<>();
+        for (LivingIconSpec spec : SPECS) {
+            taken.add(spec.getItem());
+        }
         int count = 0;
         for (net.minecraft.world.item.Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
-            if (!LivingSaplingFunction.isBase(item)) continue;
+            if (taken.contains(item) || !LivingSaplingFunction.isBase(item)) continue;
             registerSaplingBase(item);
             count++;
         }

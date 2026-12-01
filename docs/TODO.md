@@ -38,7 +38,7 @@
 - [活工具 / 活背包 · 2026-10-27 全项目审查挂起项（P3，未定先后）](#活工具--活背包--2026-10-27-全项目审查挂起项p3未定先后)
 - [活耕地 · 取消活化返还（待做）](#活耕地--取消活化返还待做)
 - [活树苗 / 活耕地 · 产出槽预览渲染（2026-12-01 记，与活耕地一起探讨）](#活树苗--活耕地--产出槽预览渲染2026-12-01-记与活耕地一起探讨)
-- [活树苗 · 基底判定与原版偏差（2026-12-01 实测登记，未改）](#活树苗--基底判定与原版偏差2026-12-01-实测登记未改)
+- [活树苗 · 第三方兼容的三堵墙（2026-12-01 调查，第一堵已拆）](#活树苗--第三方兼容的三堵墙2026-12-01-调查第一堵已拆)
 - [图标派生化 · 全模组推广（2026-12-01 记，活树苗基底已做）](#图标派生化--全模组推广2026-12-01-记活树苗基底已做)
 - [未来活物品（2026-10-04 用户提出，功能池）](#未来活物品2026-10-04-用户提出功能池)
 
@@ -759,12 +759,14 @@
 - **现状**：产出槽的小苗/作物预览走屏幕坐标匹配（`StorageSlots.upper(menu, slot)` / `LivingFarmlandOverlay.findSlotAbove`），而玩家背包 GUI 里快捷栏在背包**下方** —— 背包首行在 tick 侧的上邻是快捷栏（索引 9 → 0，已能正常出货），但界面上那格没有上方槽 ⇒ **不画预览**。只影响提示，不影响交付。
 - **用户拍板（2026-12-01）**：这条渲染问题暂不单独处理，留到与活耕地的产出槽预览一起探讨时统一决策（两者的坐标匹配口径同源，分开改会分裂）。本轮不动。
 
-## 活树苗 · 基底判定与原版偏差（2026-12-01 实测登记，未改）
+## 活树苗 · 第三方兼容的三堵墙（2026-12-01 调查，第一堵已拆）
 
-- **实测方法**：用 `SaplingCapture` 同款动态代理造 `LevelReader`（只实现 `getBlockState` / `getFluidState` / `getRawBrightness` + 三个高度方法），调 `BlockState#canSurvive`；16 基底 × 9 种子全跑通，零「未实现方法」⇒ **判据不需要真实世界**，纯内存探针即可，客户端服务端结果天然一致。
-- **三处偏差**：① **菌被收窄** —— 原版 `FungusBlock.mayPlaceOn` 允许 10 种 dirt 系 + 两种菌岩 + 灵魂土，`Soil.CRIMSON/WARPED` 只认自己那一种菌岩；② **蘑菇误许耕地** —— 耕地非满方块（`isSolidRender` false），原版种不上，`Soil.MUSHROOM` 判 true；③ **蘑菇误拒暗处** —— 原版光照 <13 时任意实心方块可种（石头/黏土/木板），我们一律拒。
-- **建议**：`canPlant` 换成 `base.defaultBlockState().canSurvive(探针, BlockPos.ZERO)`，删 `Soil` 枚举；`DIRT` 集合降级为 `isBase` 白名单 —— **白名单不能跟着放开**（原版蘑菇允许石头，放开会让图标注册爆炸）。
-- **待拍板**：蘑菇的光照常数取 `0`（宽松，等价现状）还是 `15`（只认 `#mushroom_grow_block` 四块）。
+- **第一堵「能种在哪」—— 已拆**：`canPlant` 改问原版 `BlockState#canSurvive`，用 `SoilProbe`（纯内存 `LevelReader` 代理，只认一格土壤 + 光照常数 0）当世界。`Soil` 枚举整段删除，三处偏差归位（菌收窄 10 种基底、蘑菇误许耕地、蘑菇误拒暗处）。第三方土壤只要实现 NeoForge `canSustainPlant` 钩子即自动接入，不需要我们的注册 API。
+- **第二堵「长成什么」—— 无 API**：`TreeGrower` 是 `final`，7 个字段全 `private final`；`Registries.BLOCK_TYPE` 虽登记 `sapling` 的 MapCodec，但注册表 `byNameCodec()` 只写 id，**没有可用的分发编码路径**（2026-12-01 核实）。要自动识别模组树苗只能 accessor mixin 或反射 —— 属于碰私有成员，是否做待定。
+- **第三堵「种得出来」—— 代理覆盖度是硬上限**：`WorldGenLevel` 继承 `ServerLevelAccessor`，`getLevel()` 要真 `ServerLevel`；NeoForge 不提供任何空实现。模组 feature 一旦调 `getBiome` / `getChunk` / `getLevel` 就 abort，整份采样静默降级成只出种子。
+- **两个尚未处理的运行时耦合**（都是事件，不是 API）：
+  - `BlockGrowFeatureEvent`：真实生长在 `TreeGrower.growTree` 里触发、模组可在此换树；我们的虚拟种植直接 `ConfiguredFeature.place`，**永远不触发它** ⇒ 用事件改写树形的模组，真实种植与活树苗产出会分叉（改 datapack JSON 的模组则跟得上，`SaplingSamples` 每次结算现取注册表）。
+  - `AlterGroundEvent`：在 `AlterGroundDecorator.place` 里，**位于 feature 内部**，我们的代理跑得到 ⇒ 任何装了监听器的模组，其 handler 都会在假世界上执行，摸到未实现方法就 abort。装的模组越多，采样失败率越高且无告警。附带一个口径问题：`SaplingCapture` 的 `GROUND_MATERIALS`（排除 y≤-1 的纯土壤改写）本质是在**模拟**这件事的结果，模组草方块若通过 NeoForge `IBlockExtension#onTreeGrow` 换成「自己那种泥土」，我们认不出，会把基底当产出。要不要改成监听事件或问 `onTreeGrow`，与上面两条一起待定。
 
 ## 图标派生化 · 全模组推广（2026-12-01 记，活树苗基底已做）
 

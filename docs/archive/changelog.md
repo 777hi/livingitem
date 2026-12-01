@@ -17,6 +17,9 @@
 
 ## 2026-12-01
 
+- 🐛 **活耕地图标被活树苗基底覆盖修复** —— 上一版把基底图标注册改成遍历 `isBase`，而活耕地也在 `isBase` 里（原版 `BushBlock.mayPlaceOn` 认耕地），于是耕地被注册了第二份 spec。`injectModel` 是直接 `put` 原版模型位、后者盖前者 ⇒ 耕地的润/干两态变体整个失效，退回原版 3D 模型。改为跳过已有 spec 的物品，并在注释里写明这个重入。
+- ⚡ **活树苗栽培准入改为问原版（删 `Soil` 枚举）** —— 「树苗能种在哪」此前是 `SaplingProfiles` 里五档手抄表（`TREE / CLAY_TREE / MUSHROOM / CRIMSON / WARPED`），与 `BushBlock` / `FungusBlock` / `MushroomBlock` 的真实判据有三处偏差：菌被收窄（只认自己那一种菌岩，原版认 `#nylium` + 泥土系 + 菌丝 + 灵魂土）、蘑菇误许耕地（耕地非满方块，原版种不上）、蘑菇误拒暗处。改为 `canPlant` 直接问 `BlockState#canSurvive`，世界由新增的 `SoilProbe` 提供 —— 纯内存 `LevelReader` 代理，只回答「脚下这一格是什么方块」与常亮光照 0（原版蘑菇要求 <13，取 0 等于假定在暗处，不会新增收窄），未知方法按返回类型给零值（客户端每帧的交互谓词会调它，抛异常等于打崩渲染），线程内复用一份避免每帧 `newProxyInstance`。`Soil` 枚举整段删除，`Profile` 去掉 soil 字段。`isBase` 同步改为标签驱动（`#minecraft:dirt` / `#nylium` + 耕地 + 黏土），模组泥土进标签即自动成为活基底；原版 13 项留作标签未绑定时的兜底（客户端图标注册在资源重载期，内建注册表的标签未必已绑）。`SaplingSamples.Key.accepts` 不再查 `canPlant`：栽培准入已是活查询，写进队列与落盘校验会让「卸一个数据包」变成「存量账本凭空消失」，能不能种在入队前已由 `SaplingRegistration#plant` 判过一次。测试：菌种在泥土/异色菌岩上、红树苗在黏土上、橡木拒黏土、蘑菇拒耕地等 6 条新断言；全量测试通过。
+
 - ⚡ **活树苗基底图标改派生（删 12 个模型 JSON）** —— 原 12 个 `item/sapling_base_*` 只差一个 `layer0`，而那个选择就是原版方块模型 `north` 面写着的东西。新增 `LivingIconSpec.Builder.addDerivedVariant` + `DerivedIconModel`：烘焙期从物品**自己**的 `#inventory` 烘焙模型按 `north→south→west→east→up→down` 取第一个 `tintindex<0` 的 quad 精灵（跳过草方块的 `grass_block_side_overlay`），再用与 `ItemModelGenerator` 同款的几何（16×16 单片，z 7.5–8.5）现烘 ⇒ 草方块/菌丝/灰化土/泥泞红树根/两种菌岩得 `*_side`、泥土/泥/黏土得 `#all`，与手写模型逐像素一致。派生失败（精灵为 `missingno`、或模型是 `builtin/entity`）时不入 `VariantModelStore`，`resolve` 回退原版模型 ⇒ 只丢平面图标、不出紫黑格。`VariantModelStore` 键改为「物品 + 变体」（派生模型每物品一份，同名 `planted` 在 13 个基底上各不相同）。注册范围仍由 `isBase` 白名单决定，图标能力不自动放宽基底。`check_icon_resources.py` 支持派生声明（无资源可查）：模型数 96→84，全量测试通过。
 
 - ⚡ **活树苗重新实现** —— 兼容基底直接种苗，隔离调用原版生成器累计整树统计；成熟后按株冻结、向同库存上槽交付，拆堆、取消活化和放回世界共享余额，基底叠种植物图标且未成熟时上槽显示小苗。

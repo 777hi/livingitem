@@ -149,7 +149,15 @@ class SaplingVanillaCaptureTest {
         assertFalse(SaplingProfiles.isBase(Items.STONE));
         assertTrue(SaplingProfiles.isBase(Items.WARPED_NYLIUM));
         assertTrue(SaplingProfiles.canPlant(Items.BROWN_MUSHROOM, Blocks.WARPED_NYLIUM.defaultBlockState()));
-        assertFalse(SaplingProfiles.canPlant(Items.CRIMSON_FUNGUS, Blocks.WARPED_NYLIUM.defaultBlockState()));
+        // 栽培准入改为问原版 canSurvive（2026-12-01）：菌认 #nylium 全部，不再只认自己那一种。
+        assertTrue(SaplingProfiles.canPlant(Items.CRIMSON_FUNGUS, Blocks.WARPED_NYLIUM.defaultBlockState()));
+        assertTrue(SaplingProfiles.canPlant(Items.CRIMSON_FUNGUS, Blocks.DIRT.defaultBlockState()));
+        assertTrue(SaplingProfiles.canPlant(Items.OAK_SAPLING, Blocks.DIRT.defaultBlockState()));
+        assertFalse(SaplingProfiles.canPlant(Items.OAK_SAPLING, Blocks.CLAY.defaultBlockState()),
+            "黏土只对红树苗/杜鹃开放（MangrovePropaguleBlock、AzaleaBlock 各自覆写）");
+        assertTrue(SaplingProfiles.canPlant(Items.MANGROVE_PROPAGULE, Blocks.CLAY.defaultBlockState()));
+        assertFalse(SaplingProfiles.canPlant(Items.RED_MUSHROOM, Blocks.FARMLAND.defaultBlockState()),
+            "耕地非满方块，原版蘑菇种不上");
         assertEquals(0.1F, SaplingProfiles.branch(Items.OAK_SAPLING, false).secondaryChance());
         assertEquals(0.5F, SaplingProfiles.branch(Items.SPRUCE_SAPLING, true).secondaryChance());
         assertEquals(0.85F, SaplingProfiles.branch(Items.MANGROVE_PROPAGULE, false).secondaryChance());
