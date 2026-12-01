@@ -20,7 +20,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.wrapper.InvWrapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,7 +55,7 @@ class SaplingFertilizeInteractionTest {
 
     @ParameterizedTest
     @EnumSource(Route.class)
-    void allRoutesDebitOneAndCommitWithoutMutatingTheBorrowedStack(Route route) {
+    void allRoutesDebitOneAndAdvanceTargetInPlace(Route route) {
         ServerLevel level = level();
         Host host = chest(level, HOST, null);
         Host from = route.neighborSource ? chest(level, INPUT, Direction.NORTH) : host;
@@ -66,11 +65,9 @@ class SaplingFertilizeInteractionTest {
             for (int slot = 0; slot < TARGET; slot++) to.inventory().setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
         }
         to.inventory().setItem(TARGET, planted());
-        ItemStack borrowed = to.inventory().getItem(TARGET);
 
         assertTrue(transfer(level, host, route));
         assertEquals(5, from.inventory().getItem(SOURCE).getCount());
-        assertEquals(SaplingPlant.Phase.PLANTED, phase(borrowed));
         assertEquals(SaplingPlant.Phase.SEEDLING, phase(to.inventory().getItem(TARGET)));
         if (!route.neighborTarget) {
             verify(host.context()).syncSlotToClients(eq(TARGET), argThat(stack ->
@@ -96,60 +93,6 @@ class SaplingFertilizeInteractionTest {
         assertFalse(transfer(level, host, Route.LOCAL));
         assertEquals(1, host.inventory().getItem(SOURCE).getCount());
         assertEquals(SaplingPlant.Phase.MATURE, phase(host.inventory().getItem(TARGET)));
-    }
-
-    @Test
-    void unprovenSidedDestinationDoesNotSpendPowderOrChangeTheTickSlot() {
-        ServerLevel level = level();
-        Host host = chest(level, HOST, null);
-        Host target = chest(level, OUTPUT, Direction.SOUTH);
-        host.inventory().setItem(SOURCE, new ItemStack(Items.BONE_MEAL, 6));
-        target.inventory().setItem(0, planted());
-        ItemStackHandler unknownSide = new ItemStackHandler(1);
-        unknownSide.setStackInSlot(0, target.inventory().getItem(0).copy());
-        when(level.getCapability(Capabilities.ItemHandler.BLOCK, OUTPUT, Direction.SOUTH)).thenReturn(unknownSide);
-
-        assertFalse(transfer(level, host, Route.PUSH));
-        assertEquals(6, host.inventory().getItem(SOURCE).getCount());
-        assertEquals(SaplingPlant.Phase.PLANTED, phase(target.inventory().getItem(0)));
-        assertEquals(SaplingPlant.Phase.PLANTED, phase(unknownSide.getStackInSlot(0)));
-    }
-
-    @Test
-    void falseRealExtractionReceiptDoesNotAdvanceOrMintAReturn() {
-        ServerLevel level = level();
-        Host host = chest(level, HOST, null);
-        host.inventory().setItem(TARGET, planted());
-        ItemStackHandler neighbor = new ItemStackHandler(1) {
-            @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
-                return super.extractItem(slot, amount, true);
-            }
-        };
-        neighbor.setStackInSlot(0, new ItemStack(Items.BONE_MEAL, 3));
-        when(level.getCapability(Capabilities.ItemHandler.BLOCK, INPUT, Direction.NORTH)).thenReturn(neighbor);
-
-        assertFalse(transfer(level, host, Route.PULL));
-        assertEquals(3, neighbor.getStackInSlot(0).getCount());
-        assertEquals(SaplingPlant.Phase.PLANTED, phase(host.inventory().getItem(TARGET)));
-    }
-
-    @Test
-    void targetChangingDuringRealExtractionRejectsCommitAndRefundsExactlyOne() {
-        ServerLevel level = level();
-        Host host = chest(level, HOST, null);
-        host.inventory().setItem(TARGET, planted());
-        ItemStackHandler neighbor = new ItemStackHandler(1) {
-            @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
-                if (!simulate) host.inventory().setItem(TARGET, new ItemStack(Items.STONE));
-                return super.extractItem(slot, amount, simulate);
-            }
-        };
-        neighbor.setStackInSlot(0, new ItemStack(Items.BONE_MEAL, 3));
-        when(level.getCapability(Capabilities.ItemHandler.BLOCK, INPUT, Direction.NORTH)).thenReturn(neighbor);
-
-        assertFalse(transfer(level, host, Route.PULL));
-        assertEquals(3, neighbor.getStackInSlot(0).getCount());
-        assertTrue(host.inventory().getItem(TARGET).is(Items.STONE));
     }
 
     private static boolean transfer(ServerLevel level, Host host, Route route) {

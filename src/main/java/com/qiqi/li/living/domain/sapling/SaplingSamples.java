@@ -127,14 +127,10 @@ final class SaplingSamples extends SavedData {
         if (delta.isEmpty()) return;
         Sample previous = samples.get(key);
         Map<BlockState, Long> totals = previous == null ? new HashMap<>() : new HashMap<>(previous.totals());
-        try {
-            long count = previous == null ? 1 : Math.incrementExact(previous.count());
-            delta.forEach((state, amount) -> totals.merge(state, amount, Math::addExact));
-            samples.put(key, new Sample(count, totals));
-            setDirty();
-        } catch (ArithmeticException ignored) {
-            // 溢出时保留整份旧表，不更新分母或个别状态。
-        }
+        long count = previous == null ? 1 : previous.count() + 1;
+        delta.forEach((state, amount) -> totals.merge(state, amount, Long::sum));
+        samples.put(key, new Sample(count, totals));
+        setDirty();
     }
 
     @Nullable

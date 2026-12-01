@@ -51,15 +51,16 @@ class SaplingSamplesTest {
     }
 
     @Test
-    void overflowDoesNotChangeOldTotalOrDenominator() {
+    void repeatedSamplesAccumulateCountsAndTotals() {
         var ledger = new SaplingSamples();
         var log = Blocks.OAK_LOG.defaultBlockState();
-        ledger.add(OAK, Map.of(log, Long.MAX_VALUE));
-        var first = ledger.get(OAK);
-        ledger.setDirty(false);
-        ledger.add(OAK, Map.of(log, 1L, Blocks.OAK_LEAVES.defaultBlockState(), 10L));
-        assertSame(first, ledger.get(OAK));
-        assertFalse(ledger.isDirty());
+        var leaves = Blocks.OAK_LEAVES.defaultBlockState();
+        ledger.add(OAK, Map.of(log, 3L));
+        ledger.add(OAK, Map.of(log, 4L, leaves, 10L));
+        var sample = ledger.get(OAK);
+        assertEquals(2, sample.count());
+        assertEquals(7L, sample.totals().get(log));
+        assertEquals(10L, sample.totals().get(leaves));
     }
 
     @Test

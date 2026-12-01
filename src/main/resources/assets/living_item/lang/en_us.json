@@ -81,7 +81,6 @@
   "tooltip.living_item.sapling.mature": "Mature",
   "tooltip.living_item.sapling.harvest": "Harvest ready",
   "tooltip.living_item.sapling.refund": "Returning seed",
-  "tooltip.living_item.sapling.reserved": "Delivery stopped",
   "tooltip.livingitem.lever.title": "§eLiving Lever§r",
   "tooltip.livingitem.lever.powered": "  §c§lPOWERED",
   "tooltip.livingitem.lever.unpowered": "  §8Unpowered",

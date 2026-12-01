@@ -15,7 +15,7 @@ import net.minecraft.world.item.ItemStack;
 
 /** 单株种植和待发余额；堆叠数只在交付时参与计算。 */
 public record SaplingPlant(Item seed, Optional<Portion> payment, boolean mega, Phase phase,
-                           List<Portion> pending, boolean reserved) {
+                           List<Portion> pending) {
     public enum Phase implements StringRepresentable {
         PLANTED("planted"), SEEDLING("seedling"), MATURE("mature"), HARVEST("harvest"), REFUND("refund");
 
@@ -64,8 +64,7 @@ public record SaplingPlant(Item seed, Optional<Portion> payment, boolean mega, P
         Portion.CODEC.optionalFieldOf("payment").forGetter(SaplingPlant::payment),
         Codec.BOOL.fieldOf("mega").forGetter(SaplingPlant::mega),
         StringRepresentable.fromEnum(Phase::values).fieldOf("phase").forGetter(SaplingPlant::phase),
-        Portion.CODEC.listOf().optionalFieldOf("pending", List.of()).forGetter(SaplingPlant::pending),
-        Codec.BOOL.optionalFieldOf("reserved", false).forGetter(SaplingPlant::reserved)
+        Portion.CODEC.listOf().optionalFieldOf("pending", List.of()).forGetter(SaplingPlant::pending)
     ).apply(i, SaplingPlant::new));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, SaplingPlant> STREAM_CODEC =
@@ -77,48 +76,51 @@ public record SaplingPlant(Item seed, Optional<Portion> payment, boolean mega, P
 
     static SaplingPlant planted(ItemStack seed, boolean paid, boolean mega) {
         return new SaplingPlant(seed.getItem(), paid ? Optional.of(new Portion(seed, 1)) : Optional.empty(),
-            mega, Phase.PLANTED, List.of(), false);
+            mega, Phase.PLANTED, List.of());
     }
 
     boolean growing() {
-        return !reserved && (phase == Phase.PLANTED || phase == Phase.SEEDLING);
+        return phase == Phase.PLANTED || phase == Phase.SEEDLING;
     }
 
     SaplingPlant advance() {
-        return growing() ? with(phase == Phase.PLANTED ? Phase.SEEDLING : Phase.MATURE, List.of(), false) : this;
+        return growing() ? with(phase == Phase.PLANTED ? Phase.SEEDLING : Phase.MATURE, List.of()) : this;
     }
 
     SaplingPlant freeze(List<Portion> drops) {
-        return phase == Phase.MATURE && !reserved
-            ? with(drops.isEmpty() ? Phase.PLANTED : Phase.HARVEST, drops, false) : this;
+        return phase == Phase.MATURE ? with(drops.isEmpty() ? Phase.PLANTED : Phase.HARVEST, drops) : this;
     }
 
     SaplingPlant refund() {
-        return phase == Phase.MATURE && !reserved ? with(Phase.REFUND, payment.stream().toList(), false) : this;
+        return phase == Phase.MATURE ? with(Phase.REFUND, payment.stream().toList()) : this;
     }
 
-    SaplingPlant reserve(int index, int perPlant) {
-        if (reserved || (phase != Phase.REFUND && phase != Phase.HARVEST)) throw new IllegalStateException();
+    /** 交付一部分后的余额；收成全发完则回 PLANTED，返苗全发完由 tick 清数据。 */
+    SaplingPlant delivered(int index, int perPlant) {
         List<Portion> next = new ArrayList<>(pending);
         Portion portion = next.remove(index);
         if (perPlant <= 0 || perPlant > portion.count()) throw new IllegalArgumentException();
         if (portion.count() > perPlant) next.add(new Portion(portion.prototype(), portion.count() - perPlant));
-        return with(phase, next, true);
+        Phase nextPhase = next.isEmpty() && phase == Phase.HARVEST ? Phase.PLANTED : phase;
+        return new SaplingPlant(seed, payment, mega, nextPhase, next);
     }
 
-    SaplingPlant confirm() {
-        return phase == Phase.HARVEST && pending.isEmpty()
-            ? with(Phase.PLANTED, List.of(), false) : with(phase, pending, false);
-    }
-
+    /** 取消活化时返还：收成 + 实付苗；返苗流程只退尚未交付的余额。 */
     List<Portion> cancellation() {
-        if (reserved || phase == Phase.REFUND) return pending;
+        if (phase == Phase.REFUND) return pending;
         List<Portion> result = new ArrayList<>(pending);
         payment.ifPresent(result::add);
         return List.copyOf(result);
     }
 
-    private SaplingPlant with(Phase next, List<Portion> drops, boolean stopping) {
-        return new SaplingPlant(seed, payment, mega, next, drops, stopping);
+    /** 逐项返还后推进余额。 */
+    SaplingPlant refunded(int index) {
+        List<Portion> next = new ArrayList<>(pending);
+        next.remove(index);
+        return new SaplingPlant(seed, payment, mega, phase, next);
+    }
+
+    private SaplingPlant with(Phase next, List<Portion> drops) {
+        return new SaplingPlant(seed, payment, mega, next, drops);
     }
 }

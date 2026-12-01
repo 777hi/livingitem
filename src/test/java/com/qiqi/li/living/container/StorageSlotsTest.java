@@ -1,49 +1,31 @@
 package com.qiqi.li.living.container;
 
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.MenuType;
-import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.ChestBlock;
-import net.minecraft.world.level.block.entity.BarrelBlockEntity;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.ChestType;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.items.wrapper.InvWrapper;
 import net.neoforged.neoforge.items.wrapper.PlayerInvWrapper;
-import net.neoforged.neoforge.items.wrapper.SidedInvWrapper;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 class StorageSlotsTest {
     @Test
-    void playerMainRowsUseNativeIndicesAndNeverIncludeQuickSlots() {
+    void playerInventoryIncludesQuickSlotsAndFirstRowOutputsToThem() {
         ServerLevel level = mock(ServerLevel.class);
         ServerPlayer player = player(level);
         Inventory inventory = player.getInventory();
@@ -51,138 +33,64 @@ class StorageSlotsTest {
         player.containerMenu = menu;
         when(player.getCapability(Capabilities.ItemHandler.ENTITY)).thenReturn(new PlayerInvWrapper(inventory));
 
-        Slot first = slotOf(menu, inventory, 9);
-        Slot second = slotOf(menu, inventory, 18);
-        Slot third = slotOf(menu, inventory, 27);
-        assertTrue(StorageSlots.isMenuStorage(menu, first));
-        assertNull(StorageSlots.upper(menu, first));
-        assertSame(first, StorageSlots.upper(menu, second));
-        assertSame(second, StorageSlots.upper(menu, third));
-        for (int excluded : new int[]{0, 8, 36, 39, 40}) {
-            Slot slot = slotOf(menu, inventory, excluded);
-            assertFalse(StorageSlots.isMenuStorage(menu, slot));
-            assertNull(StorageSlots.resolve(player, slot));
-        }
-        assertFalse(StorageSlots.isMenuStorage(menu, menu.slots.getFirst()), "crafting output is not storage");
-        assertFalse(StorageSlots.isMenuStorage(menu, new Slot(inventory, 18, second.x, second.y)));
-        var target = StorageSlots.resolve(player, second);
+        Slot quick = slotOf(menu, inventory, 0);
+        Slot firstRow = slotOf(menu, inventory, 9);
+        Slot secondRow = slotOf(menu, inventory, 18);
+        assertTrue(StorageSlots.isMenuStorage(menu, quick));
+        assertNull(StorageSlots.upper(menu, quick), "快捷栏在 GUI 底部，没有上方槽");
+        assertNull(StorageSlots.upper(menu, firstRow), "背包首行在 GUI 上方也没有槽（快捷栏在下方）");
+        assertSame(firstRow, StorageSlots.upper(menu, secondRow));
+
+        var target = StorageSlots.resolve(player, secondRow);
         assertNotNull(target);
         assertEquals(18, target.slot());
         assertEquals(9, StorageSlots.upper(target.context(), target.slot()));
-        assertFalse(StorageSlots.isStorage(target.context(), 8));
-        assertFalse(StorageSlots.isStorage(target.context(), 36));
+        assertEquals(0, StorageSlots.upper(target.context(), 9), "背包首行上邻 = 快捷栏");
+        assertTrue(StorageSlots.isStorage(target.context(), 0));
+        assertFalse(StorageSlots.isStorage(target.context(), target.context().getSize()));
 
-        when(player.getCapability(Capabilities.ItemHandler.ENTITY))
-            .thenReturn(new PlayerInvWrapper(new Inventory(player)));
-        assertNull(StorageSlots.resolve(player, second), "same wrapper class does not prove the same inventory");
-        player.containerMenu = new InventoryMenu(inventory, true, player);
-        assertNull(StorageSlots.resolve(player, second), "a prior menu slot is stale");
+        assertFalse(StorageSlots.isMenuStorage(menu, menu.slots.getFirst()), "合成输出不算储物槽");
+        assertFalse(StorageSlots.isMenuStorage(menu, new Slot(inventory, 18, secondRow.x, secondRow.y)),
+            "菜单外的槽不算");
     }
 
     @Test
-    void doubleChestMapsBothOrdersAndUpperCanCrossTheJoin() {
+    void chestMenuUpperMatchesByScreenCoordinates() {
+        ServerPlayer player = player(mock(ServerLevel.class));
+        ChestMenu menu = new ChestMenu(MenuType.GENERIC_9x6, 1,
+            player.getInventory(), new SimpleContainer(54), 6);
+        Slot below = menu.slots.get(45);
+        assertSame(menu.slots.get(36), StorageSlots.upper(menu, below));
+        assertNull(StorageSlots.upper(menu, menu.slots.getFirst()));
+        assertNull(StorageSlots.upper(menu, slotOf(menu, player.getInventory(), 9)),
+            "箱子界面里玩家背包首行的上方是箱子末行，但容器不同 → 不跨界");
+    }
+
+    @Test
+    void staleCapabilityCannotProveOwnership() {
         ServerLevel level = mock(ServerLevel.class);
         ServerPlayer player = player(level);
-        BlockPos leftPos = new BlockPos(0, 64, 0);
-        BlockPos rightPos = leftPos.east();
-        BlockState leftState = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH)
-            .setValue(ChestBlock.TYPE, ChestType.LEFT);
-        BlockState rightState = leftState.setValue(ChestBlock.TYPE, ChestType.RIGHT);
-        ChestBlockEntity left = spy(new ChestBlockEntity(leftPos, leftState));
-        ChestBlockEntity right = spy(new ChestBlockEntity(rightPos, rightState));
-        doNothing().when(left).startOpen(player);
-        doNothing().when(right).startOpen(player);
-        attach(level, left, leftState);
-        attach(level, right, rightState);
-        when(player.canInteractWithBlock(leftPos, 4.0)).thenReturn(true);
-        when(player.canInteractWithBlock(rightPos, 4.0)).thenReturn(true);
-        InvWrapper tick = new InvWrapper(new CompoundContainer(right, left));
-        when(level.getCapability(Capabilities.ItemHandler.BLOCK, leftPos, null)).thenReturn(tick);
-        when(level.getCapability(Capabilities.ItemHandler.BLOCK, rightPos, null)).thenReturn(tick);
-        ChestMenu menu = ChestMenu.sixRows(1, player.getInventory(), new CompoundContainer(right, left));
+        Inventory inventory = player.getInventory();
+        InventoryMenu menu = new InventoryMenu(inventory, true, player);
         player.containerMenu = menu;
+        when(player.getCapability(Capabilities.ItemHandler.ENTITY)).thenReturn(new PlayerInvWrapper(inventory));
+        Slot slot = slotOf(menu, inventory, 18);
+        assertNotNull(StorageSlots.resolve(player, slot));
 
-        Slot below = menu.slots.get(27);
-        assertSame(menu.slots.get(18), StorageSlots.upper(menu, below));
-        var target = StorageSlots.resolve(player, below);
-        assertNotNull(target);
-        assertEquals(List.of(leftPos, rightPos), target.context().getAssociatedBlockPositions());
-        assertEquals(27, target.slot());
-        assertEquals(18, StorageSlots.upper(target.context(), target.slot()));
-        assertTrue(target.context().trySetItemExact(target.slot(), new ItemStack(Items.STONE)));
-        assertSame(Items.STONE, left.getItem(0).getItem());
-        assertTrue(right.getItem(0).isEmpty());
-
-        ChestMenu reversedMenu = ChestMenu.sixRows(2, player.getInventory(), new CompoundContainer(left, right));
-        player.containerMenu = reversedMenu;
-        assertEquals(27, StorageSlots.resolve(player, reversedMenu.slots.getFirst()).slot());
-        assertEquals(0, StorageSlots.resolve(player, reversedMenu.slots.get(27)).slot());
-        when(level.getBlockEntity(rightPos)).thenReturn(new ChestBlockEntity(rightPos, rightState));
-        assertFalse(StorageSlots.isStorage(target.context(), 27), "a half was replaced at the same position");
-        assertNull(StorageSlots.resolve(player, reversedMenu.slots.getFirst()));
+        player.containerMenu = new InventoryMenu(inventory, true, player);
+        assertNull(StorageSlots.resolve(player, slot), "旧菜单槽已失效");
     }
 
     @Test
-    void clientMenuFindsActualUpperSlotButNeverCrossesToPlayerInventory() {
+    void contextUpperUsesLiveWidthAndSlots() {
         ServerPlayer player = player(mock(ServerLevel.class));
         Inventory inventory = player.getInventory();
-        ChestMenu menu = new ChestMenu(MenuType.GENERIC_9x3, 1, inventory, new SimpleContainer(27), 3);
-        Slot chestTop = menu.slots.getFirst();
-        Slot firstPlayer = slotOf(menu, inventory, 9);
-        assertNull(StorageSlots.upper(menu, chestTop));
-        assertNull(StorageSlots.upper(menu, firstPlayer));
-        assertSame(chestTop, StorageSlots.upper(menu, menu.slots.get(9)));
-        assertSame(firstPlayer, StorageSlots.upper(menu, slotOf(menu, inventory, 18)));
-    }
-
-    @Test
-    void singleBlockRejectsCoincidentHandlerAndReplacedBacking() {
-        ServerLevel level = mock(ServerLevel.class);
-        ServerPlayer player = player(level);
-        BlockPos pos = new BlockPos(1, 64, 2);
-        BlockState state = Blocks.BARREL.defaultBlockState();
-        BarrelBlockEntity barrel = spy(new BarrelBlockEntity(pos, state));
-        doNothing().when(barrel).startOpen(player);
-        attach(level, barrel, state);
-        when(player.canInteractWithBlock(pos, 4.0)).thenReturn(true);
-        ChestMenu menu = ChestMenu.threeRows(1, player.getInventory(), barrel);
-        player.containerMenu = menu;
-        Slot slot = menu.slots.get(9);
-
-        when(level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null)).thenReturn(new ItemStackHandler(27));
-        assertNull(StorageSlots.resolve(player, slot), "all empty slots and equal capacity are not proof");
-        when(level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null)).thenReturn(new InvWrapper(barrel));
-        var target = StorageSlots.resolve(player, slot);
-        assertNotNull(target);
-        assertEquals(9, target.slot());
-        assertEquals(0, StorageSlots.upper(target.context(), 9));
-        when(level.hasChunkAt(pos)).thenReturn(false);
-        assertFalse(StorageSlots.isStorage(target.context(), 9));
-        assertNull(StorageSlots.resolve(player, slot));
-    }
-
-    @Test
-    void sidedCapabilityRequiresLiveBackingAndMapsNativeIndex() {
-        ServerLevel level = mock(ServerLevel.class);
-        ServerPlayer player = player(level);
-        BlockPos pos = new BlockPos(2, 64, 5);
-        BlockState state = Blocks.SHULKER_BOX.defaultBlockState();
-        ShulkerBoxBlockEntity shulker = new ShulkerBoxBlockEntity(pos, state);
-        attach(level, shulker, state);
-        var from = new SidedInvWrapper(shulker, Direction.NORTH);
-        when(level.getCapability(Capabilities.ItemHandler.BLOCK, pos, Direction.NORTH))
-            .thenReturn(new SidedInvWrapper(shulker, Direction.NORTH));
-        when(level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null)).thenReturn(new SidedInvWrapper(shulker, null));
-        var mapped = StorageSlots.resolve(level, pos, Direction.NORTH, from, 9);
-        assertNotNull(mapped);
-        assertEquals(9, mapped.slot());
-        assertEquals(0, StorageSlots.upper(mapped.context(), mapped.slot()));
-        assertNull(StorageSlots.resolve(level, pos, Direction.SOUTH, from, 9));
-        assertNull(StorageSlots.resolve(level, pos, Direction.NORTH, new ItemStackHandler(27), 9));
-        ShulkerBoxMenu menu = new ShulkerBoxMenu(1, player.getInventory());
-        assertSame(menu.slots.getFirst(), StorageSlots.upper(menu, menu.slots.get(9)));
-        when(level.getBlockEntity(pos)).thenReturn(new ShulkerBoxBlockEntity(pos, state));
-        assertNull(StorageSlots.resolve(level, pos, Direction.NORTH, from, 9));
+        var ctx = ContainerLivingItemHandler.buildContext(
+            new PlayerInvWrapper(inventory), inventory, player.level());
+        assertEquals(9, ctx.getWidth());
+        assertEquals(0, StorageSlots.upper(ctx, 9));
+        assertEquals(9, StorageSlots.upper(ctx, 18));
+        assertFalse(StorageSlots.isStorage(ctx, -1));
     }
 
     private static ServerPlayer player(ServerLevel level) {
@@ -193,15 +101,7 @@ class StorageSlotsTest {
         return player;
     }
 
-    private static Slot slotOf(net.minecraft.world.inventory.AbstractContainerMenu menu, Inventory inventory, int index) {
+    private static Slot slotOf(AbstractContainerMenu menu, Inventory inventory, int index) {
         return menu.slots.stream().filter(s -> s.container == inventory && s.getContainerSlot() == index).findFirst().orElseThrow();
-    }
-
-    private static void attach(ServerLevel level, net.minecraft.world.level.block.entity.BlockEntity be, BlockState state) {
-        be.setLevel(level);
-        BlockPos pos = be.getBlockPos();
-        when(level.hasChunkAt(pos)).thenReturn(true);
-        when(level.getBlockEntity(pos)).thenReturn(be);
-        when(level.getBlockState(pos)).thenReturn(state);
     }
 }

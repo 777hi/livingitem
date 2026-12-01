@@ -31,7 +31,7 @@ public final class LivingSaplingSeedDecorator implements IItemDecorator {
         for (Slot base : menu.slots) {
             if (!base.isActive()) continue;
             SaplingPlant plant = LivingSaplingFunction.plant(base.getItem());
-            if (plant == null || plant.reserved()) continue;
+            if (plant == null) continue;
             if (plant.phase() != SaplingPlant.Phase.PLANTED && plant.phase() != SaplingPlant.Phase.SEEDLING) continue;
 
             Slot output = StorageSlots.upper(menu, base);

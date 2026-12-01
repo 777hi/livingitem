@@ -6,7 +6,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerContext;
-import com.qiqi.li.living.container.StorageSlots;
 import com.qiqi.li.living.container.TickContext;
 import com.qiqi.li.living.transfer.ContainerLikeItems;
 import com.qiqi.li.living.transfer.FilterData;
@@ -78,17 +77,20 @@ public final class TransferPipeline {
         SlotAccessor source = SlotAccessorFactory.create(server, ctx, sourceSlot, filter,
             transferredTargetSlots, tick.getSnapshot());
 
+        // 槽位交互分发（注册式，2026-09-15）：货物 + 目标槽命中某条 SlotInteraction
+        // 方程 → 由该交互接管本轮传输（骨粉 → 活耕地 = 施肥；今后新增交互只注册一条，
+        // 本调用点不再改动，见 SlotInteractions）。
+        // 位置在活物品隔离检查之前也无妨：交互层自己先过货物准入（isEligibleCargo，
+        // 活物品不作货物）——施肥是传输语义，故活骨粉（活物品）不会被漏斗施肥；
+        // 目标槽是活耕地时通用插入也必然失败（SlotAccessorFactory.create 对它返回 null）。
+        // canInteract 廉价筛选在前：绝大多数组合不匹配 → 连 Accessor 都不额外分配。
+        // 交互不生效（含 equals 零空转）→ 不扣货不设冷却，继续走下方通用路径。
         ItemStack targetStack = ctx.getItem(targetSlot);
-        if (SlotInteractions.canInteract(sourceStack, targetStack)) {
-            SlotInteractions.Outcome outcome = SlotInteractions.tryInteract(source, sourceStack, targetStack, level,
-                () -> new StorageSlots.Target(ctx, targetSlot),
-                amount -> amount <= Math.min(stackSize, maxTransfer)
-                    && ctx.simulateExtractItem(sourceSlot, amount) >= amount);
-            if (outcome == SlotInteractions.Outcome.LEGACY) {
-                ctx.syncSlotToClients(targetSlot, targetStack);
-                ctx.syncSlotToClients(sourceSlot, sourceStack);
-            }
-            if (outcome != SlotInteractions.Outcome.NONE) return true;
+        if (SlotInteractions.canInteract(sourceStack, targetStack)
+            && SlotInteractions.tryInteract(source, sourceStack, targetStack, level)) {
+            ctx.syncSlotToClients(targetSlot, targetStack);
+            ctx.syncSlotToClients(sourceSlot, sourceStack);
+            return true;   // 漏斗 tick 自然设冷却——一次交互 = 一次传输
         }
 
         if (!isTransferableSource(sourceStack)) return false;

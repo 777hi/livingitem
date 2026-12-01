@@ -86,8 +86,7 @@ public final class LivingSaplingFunction implements LivingItemFunction {
     @Override
     public void addToTooltip(Item.TooltipContext context, Consumer<Component> add, TooltipFlag flag, ItemStack stack) {
         SaplingPlant data = plant(stack);
-        if (data != null) add.accept(Component.translatable("tooltip.living_item.sapling."
-            + (data.reserved() ? "reserved" : data.phase().getSerializedName())));
+        if (data != null) add.accept(Component.translatable("tooltip.living_item.sapling." + data.phase().getSerializedName()));
     }
 
     static BlockState baseState(ItemStack stack) {
@@ -113,7 +112,7 @@ public final class LivingSaplingFunction implements LivingItemFunction {
             ItemStack before = container.getItem(slot).copy();
             if (!hasPlant(before) || !StorageSlots.isStorage(container, slot)) continue;
             SaplingPlant data = plant(before);
-            if (data == null || data.reserved()) continue;
+            if (data == null) continue;
             if (data.growing()) {
                 if (server.getGameTime() % 200 != 0 || server.random.nextInt(26) != 0) continue;
                 SaplingPlant grown = data.advance();
@@ -153,38 +152,29 @@ public final class LivingSaplingFunction implements LivingItemFunction {
         return context.commitItemComponents(slot, before, next);
     }
 
+    /**
+     * 输出一轮：按当前堆叠数整数倍向上槽推每株份额，放得下整份才发，按实收推进余额。
+     * 与活耕地 {@code tryOutputOnce} 同款——不预留、不止付、不重掷已冻结结果。
+     */
     static void deliver(ContainerContext context, int slot, ItemStack before, SaplingPlant data, int above) {
         int copies = before.getCount();
         for (int index = 0; index < data.pending().size(); index++) {
             var portion = data.pending().get(index);
             ItemStack prototype = portion.prototype();
-            int budget = (int) Math.min(Integer.MAX_VALUE, (long) copies * portion.count());
-            int groups = context.simulateInsertItem(above, prototype.copyWithCount(budget)) / copies;
+            int amount = (int) Math.min(Integer.MAX_VALUE, (long) copies * portion.count());
+            if (amount <= 0) continue;
+
+            ItemStack grown = context.getItem(above);
+            boolean fullFit = grown.isEmpty()
+                || (ItemStack.isSameItemSameComponents(grown, prototype)
+                    && context.insertableSpace(above, prototype) >= amount);
+            if (!fullFit) continue;
+
+            int shipped = context.produce(above, prototype, amount);
+            if (shipped <= 0) continue;
+            int groups = shipped / copies;
             if (groups <= 0) continue;
-            groups = Math.min(groups, portion.count());
-            ItemStack oldOutput = context.getItem(above).copy();
-            SaplingPlant reservation = data.reserve(index, groups);
-            if (!commit(context, slot, before, reservation)) return;
-            ItemStack held = before.copy();
-            setPlant(held, reservation);
-            try {
-                int shipped = context.produce(above, prototype, copies * groups);
-                ItemStack actual = context.getItem(above).copy();
-                if (shipped == 0 && ItemStack.matches(actual, oldOutput)) {
-                    commit(context, slot, held, data);
-                } else if (shipped > 0 && shipped <= copies * groups && shipped % copies == 0) {
-                    SaplingPlant left = data.reserve(index, shipped / copies).confirm();
-                    if (!commit(context, slot, held, left)) LOGGER.error("活树苗出货后无法确认余额：槽 {}", slot);
-                } else if (context.trySetItemExact(above, oldOutput)
-                        && ItemStack.matches(oldOutput, context.getItem(above))) {
-                    context.onItemComponentsChanged(above, oldOutput);
-                    commit(context, slot, held, data);
-                } else {
-                    LOGGER.error("活树苗出货结果无法核实，停止兑付：槽 {}，目标槽 {}", slot, above);
-                }
-            } catch (RuntimeException e) {
-                LOGGER.error("活树苗出货失败，停止兑付：槽 {}", slot, e);
-            }
+            commit(context, slot, before, data.delivered(index, Math.min(groups, portion.count())));
             return;
         }
     }
@@ -193,30 +183,19 @@ public final class LivingSaplingFunction implements LivingItemFunction {
     public boolean onDeactivated(ItemStack stack, Level level, @Nullable Player player, LivingItemActivation.Via via) {
         SaplingPlant data = plant(stack);
         if (data == null) return true;
-        if (data.reserved()) return false;
-        if (data.cancellation().isEmpty()) return true;
+        List<SaplingPlant.Portion> drops = data.cancellation();
+        if (drops.isEmpty()) return true;
         if (!(level instanceof ServerLevel server) || player == null) return false;
         int count = stack.getCount();
-        List<SaplingPlant.Portion> pending = data.cancellation();
-        var terminal = new SaplingPlant(data.seed(), java.util.Optional.empty(), data.mega(),
-            SaplingPlant.Phase.REFUND, pending, false);
+        SaplingPlant terminal = new SaplingPlant(data.seed(), java.util.Optional.empty(), data.mega(),
+            SaplingPlant.Phase.REFUND, drops);
         setPlant(stack, terminal);
         while (!terminal.pending().isEmpty()) {
             var portion = terminal.pending().getFirst();
             long amount = (long) count * portion.count();
             if (amount > Integer.MAX_VALUE) return false;
-            var held = terminal.reserve(0, portion.count());
-            setPlant(stack, held);
-            try {
-                if (!drop(server, player.position().add(0, 0.25, 0), portion.prototype(), (int) amount)) {
-                    setPlant(stack, terminal);
-                    return false;
-                }
-            } catch (RuntimeException e) {
-                LOGGER.error("活树苗取消活化的返还无法核实", e);
-                return false;
-            }
-            terminal = held.confirm();
+            if (!drop(server, player.position().add(0, 0.25, 0), portion.prototype(), (int) amount)) return false;
+            terminal = terminal.refunded(0);
             setPlant(stack, terminal);
         }
         return true;
@@ -226,10 +205,6 @@ public final class LivingSaplingFunction implements LivingItemFunction {
     public static void onPlaced(UseOnContext context, ItemStack before, BlockPos placedPos) {
         SaplingPlant data = plant(before);
         if (data == null || !(context.getLevel() instanceof ServerLevel level)) return;
-        if (data.reserved()) {
-            LOGGER.error("已放置止付的活树苗基底，不再兑付：{}", placedPos);
-            return;
-        }
         List<SaplingPlant.Portion> drops = new ArrayList<>(data.pending());
         if (data.phase() != SaplingPlant.Phase.REFUND) {
             try {
@@ -253,7 +228,7 @@ public final class LivingSaplingFunction implements LivingItemFunction {
                     LOGGER.error("活树苗放回世界的返还被拒绝：{}，{}", placedPos, portion);
                 }
             } catch (RuntimeException e) {
-                LOGGER.error("活树苗放回世界的返还失败：{}，{}", placedPos, portion, e);
+                LOGGER.error("活树苗放回世界的返还失败：{}，{}，{}", placedPos, portion, e);
             }
         }
     }

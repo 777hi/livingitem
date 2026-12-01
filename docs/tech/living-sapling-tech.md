@@ -20,6 +20,10 @@
 
 **验证入口**：`SaplingPlantTest`（冻结和守恒）· `SaplingVanillaCaptureTest`（原版配置矩阵）· `SaplingCaptureTest` / `SaplingSamplesTest`（隔离、预算、存档）· `StorageSlotsTest`（映射）· `SaplingFertilizeInteractionTest`（物流）· `SaplingPlacementMixinTest`（实际放置结果）。自动测试不替代联机界面和模组库存实测。
 
+**实测状态（2026-12-01 简测）**：原版树苗与四类蘑菇/菌树（红、棕大蘑菇，绯红、诡异大菌）已在游戏内确认正常出货。联机同步、模组储物、拆堆重进后的守恒及集中成熟 tick 开销仍未验证。
+
+**实现口径（2026-12-01 简化后）**：槽位归属与上邻复用容器层通用入口（`ContainerContexts.resolve` + `ContainerContext.resolveNeighbor` + 屏幕坐标匹配），**玩家背包首行的上邻是快捷栏**，可正常交付；不再维护独立的槽位证明框架。物流施肥与活耕地共用单协议 `SlotInteraction`（就地改目标栈组件），不设事务提交/抽取核验。交付按 `produce` 实收记账（`shipped / 堆叠数` 份），无预留与止付状态；冻结后的收成不重掷。
+
 ## 1. 采样与结算
 
 `SaplingProfiles` 统一种植物、基底和生成分支。`SaplingCapture` 只记录有限的本地方块及流体；越界、超限或要求真实世界能力时整份失败。只取最终变化的非空气方块状态，不保留树形、生成后的随机刻或方块实体。

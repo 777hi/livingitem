@@ -273,7 +273,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── sapling/
 │   │   │   ├── SaplingCaptureTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── SaplingFertilizeInteractionTest.java  # ⚠️ 源码无类注释
-│   │   │   ├── SaplingPlantTest.java  # 每株余额守恒：冻结后的输出、拆堆、返还，以及未确认写入止付。
+│   │   │   ├── SaplingPlantTest.java  # 每株余额守恒：冻结后的输出、拆堆、返还，与活耕地同款的 produce 记账。
 │   │   │   ├── SaplingSamplesTest.java  # ⚠️ 源码无类注释
 │   │   │   └── SaplingVanillaCaptureTest.java  # ⚠️ 源码无类注释
 │   │   ├── sponge/

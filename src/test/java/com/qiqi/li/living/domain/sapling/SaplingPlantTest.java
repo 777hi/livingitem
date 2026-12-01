@@ -14,7 +14,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import org.junit.jupiter.api.Test;
 
-/** 每株余额守恒：冻结后的输出、拆堆、返还，以及未确认写入止付。 */
+/** 每株余额守恒：冻结后的输出、拆堆、返还，与活耕地同款的 produce 记账。 */
 class SaplingPlantTest {
     private static SaplingPlant mature() {
         return SaplingPlant.planted(new ItemStack(Items.SPRUCE_SAPLING, 8), true, true).advance().advance();
@@ -31,7 +31,6 @@ class SaplingPlantTest {
         var left = LivingSaplingFunction.plant(slots.base);
         assertNotNull(left);
         assertTrue(left.mega());
-        assertFalse(left.reserved());
         assertEquals(1, left.pending().getFirst().count());
         var restored = SaplingPlant.CODEC.parse(JsonOps.INSTANCE,
             SaplingPlant.CODEC.encodeStart(JsonOps.INSTANCE, left).getOrThrow()).getOrThrow();
@@ -48,19 +47,18 @@ class SaplingPlantTest {
     }
 
     @Test
-    void insufficientSpaceDoesNotDebitAndUncertainWriteCannotBeRetried() {
+    void insufficientSpaceDoesNotDebitAndPartialWriteIsRecordedAsDelivered() {
         var data = mature().freeze(List.of(new SaplingPlant.Portion(new ItemStack(Items.SPRUCE_LOG), 3)));
         ItemStack eight = new ItemStack(Items.DIRT, 8);
         LivingSaplingFunction.setPlant(eight, data);
-        var blocked = new Slots(eight, 7, 0);
+        var blocked = new Slots(eight, 0, 0);
         LivingSaplingFunction.deliver(blocked.context, 0, eight, data, 1);
         assertEquals(data, LivingSaplingFunction.plant(blocked.base));
-        verify(blocked.context, never()).produce(anyInt(), any(), anyInt());
-        var uncertain = new Slots(eight, 16, 9);
-        LivingSaplingFunction.deliver(uncertain.context, 0, eight, data, 1);
-        assertTrue(LivingSaplingFunction.plant(uncertain.base).reserved());
-        assertEquals(9, uncertain.output.getCount());
-        assertEquals(1, LivingSaplingFunction.plant(uncertain.base).pending().getFirst().count());
+        var partial = new Slots(eight, 16, 9);
+        LivingSaplingFunction.deliver(partial.context, 0, eight, data, 1);
+        assertEquals(9, partial.output.getCount());
+        assertEquals(2, LivingSaplingFunction.plant(partial.base).pending().getFirst().count(),
+            "实发 9 / 8 株 = 每株 1 份，pending 从 3 降到 2");
     }
 
     @Test
@@ -96,6 +94,7 @@ class SaplingPlantTest {
         Slots(ItemStack base, int capacity, int written) {
             this.base = base.copy();
             when(context.getItem(anyInt())).thenAnswer(call -> (int) call.getArgument(0) == 0 ? this.base : output);
+            when(context.insertableSpace(anyInt(), any())).thenReturn(capacity);
             when(context.simulateInsertItem(eq(1), any())).thenReturn(capacity);
             when(context.commitItemComponents(eq(0), any(), any())).thenAnswer(call -> {
                 if (!ItemStack.matches(this.base, call.getArgument(1))) return false;
@@ -104,8 +103,9 @@ class SaplingPlantTest {
             });
             when(context.produce(eq(1), any(), anyInt())).thenAnswer(call -> {
                 ItemStack prototype = call.getArgument(1);
-                output = prototype.copyWithCount(written);
-                return written;
+                int actual = Math.min(written, capacity);
+                output = prototype.copyWithCount(actual);
+                return actual;
             });
         }
     }
