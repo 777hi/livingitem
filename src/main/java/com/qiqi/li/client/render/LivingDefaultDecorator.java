@@ -2,6 +2,7 @@ package com.qiqi.li.client.render;
 
 import com.qiqi.li.LivingItem;
 import com.qiqi.li.living.api.LivingItemManager;
+import com.qiqi.li.living.domain.sapling.LivingSaplingFunction;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
@@ -22,6 +23,8 @@ public class LivingDefaultDecorator implements IItemDecorator {
     @Override
     public boolean render(GuiGraphics guiGraphics, Font font, ItemStack stack, int xOffset, int yOffset) {
         if (!LivingItemManager.isLivingItem(stack)) return false;
+        // 已种植的活树苗基底会由种子装饰器盖上平面纹理，那层图自辨为活 ⇒ 不再叠白框。
+        if (LivingSaplingFunction.hasPlant(stack)) return false;
 
         guiGraphics.blit(LIVING_ICON, xOffset, yOffset, 0, 0, 16, 16, 16, 16);
         return true;

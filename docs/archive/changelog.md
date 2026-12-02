@@ -17,6 +17,8 @@
 
 ## 2026-12-02
 
+- 🎨 **活树苗基底图标改走渲染期装饰器，自适应覆盖模组基底** —— 之前用 `addDerivedVariant` + `DerivedIconModel` 在模型烘焙期派生平面图标，但「是不是基底」依赖方块标签，而标签进世界才有、烘焙早于它 ⇒ 模组方块（进 `#dirt` / `#nylium` 的泥土、草方块）永远进不来。改为 `LivingSaplingSeedDecorator` 在**渲染时**先 `blit` 一张 16×16 方块侧面把 3D 模型盖住，再叠种植物；侧面由新增的 `SaplingBaseSprites` 取材 —— 优先 `BlockRenderer` 的方块状态模型（能放的方块一定有），按方向取第一个非 tint 的 quad，失败回退物品模型，再失败就不盖。装饰器按 `BlockItem` 全量注册、判定留到渲染期（`plant == null` 立即返回），所以模组基底自动获得平面风格。代价：底层 3D 模型仍画一遍；GUI 变换若溢出 16×16 边缘会露 1–2px。顺带删掉 `DerivedIconModel`、`addDerivedVariant` / `Variant.isDerived`、`VariantModelStore` 的物品维度与 12 条基底 spec，默认装饰器在已种植时不再叠白框（平面图自辨为活）。
+
 - 🔧 **活树苗：外部审查的 1 个 P2 + 3 个 P3 整改** —— ① **P2 模组基底图标**：`registerSaplingBaseIcons` 原在 mod 构造期遍历物品表，那时模组物品尚未注册、标签也未绑定 ⇒ 只能命中原版。改为枚举 `SaplingProfiles` 的 13 项 `VANILLA_BASES`（新增 `iconBases()` 门面），并在注释与 tech §图标口径 里把边界写死：**平面图标只覆盖原版基底；模组方块进标签后能活化能种，图标沿用原版模型 + 活标记**。此前文档说「进了标签就跟着进来」，与实际相反。② **P3 AT 表述**：`GrowerAccess` 注释与 tech §2 声称「用 `public-f …TreeGrower` 去掉 final」，但 `accesstransformer.cfg` 里没有这条 —— 改成「第三方需自带 AT，本模组不提供」。③ **P3 队列忙静默**：采样队列满时原本直接 `return`，点一下毫无反应；新增 `SaplingRejection.QUEUE_BUSY`，客户端走**临时提示**（4 秒过期、不进黑名单，否则忙一次就永久标死）。④ **观察项：一次空采样不判死** —— 试种改为最多 3 次，仍失败才按 `SAMPLE_EMPTY` / `NO_FEATURE` 拒绝。⑤ `StorageSlots` 两套 `upper`（逻辑网格交付 / 屏幕坐标预览）互相加注，写明背包首行的差异是取舍不是 bug。审查另两条观察（`onDeactivated` 契约、`onPlaced` 绕过放置事件）记入 TODO。
 
 - 🗑️ **活树苗设计稿删除（已落地）** —— 功能已实施并实测，按 buffer 判据（不问「哪天」也不问「为什么」⇒ 删）处理。删前把三条只存在于设计稿的口径并入 `living-sapling-tech`：**宿主是容器、不是树苗类型**（框架管库存与槽映射，树苗只管准入与交付）、**普通分支优先取有花变体**（缺配置才回退，不要求摆花）、**战利品表改动不需重采**（样本表只存 `BlockState`，不存掉落）。设计稿另有四处已被实现推翻的旧口径 —— 要求运行时读 `TreeGrower` 私有字段、`#minecraft:saplings` 命中不等于能采样、菌只认同色菌岩、被改写的基底不因材质排除 —— 留着会被下次读成现状。技术文档 §2 同时收紧：实测记录**只列真机见过的**，两条「按源码推断」的行删除；「待验证」整节移出稳定层，未验证的两项（模组巨树模式、模组草方块整理）归 TODO。

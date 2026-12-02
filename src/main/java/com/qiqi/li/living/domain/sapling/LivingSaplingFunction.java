@@ -42,11 +42,6 @@ public final class LivingSaplingFunction implements LivingItemFunction {
         return SaplingProfiles.isBase(item);
     }
 
-    /** 平面图标覆盖的基底集合 —— 只有原版 13 项，不含标签扩展（见 {@code SaplingProfiles#isBase}）。 */
-    public static Set<Block> iconBases() {
-        return SaplingProfiles.iconBases();
-    }
-
     @Nullable
     public static SaplingPlant plant(ItemStack stack) {
         return stack.get(SaplingComponents.PLANT.get());
@@ -93,6 +88,11 @@ public final class LivingSaplingFunction implements LivingItemFunction {
     public void addToTooltip(Item.TooltipContext context, Consumer<Component> add, TooltipFlag flag, ItemStack stack) {
         SaplingPlant data = plant(stack);
         if (data != null) add.accept(Component.translatable("tooltip.living_item.sapling." + data.phase().getSerializedName()));
+    }
+
+    /** 已种植基底对应的方块（取方块外观给图标装饰器用）。 */
+    public static net.minecraft.world.level.block.Block baseBlock(ItemStack stack) {
+        return baseState(stack).getBlock();
     }
 
     static BlockState baseState(ItemStack stack) {

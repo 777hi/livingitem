@@ -176,11 +176,6 @@ public final class LivingIconRegistry {
             .decorator(new LivingFarmlandSeedDecorator())
             .build());
 
-        // 活树苗基底（2026-12-01）：已种植时换成平面顶面纹理图标（与活耕地同款风格、
-        // 零新 PNG），一眼区别于原版 3D 方块；未种植时不设匹配变体 ⇒ 走 fallback 原版模型
-        // + 默认活标记。种植物全尺寸图标仍由 SAPLING_SEED_DECORATOR 叠加。
-        registerSaplingBaseIcons();
-
         registerCopperIcons();
 
         if (CreateCompat.isLoaded()) {
@@ -397,50 +392,6 @@ public final class LivingIconRegistry {
             .build());
     }
 
-    /**
-     * 活树苗基底：已种植 → 平面侧面纹理（自辨为活）；未种植 → 原版模型 + 活标记。
-     *
-     * <p>图标不再逐方块写 JSON，由 {@link DerivedIconModel} 从方块物品的原版模型现场派生
-     * （草方块/菌丝/菌岩取 {@code #side}，泥土/泥取 {@code #all}，与原手写模型逐像素一致）。
-     * 派生失败（缺模型 / builtin/entity）时 {@link VariantModelStore} 取不到模型，
-     * resolve 回退原版模型 ⇒ 只丢平面图标，不出紫黑格。
-     *
-     * <p>注册范围是 {@link LivingSaplingFunction#iconBases()} 的 13 项原版基底，**不含标签扩展**
-     * —— 本方法在 mod 构造期跑，此时模组物品未注册、方块标签未绑定，标签判定只会得到空集。
-     * 模组基底能活化、能种，但图标沿用原版模型 + 活标记（显示边界，见 tech 文档图标口径）。
-     *
-     * <p>**跳过已有 spec 的物品** —— 活耕地本身也在基底集合里（原版 {@code BushBlock.mayPlaceOn}
-     * 认耕地），它的润/干两态图标先注册；再注册一份会以「后者覆盖前者」的方式把耕地图标换成
-     * 泥土平面（{@code injectModel} 直接 put 原版模型位），这是 2026-12-01 引入派生图标时踩到的重入。
-     */
-    private static void registerSaplingBaseIcons() {
-        Set<net.minecraft.world.item.Item> taken = new HashSet<>();
-        for (LivingIconSpec spec : SPECS) {
-            taken.add(spec.getItem());
-        }
-        int count = 0;
-        // 遍历原版基底集合而不是整张物品表：本方法在 mod 构造期跑，模组物品尚未注册、
-        // 方块标签也未绑定 —— 问 isBase 只能得到「空集 + 原版兜底」，不如直接枚举。
-        for (net.minecraft.world.level.block.Block block : LivingSaplingFunction.iconBases()) {
-            net.minecraft.world.item.Item item = block.asItem();
-            if (item == net.minecraft.world.item.Items.AIR || taken.contains(item)) continue;
-            registerSaplingBase(item);
-            count++;
-        }
-        LivingItem.LOGGER.info("已注册 {} 个活树苗基底图标（派生模式）", count);
-    }
-
-    private static void registerSaplingBase(net.minecraft.world.item.Item item) {
-        register(LivingIconSpec.builder(item)
-            .addDerivedVariant("planted", stack -> LivingSaplingFunction.hasPlant(stack))
-            // 进 spec 会脱离默认装饰器：未种植时按状态补回活标记，已种植时平面图标自辨为活。
-            .decorator((graphics, font, stack, x, y) -> {
-                if (LivingSaplingFunction.hasPlant(stack)) return false;
-                return DEFAULT_DECORATOR.render(graphics, font, stack, x, y);
-            })
-            .build());
-    }
-
     /** 注册一个图标配置 */
     public static void register(LivingIconSpec spec) {
         SPECS.add(spec);
@@ -459,7 +410,6 @@ public final class LivingIconRegistry {
         for (LivingIconSpec spec : SPECS) {
             if (spec.isRotating()) continue;
             for (LivingIconSpec.Variant variant : spec.getVariants()) {
-                if (variant.isDerived()) continue; // 派生变体没有资源模型，烘焙期现场生成
                 event.register(createVariantModelLocation(variant));
                 registered++;
             }
@@ -474,6 +424,8 @@ public final class LivingIconRegistry {
      * 默认标记通过 {@link LivingDefaultDecorator} 在渲染时叠加。
      */
     public static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
+        // 每次烘焙都是新一轮图集：旧精灵已释放，缓存必须清空，否则会 blit 到关闭的图集。
+        com.qiqi.li.client.render.SaplingBaseSprites.clear();
         for (LivingIconSpec spec : SPECS) {
             injectModel(event, spec);
         }
@@ -512,7 +464,10 @@ public final class LivingIconRegistry {
             if (!dedicatedItems.contains(item)) {
                 event.register(item, DEFAULT_DECORATOR);
             }
-            if (LivingSaplingFunction.isBase(item)) {
+            // 基底装饰器给**所有方块物品**：本事件在模型烘焙期触发，方块标签尚未同步，
+            // 按 isBase 判断只能命中 13 项原版。真正的判定放在渲染时（标签已绑），
+            // 模组基底因此能自动获得平面风格；非基底物品在第一行 plant == null 就返回。
+            if (item instanceof net.minecraft.world.item.BlockItem) {
                 event.register(item, SAPLING_SEED_DECORATOR);
             }
         }
@@ -535,18 +490,6 @@ public final class LivingIconRegistry {
 
         if (!spec.isRotating()) {
             for (LivingIconSpec.Variant variant : spec.getVariants()) {
-                if (variant.isDerived()) {
-                    BakedModel derived = DerivedIconModel.of(vanillaModel);
-                    if (derived == null) {
-                        LivingItem.LOGGER.warn("活物品 {} 变体 {} 无法派生图标（缺模型/纹理），回退原版模型",
-                            spec.getItem(), variant.getName());
-                        VariantModelStore.remove(spec.getItem(), variant);
-                    } else {
-                        VariantModelStore.put(spec.getItem(), variant, derived);
-                    }
-                    continue;
-                }
-
                 ModelResourceLocation variantLoc = createVariantModelLocation(variant);
                 BakedModel variantModel = event.getModels().get(variantLoc);
 
@@ -554,11 +497,11 @@ public final class LivingIconRegistry {
                     LivingItem.LOGGER.warn("活物品 {} 变体 {} 的模型未找到", spec.getItem(), variant.getName());
                     // ⚠️ 缺失 = 从 STORE 移除（2026-10-27 审查 P3-1）：曾 continue 留旧条目
                     //    ⇒ 资源重载后 resolve 命中上一次的陈旧模型（其精灵已释放）⇒ 缺纹理
-                    VariantModelStore.remove(spec.getItem(), variant);
+                    VariantModelStore.remove(variant);
                     continue;
                 }
 
-                VariantModelStore.put(spec.getItem(), variant, variantModel);
+                VariantModelStore.put(variant, variantModel);
             }
         }
 
@@ -596,29 +539,22 @@ public final class LivingIconRegistry {
 
         private VariantModelStore() {}
 
-        /**
-         * 键必须带物品：派生变体的模型是「每个物品一份」（同名的 planted 在 13 个基底上各不相同）。
-         * 非派生仍按 {@code name@modelId} 区分（2026-10-27 审查 P3-2：同 spec 内重名不同路径会串模型）。
-         */
-        private static String key(Item item, LivingIconSpec.Variant variant) {
-            if (variant.isDerived()) {
-                return net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item)
-                    + "#" + variant.getName();
-            }
+        /** 键带完整模型路径（2026-10-27 审查 P3-2：同 spec 内重名不同路径会串模型）。 */
+        private static String key(LivingIconSpec.Variant variant) {
             return variant.getName() + "@" + variant.getModelId();
         }
 
-        public static void put(Item item, LivingIconSpec.Variant variant, BakedModel model) {
-            STORE.put(key(item, variant), model);
+        public static void put(LivingIconSpec.Variant variant, BakedModel model) {
+            STORE.put(key(variant), model);
         }
 
-        public static BakedModel get(Item item, LivingIconSpec.Variant variant) {
-            return STORE.get(key(item, variant));
+        public static BakedModel get(LivingIconSpec.Variant variant) {
+            return STORE.get(key(variant));
         }
 
         /** 资源重载后发现模型缺失时移除陈旧条目（否则 resolve 命中已释放精灵的旧模型）。 */
-        public static void remove(Item item, LivingIconSpec.Variant variant) {
-            STORE.remove(key(item, variant));
+        public static void remove(LivingIconSpec.Variant variant) {
+            STORE.remove(key(variant));
         }
 
         public static void clear() {

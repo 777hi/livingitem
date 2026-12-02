@@ -34,7 +34,6 @@ src/test/java/com/qiqi/li/
 │   │   ├── CreativeActivationSessionTest.java  # ⚠️ 源码无类注释
 │   │   └── LivingButtonLayoutTest.java  # 活按钮位置布局的纯逻辑守卫（2026-10-12）—— 覆盖「应用位置时的屏幕夹取」与「默认位分流」。
 │   ├── icon/
-│   │   ├── DerivedIconModelTest.java  # DerivedIconModel 的渲染契约。
 │   │   ├── DirectionalLivingModelTest.java  # ⚠️ 源码无类注释
 │   │   ├── LivingIconSpecTest.java  # ⚠️ 源码无类注释
 │   │   ├── PistonRenderStateTest.java  # ⚠️ 源码无类注释
