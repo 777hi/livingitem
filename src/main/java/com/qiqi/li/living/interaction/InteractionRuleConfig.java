@@ -26,6 +26,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -127,9 +128,9 @@ public final class InteractionRuleConfig {
 
     private static String describe(InteractionEntry e) {
         StringBuilder sb = new StringBuilder();
-        sb.append("target=").append(describeItemOrTag(e.targetItem(), e.targetTag()));
+        sb.append("target=").append(describeItemOrTag(e.targetItem(), e.targetTag(), e.targetBlockTag()));
         if (e.triggerItem() != null || e.triggerTag() != null) {
-            sb.append(" trigger=").append(describeItemOrTag(e.triggerItem(), e.triggerTag()));
+            sb.append(" trigger=").append(describeItemOrTag(e.triggerItem(), e.triggerTag(), null));
         } else {
             sb.append(" trigger=*");
         }
@@ -139,7 +140,9 @@ public final class InteractionRuleConfig {
         return sb.toString();
     }
 
-    private static String describeItemOrTag(@Nullable Item item, @Nullable TagKey<Item> tag) {
+    private static String describeItemOrTag(@Nullable Item item, @Nullable TagKey<Item> tag,
+                                            @Nullable TagKey<Block> blockTag) {
+        if (blockTag != null) return BLOCK_TAG_PREFIX + blockTag.location();
         return item != null ? BuiltInRegistries.ITEM.getKey(item).toString() : "#" + tag.location();
     }
 
@@ -259,7 +262,7 @@ public final class InteractionRuleConfig {
 
         boolean overriding = !bundled.contains(id) && merged.containsKey(id);
         merged.put(id, new InteractionEntry(
-            target.item(), target.tag(), trigger.item(), trigger.tag(),
+            target.item(), target.tag(), target.blockTag(), trigger.item(), trigger.tag(),
             button, action, onRelease, predicate));
         if (source.equals("bundled")) bundled.add(id);
         if (overriding) {
@@ -267,13 +270,33 @@ public final class InteractionRuleConfig {
         }
     }
 
-    /** "minecraft:dirt" → item；"#minecraft:buttons" → tag；未填（trigger 省略）→ WILDCARD。 */
+    /** 方块标签前缀：{@code "block#minecraft:dirt"} ⇒ BlockItem 的方块在该标签里（仅 target）。 */
+    private static final String BLOCK_TAG_PREFIX = "block#";
+
+    /**
+     * "minecraft:dirt" → item；"#minecraft:buttons" → 物品标签；
+     * "block#minecraft:dirt" → 方块标签（仅 target）；未填（trigger 省略）→ WILDCARD。
+     */
     @Nullable
     private static ItemOrTag parseItemOrTag(@Nullable String s, String field, String ruleId, String source) {
         if (s == null || s.isBlank()) {
             if (field.equals("trigger")) return ItemOrTag.WILDCARD;   // trigger 省略 = 通配
             LivingItemManager.LOGGER.warn("[interaction-rules/{}/{}] 缺 \"{}\"，跳过", source, ruleId, field);
             return null;
+        }
+        if (s.startsWith(BLOCK_TAG_PREFIX)) {
+            if (!field.equals("target")) {
+                LivingItemManager.LOGGER.warn(
+                    "[interaction-rules/{}/{}] {} 不支持方块标签（只有 target 可以）: {}", source, ruleId, field, s);
+                return null;
+            }
+            ResourceLocation id = ResourceLocation.tryParse(s.substring(BLOCK_TAG_PREFIX.length()));
+            if (id == null) {
+                LivingItemManager.LOGGER.warn(
+                    "[interaction-rules/{}/{}] {} 的方块标签非法: {}", source, ruleId, field, s);
+                return null;
+            }
+            return new ItemOrTag(null, null, TagKey.create(Registries.BLOCK, id));
         }
         if (s.startsWith("#")) {
             ResourceLocation id = ResourceLocation.tryParse(s.substring(1));
@@ -283,7 +306,7 @@ public final class InteractionRuleConfig {
             }
             // ⚠️ tag 拼错无法在加载期发现（commonSetup 时 tag 未 resolve，匹配期恒 false）
             // —— 已知的静默点。启动测试会校验内置 JSON 里的 tag 真实存在（测试环境 tags 可用与否见测试注释）。
-            return new ItemOrTag(null, TagKey.create(Registries.ITEM, id));
+            return new ItemOrTag(null, TagKey.create(Registries.ITEM, id), null);
         }
         ResourceLocation id = ResourceLocation.tryParse(s);
         if (id == null) {
@@ -294,7 +317,7 @@ public final class InteractionRuleConfig {
             LivingItemManager.LOGGER.warn("[interaction-rules/{}/{}] {} 的物品不存在: {}", source, ruleId, field, s);
             return null;
         }
-        return new ItemOrTag(BuiltInRegistries.ITEM.get(id), null);
+        return new ItemOrTag(BuiltInRegistries.ITEM.get(id), null, null);
     }
 
     @Nullable
@@ -320,8 +343,8 @@ public final class InteractionRuleConfig {
         return o.has(key) && o.get(key).isJsonPrimitive() ? o.get(key).getAsString() : null;
     }
 
-    /** item / tag 二选一的解析结果；WILDCARD 表示"未指定"（仅 trigger 合法省略）。 */
-    private record ItemOrTag(@Nullable Item item, @Nullable TagKey<Item> tag) {
-        static final ItemOrTag WILDCARD = new ItemOrTag(null, null);
+    /** item / 物品标签 / 方块标签 三选一的解析结果；WILDCARD 表示"未指定"（仅 trigger 合法省略）。 */
+    private record ItemOrTag(@Nullable Item item, @Nullable TagKey<Item> tag, @Nullable TagKey<Block> blockTag) {
+        static final ItemOrTag WILDCARD = new ItemOrTag(null, null, null);
     }
 }

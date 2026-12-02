@@ -51,6 +51,58 @@ public final class LivingSaplingFunction implements LivingItemFunction {
         return LivingItemManager.isLivingItem(stack) && plant(stack) != null;
     }
 
+    /**
+     * 种植门槛的判定结果 —— 交互谓词（{@code can_plant_sapling}）与悬停提示共用同一份判据，
+     * 避免「提示说能种、点下去没反应」这类两边漂移。
+     */
+    public enum PlantCheck {
+        /** 有空栈，或有一方不是活物品。 */
+        NOT_LIVING,
+        /** 光标物品不是可栽培的种植物。 */
+        NOT_SEED,
+        /** 目标是活物品，但不是活基底（不在 {@code #dirt} / {@code #nylium} 等集合里）。 */
+        NOT_BASE,
+        /** 基底上已经有种植物 —— 换种要先取消活化。 */
+        ALREADY_PLANTED,
+        /** 这块基底承载不了这种种植物（原版 {@code canSurvive} 拒绝）。 */
+        SOIL_REJECTS,
+        /** 种植物不够 —— 一堆基底消耗等量种植物。 */
+        INSUFFICIENT,
+        /** 只有巨树分支的种子，必须 4 株合种。 */
+        NEED_MEGA,
+        /** 可以种。 */
+        OK
+    }
+
+    /** 种植门槛（与 {@code plant_sapling} 交互逐条一致）。 */
+    public static PlantCheck checkPlant(ItemStack seed, ItemStack base) {
+        if (seed.isEmpty() || base.isEmpty()
+            || !LivingItemManager.isLivingItem(seed) || !LivingItemManager.isLivingItem(base)) {
+            return PlantCheck.NOT_LIVING;
+        }
+        if (!isBase(base.getItem())) return PlantCheck.NOT_BASE;
+        if (!SaplingProfiles.isSeed(seed.getItem())) return PlantCheck.NOT_SEED;
+        if (LivingItemFunction.hasPlantedCrop(base)) return PlantCheck.ALREADY_PLANTED;
+        if (!SaplingProfiles.canPlant(seed.getItem(), baseState(base))) return PlantCheck.SOIL_REJECTS;
+        if (seed.getCount() < base.getCount()) return PlantCheck.INSUFFICIENT;
+        if (SaplingProfiles.mode(seed.getItem(), base.getCount()).isEmpty()) return PlantCheck.NEED_MEGA;
+        return PlantCheck.OK;
+    }
+
+    public static boolean canPlant(ItemStack seed, ItemStack base) {
+        return checkPlant(seed, base) == PlantCheck.OK;
+    }
+
+    /** 是不是可栽培的种植物（结构判据 + {@code #minecraft:saplings} 兜底）。 */
+    public static boolean isSeed(Item seed) {
+        return SaplingProfiles.isSeed(seed);
+    }
+
+    /** 4 株合种是否走巨树分支（{@code mode} 没有可走的分支时恒 false）。 */
+    public static boolean megaMode(ItemStack seed, int baseCount) {
+        return SaplingProfiles.mode(seed.getItem(), baseCount).orElse(false);
+    }
+
     static void setPlant(ItemStack stack, @Nullable SaplingPlant plant) {
         if (plant == null) stack.remove(SaplingComponents.PLANT.get());
         else stack.set(SaplingComponents.PLANT.get(), plant);

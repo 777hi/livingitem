@@ -149,6 +149,9 @@ final class SaplingCapture implements InvocationHandler {
             }
             case "getBlockState" -> read((BlockPos) args[0]);
             case "getFluidState" -> read((BlockPos) args[0]).getFluidState();
+            // LevelReader 的默认方法：树干/树叶放置前会问「这格是不是水」。
+            // 虚拟世界的流体恒为空，所以恒 false —— 但必须回答，否则整份采样作废。
+            case "isWaterAt" -> read((BlockPos) args[0]).getFluidState().is(net.minecraft.tags.FluidTags.WATER);
             case "isStateAtPosition" -> ((Predicate<BlockState>) args[1]).test(read((BlockPos) args[0]));
             case "isFluidAtPosition" -> ((Predicate<FluidState>) args[1]).test(read((BlockPos) args[0]).getFluidState());
             case "isEmptyBlock" -> read((BlockPos) args[0]).isAir();

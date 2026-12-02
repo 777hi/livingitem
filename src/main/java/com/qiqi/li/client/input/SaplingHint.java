@@ -1,5 +1,6 @@
 package com.qiqi.li.client.input;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -7,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nullable;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
@@ -14,21 +16,26 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import com.qiqi.li.living.api.LivingItemManager;
-import com.qiqi.li.living.domain.sapling.SaplingRejection;
 import com.qiqi.li.living.domain.sapling.LivingSaplingFunction;
+import com.qiqi.li.living.domain.sapling.SaplingPlant;
+import com.qiqi.li.living.domain.sapling.SaplingRegistration;
+import com.qiqi.li.living.domain.sapling.SaplingRejection;
+import com.qiqi.li.living.interaction.InteractionRegistry;
 
 /**
- * 活树苗悬停提示：光标拿着**种不出来**的种子、悬停在活基底上时，在鼠标处画一行红字。
+ * 活树苗悬停提示 —— 光标持有种植物、悬浮在活基底上时，在鼠标处渲染门槛与代价。
  *
- * <p><b>为什么不用动作栏</b>：拒绝发生在服务端，最早用的是
- * {@code player.displayClientMessage(..., true)} —— 可动作栏属于 HUD，**开着容器界面时整块被挡住**，
- * 玩家什么都看不到；而且只在首次判定时发一条，等于没有反馈。现在改成：
- * 服务端拒绝时下发 {@code SaplingUnsupportedPacket}，客户端把物品记进 {@link #UNSUPPORTED}，
- * 之后悬停就能持续看到（{@code LivingContainerOverlay} 在 {@code renderTooltip} 之后绘制，
- * 天然排在物品图标之上）。</p>
+ * <p><b>为什么需要</b>：原版 {@code AbstractContainerScreen#renderTooltip} 对
+ * 「光标非空」的悬停<b>不渲染任何 tooltip</b>（判据 {@code menu.getCarried().isEmpty()}）——
+ * 玩家拿着树苗悬停基底时看不到任何说明，右键没反应（数量不足 / 已种植 / 这块土种不了）
+ * 也得不到反馈。本类补上这条客户端反馈，纯展示、不发包、与服务端交互零耦合。</p>
  *
- * <p><b>门槛</b>：光标物品必须在黑名单里、悬停槽位是活物品且是活基底。不判断土壤能否承载 ——
- * 那颗种子已经确定种不出来，再判土壤只会让提示时有时无。</p>
+ * <p><b>门槛与交互同源</b>：能不能种、要几个、是不是 4 株合种，全部走
+ * {@link LivingSaplingFunction#checkPlant} —— 与 {@code can_plant_sapling} 谓词是同一份判据，
+ * 不另写一套，避免「提示说能种、点下去没反应」这类两边漂移。</p>
+ *
+ * <p><b>黑名单优先</b>：服务端已经判定种不出来的种子（{@code SaplingUnsupportedPacket}）只显示
+ * 那一行红字 —— 那颗种子连采样都过不了，再按土壤/数量推测只会让提示时有时无。</p>
  */
 public final class SaplingHint {
 
@@ -61,19 +68,71 @@ public final class SaplingHint {
     @Nullable
     public static List<Component> getHintLines(@Nullable AbstractContainerMenu menu, @Nullable Slot hoveredSlot) {
         if (menu == null || hoveredSlot == null) return null;
-        return tryBuildLines(menu.getCarried(), hoveredSlot.getItem());
+        Minecraft mc = Minecraft.getInstance();
+        boolean creative = mc.player != null && mc.player.isCreative();
+        return tryBuildLines(menu.getCarried(), hoveredSlot.getItem(), creative);
     }
 
-    /** 纯逻辑（可单测）：命中返回一行红字，否则 {@code null}。 */
+    /** 纯逻辑（可单测）：按非创造模式构造提示行。 */
     @Nullable
     static List<Component> tryBuildLines(ItemStack carried, ItemStack target) {
-        if (carried.isEmpty()) return null;
+        return tryBuildLines(carried, target, false);
+    }
+
+    /**
+     * 纯逻辑（可单测）：构造提示行。任一前提不成立返回 {@code null}。
+     *
+     * @param carried  光标物品（种植物）
+     * @param target   悬停槽位物品（活基底）
+     * @param creative 创造模式（消耗免费，仅影响文案，不影响门槛）
+     */
+    @Nullable
+    static List<Component> tryBuildLines(ItemStack carried, ItemStack target, boolean creative) {
+        if (carried.isEmpty() || target.isEmpty()) return null;
+        if (!LivingItemManager.isLivingItem(target) || !LivingSaplingFunction.isBase(target.getItem())) return null;
+
         SaplingRejection rejection = UNSUPPORTED.get(carried.getItem());
         if (rejection == null) rejection = liveTransient(carried.getItem());
-        if (rejection == null) return null;
-        if (target.isEmpty() || !LivingItemManager.isLivingItem(target)) return null;
-        if (!LivingSaplingFunction.isBase(target.getItem())) return null;
-        return List.of(Component.translatable(rejection.translationKey()).withStyle(ChatFormatting.RED));
+        if (rejection != null) {
+            return List.of(Component.translatable(rejection.translationKey()).withStyle(ChatFormatting.RED));
+        }
+
+        if (!LivingItemManager.isLivingItem(carried) || !LivingSaplingFunction.isSeed(carried.getItem())) return null;
+
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.translatable("hint.livingitem.sapling.title"));
+        switch (LivingSaplingFunction.checkPlant(carried, target)) {
+            case OK -> {
+                // 门槛过了不等于点得动：规则 target 不匹配时（例如模组基底还没进规则集合）
+                // 客户端根本不会发包。这种时候宁可不提示，也不要说「能种」却点了没反应。
+                var entry = InteractionRegistry.findInteraction(carried, target, 1, false);
+                if (entry == null || !SaplingRegistration.PLANT_ACTION.equals(entry.actionId())) return null;
+                lines.add(Component.translatable("hint.livingitem.sapling.seed", carried.getHoverName()));
+                lines.add(Component.translatable(creative
+                    ? "hint.livingitem.sapling.cost_creative"
+                    : "hint.livingitem.sapling.cost", target.getCount()));
+                if (LivingSaplingFunction.megaMode(carried, target.getCount())) {
+                    lines.add(Component.translatable("hint.livingitem.sapling.mega"));
+                }
+            }
+            case ALREADY_PLANTED -> {
+                SaplingPlant plant = LivingSaplingFunction.plant(target);
+                // 占位者不一定是树苗（活耕地上可能已经种了作物），没有数据就只说「已经有」。
+                lines.add(plant == null
+                    ? Component.translatable("hint.livingitem.sapling.planted_other")
+                    : Component.translatable("hint.livingitem.sapling.planted",
+                        new ItemStack(plant.seed()).getHoverName()));
+            }
+            case INSUFFICIENT -> lines.add(Component.translatable("hint.livingitem.sapling.insufficient",
+                target.getCount(), carried.getCount()));
+            case SOIL_REJECTS -> lines.add(Component.translatable("hint.livingitem.sapling.soil"));
+            case NEED_MEGA -> lines.add(Component.translatable("hint.livingitem.sapling.need_mega"));
+            // 光标不是种植物 / 目标不是基底：上面已经挡掉，这里只是穷举兜底。
+            case NOT_LIVING, NOT_SEED, NOT_BASE -> {
+                return null;
+            }
+        }
+        return lines;
     }
 
     @Nullable

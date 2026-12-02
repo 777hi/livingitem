@@ -125,6 +125,11 @@ public class LivingItemClient {
     }
 
     @SubscribeEvent
+    static void onBakingCompleted(ModelEvent.BakingCompleted event) {
+        LivingIconRegistry.onBakingCompleted(event);
+    }
+
+    @SubscribeEvent
     static void onRegisterItemDecorations(RegisterItemDecorationsEvent event) {
         LivingIconRegistry.onRegisterItemDecorations(event);
     }

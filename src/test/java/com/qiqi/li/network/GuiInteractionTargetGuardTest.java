@@ -26,7 +26,7 @@ class GuiInteractionTargetGuardTest {
 
     private static void registerItemTarget(String actionId, net.minecraft.world.item.Item target) {
         InteractionRegistry.register(new InteractionEntry(
-            target, null, null, null, 1, actionId, false, null));
+            target, null, null, null, null, 1, actionId, false, null));
     }
 
     @Test
@@ -65,9 +65,9 @@ class GuiInteractionTargetGuardTest {
     @DisplayName("同 actionId 多条目 ⇒ 任一命中即放行（till_to_farmland 5 条 target 的回归：曾首条 return 误杀其余 4 条）")
     void multipleEntries_anyMatch() {
         InteractionRegistry.register(new InteractionEntry(
-            Items.GRASS_BLOCK, null, null, null, 1, "till_multi", false, null));
+            Items.GRASS_BLOCK, null, null, null, null, 1, "till_multi", false, null));
         InteractionRegistry.register(new InteractionEntry(
-            Items.DIRT, null, null, null, 1, "till_multi", false, null));
+            Items.DIRT, null, null, null, null, 1, "till_multi", false, null));
 
         assertTrue(GuiInteractionPacket.targetIdentityAccepted(
             "till_multi", new ItemStack(Items.DIRT)),

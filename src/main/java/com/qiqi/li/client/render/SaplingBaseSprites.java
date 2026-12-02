@@ -28,8 +28,10 @@ import net.minecraft.world.level.block.state.BlockState;
  * 的 quad（草方块的 {@code grass_block_side_overlay} 带 tint，盖上去会变绿）。
  * 方块模型取不到时回退物品模型，再取不到就返回 {@code null} —— 调用方保持原版 3D 模型。</p>
  *
- * <p>缓存按 {@link Block}，资源重载时由 {@code LivingIconRegistry} 清空：
- * 精灵对象在重载后会失效，留着会画出旧图集的内容。</p>
+ * <p>缓存按 {@link Block}，由 {@code LivingIconRegistry} 在 {@code ModelEvent.BakingCompleted}
+ * 清空 —— 那一刻是主线程、新图集已 upload、{@code bakedRegistry} 已换。**不能**提前到
+ * {@code ModifyBakingResult}：那还在烘焙线程，世界照常渲染，清完第一帧就会把旧图集的精灵
+ * 重新写回缓存（而且裸 {@code HashMap} 跨线程改会出并发问题）。</p>
  */
 public final class SaplingBaseSprites {
 

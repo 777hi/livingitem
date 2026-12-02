@@ -1,6 +1,5 @@
 package com.qiqi.li.living.domain.sapling;
 
-import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.StorageSlots;
 import com.qiqi.li.living.interaction.InteractionAction;
@@ -36,7 +35,8 @@ public final class SaplingRegistration {
     public static void register() {
         LivingItemManager.registerFunction(new LivingSaplingFunction());
         SlotInteractions.register(new SaplingFertilizeInteraction());
-        InteractionPredicates.register("can_plant_sapling", SaplingRegistration::canPlant);
+        // 门槛放在门面上：客户端悬停提示用同一份判据，不另写一套（见 LivingSaplingFunction#checkPlant）。
+        InteractionPredicates.register("can_plant_sapling", LivingSaplingFunction::canPlant);
         InteractionPredicates.register("can_fertilize_sapling", SaplingRegistration::canFertilize);
         InteractionRegistry.registerHandler(PLANT_ACTION, storageAction(SaplingRegistration::plant));
         InteractionRegistry.registerHandler(FERTILIZE_ACTION, storageAction(SaplingRegistration::fertilize));
@@ -53,14 +53,6 @@ public final class SaplingRegistration {
         });
     }
 
-    private static boolean canPlant(ItemStack seed, ItemStack base) {
-        return !seed.isEmpty() && seed.getCount() >= base.getCount() && LivingItemManager.isLivingItem(seed)
-            && LivingItemManager.isLivingItem(base) && LivingSaplingFunction.isBase(base.getItem())
-            && SaplingProfiles.isSeed(seed.getItem()) && !com.qiqi.li.living.api.LivingItemFunction.hasPlantedCrop(base)
-            && SaplingProfiles.canPlant(seed.getItem(), LivingSaplingFunction.baseState(base))
-            && SaplingProfiles.mode(seed.getItem(), base.getCount()).isPresent();
-    }
-
     private static boolean canFertilize(ItemStack powder, ItemStack base) {
         if (!powder.is(Items.BONE_MEAL) || !LivingItemManager.isLivingItem(powder)) return false;
         SaplingPlant data = LivingSaplingFunction.plant(base);
@@ -72,7 +64,7 @@ public final class SaplingRegistration {
         if (target == null) return;
         ItemStack seed = player.containerMenu.getCarried().copy();
         ItemStack before = target.context().getItem(target.slot()).copy();
-        if (!canPlant(seed, before)) return;
+        if (!LivingSaplingFunction.canPlant(seed, before)) return;
         if (!SaplingSamples.hasRoom(player.server)) {
             // 队列满只是「这一刻忙」，不是这颗种子的问题 —— 提示走临时通道，不进黑名单。
             unsupportedNotifier.notify(player, seed.getItem(), SaplingRejection.QUEUE_BUSY);

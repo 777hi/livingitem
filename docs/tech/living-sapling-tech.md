@@ -36,7 +36,7 @@
 
 **为什么走装饰器而不是模型替换**：换模型要先在烘焙期把 wrapper 装到物品上，而「是不是基底」依赖方块标签 —— 标签进世界才有，烘焙早于它。装饰器在**渲染时**跑，标签已绑，所以模组方块进 `#dirt` / `#nylium` 后自动获得平面图标，不需要逐物品注册或包装模型。装饰器按 `BlockItem` 全量注册，非基底在第一行 `plant == null` 就返回。
 
-**代价**：底层 3D 模型仍会画一遍再被盖住；方块模型的 GUI 变换若溢出 16×16，边缘会露 1–2 像素。取不到纹理时什么都不盖，观感退回原版。
+**代价**：底层 3D 模型仍会画一遍再被盖住；方块模型的 GUI 变换若溢出 16×16，边缘会露 1–2 像素。取不到纹理时什么都不盖，观感退回原版。**纹理缓存清在 `ModelEvent.BakingCompleted`**（主线程、图集已 upload、`bakedRegistry` 已换）—— 不能提前到 `ModifyBakingResult`：那还在烘焙线程，世界照常渲染，清完第一帧就会把旧图集的精灵写回来，还得跨线程改 `HashMap`。
 
 **实现口径（2026-12-01 简化后）**：槽位归属与上邻复用容器层通用入口（`ContainerContexts.resolve` + `ContainerContext.resolveNeighbor` + 屏幕坐标匹配），**玩家背包首行的上邻是快捷栏**，可正常交付；不再维护独立的槽位证明框架。物流施肥与活耕地共用单协议 `SlotInteraction`（就地改目标栈组件），不设事务提交/抽取核验。交付按 `produce` 实收记账（`shipped / 堆叠数` 份），无预留与止付状态；冻结后的收成不重掷。
 
@@ -48,7 +48,7 @@
 
 `SaplingCapture` 只记录有限的本地方块及流体；越界、超限或要求真实世界能力时整份失败，`abort(原因)` 记下是哪个方法或哪份预算挡住的（DEBUG 日志可见）。只取最终变化的非空气方块状态，不保留树形、生成后的随机刻或方块实体。基底层（y≤-1）被改写成**纯土壤/菌岩材质**视为地面整理排除（否则巨型针叶树会把铺地的百余块灰化土计入收成）；判据是标签 `#minecraft:dirt` / `#nylium` + 耕地 + 黏土，所以模组草方块在生长时换成「自己那种泥土」也自动算整理。`rooted_dirt` / `muddy_mangrove_roots` 虽然在 `#dirt` 里但属于**树体根块**，显式排除、继续算产出。
 
-**试种闸门（2026-12-01）**：`SaplingSamples.trial` 在**扣种之前**跑一次真采样 —— 成功才允许种，失败当场拒绝。成功的那次采样同时作为首份样本记账，不会为同一次种植采两遍。结论按 `(种子, 巨树模式)` 缓存在服务端内存，同一颗种子只试一次（重启后重新试一次，代价是几毫秒）。**一次空采样不判死**：生成本身带随机，最多试 3 次才下结论；代理缺口（确定性失败）也只是多跑两次，仍会在首次判定时被拦住。**采样队列满不静默**：走 `QUEUE_BUSY` 临时提示（客户端 4 秒过期、不进黑名单），不然玩家点一下毫无反应。**拒绝的反馈走容器界面**：服务端下发 `SaplingUnsupportedPacket`，客户端把物品记进黑名单，光标拿着它悬停活基底时在鼠标处画一行红字（`SaplingHint`，走 `LivingContainerOverlay` 覆盖层族）。动作栏不能用来做这件事 —— 它属于 HUD，开着界面时整块被挡住。为什么要有这道闸：「认得出」由方块类型决定，「种得出来」由虚拟世界的代理覆盖度决定，两者不等价 —— 没有闸门时，一颗种不出来的模组树苗会照常扣掉，玩家熬完一个完整生长周期、到成熟才发现没有样本，然后靠 `LivingSaplingFunction#freeze` 的退种分支把种子还回来：东西不丢，但白等一轮，且日志里一片空白。
+**试种闸门（2026-12-01）**：`SaplingSamples.trial` 在**扣种之前**跑一次真采样 —— 成功才允许种，失败当场拒绝。成功的那次采样同时作为首份样本记账，不会为同一次种植采两遍。结论按 `(种子, 巨树模式)` 缓存在服务端内存，同一颗种子只试一次（重启后重新试一次，代价是几毫秒）。**一次空采样不判死**：生成本身带随机，最多试 3 次才下结论；代理缺口（确定性失败）也只是多跑两次，仍会在首次判定时被拦住。**采样队列满不静默**：走 `QUEUE_BUSY` 临时提示（客户端 4 秒过期、不进黑名单），不然玩家点一下毫无反应。**拒绝的反馈走容器界面**：服务端下发 `SaplingUnsupportedPacket`，客户端把物品记进黑名单，光标拿着它悬停活基底时在鼠标处画一行红字（`SaplingHint`，走 `LivingContainerOverlay` 覆盖层族）。动作栏不能用来做这件事 —— 它属于 HUD，开着界面时整块被挡住。**悬停提示与交互同源（2026-12-02）**：`SaplingHint` 不只显示拒绝理由 —— 光标拿着活树苗悬停活基底时，按 `LivingSaplingFunction#checkPlant`（与 `can_plant_sapling` 谓词是同一份判据）给出五种状态：可种（种植物名 + 消耗 + 是否 4 株巨树）、已种植（显示基底上已有的种植物）、数量不足（需要 / 持有）、只能 4 株合种（只有巨树分支的种子）、土壤不承载。**「可种」只在交互规则真能路由时显示**（`InteractionRegistry.findInteraction` 命中 `plant_sapling`）—— 规则 target 没覆盖到的基底宁可沉默，也不做「能种却点不动」的假承诺。原版 `renderTooltip` 对「光标非空」的悬停不画任何 tooltip，没有这条反馈玩家只能靠点下去试；与活耕地的 `FarmlandPlantHint` 同款，纯客户端展示、不发包。为什么要有这道闸：「认得出」由方块类型决定，「种得出来」由虚拟世界的代理覆盖度决定，两者不等价 —— 没有闸门时，一颗种不出来的模组树苗会照常扣掉，玩家熬完一个完整生长周期、到成熟才发现没有样本，然后靠 `LivingSaplingFunction#freeze` 的退种分支把种子还回来：东西不丢，但白等一轮，且日志里一片空白。
 
 `SaplingSamples` 在主世界 `SavedData` 保存种植物、基底方块和模式对应的样本数、状态累计数。样本表只存最终 `BlockState` 与块数，**不存掉落结果** ⇒ 只改战利品表不需要重采；只有生成配置本身变了才要换表。只在成功种植时排队，全服每 tick 至多采一份；重启不补队列。采样版本改变不混用旧表。成熟时逐状态随机取整、逐块掷空工具掉落，没掉物品才取方块对应物品；过滤后不补本体。留一枚同种种植物，但不把原本非空的收成扣空。
 
@@ -61,9 +61,9 @@
 | 面 | 问谁 | 自动接入 | 进不来 |
 |---|---|---|---|
 | 认 | 方块类型（`SaplingBlock` / `MushroomBlock` / `FungusBlock`），外加 `#minecraft:saplings` 兜底 | 沿用这三类方块、或把树苗加进标签的模组 | 自定义方块类读不到生长配置 ⇒ `UNREADABLE` |
-| 种 | `BlockState#canSurvive`，世界由 `SoilProbe` 提供 | 实现 NeoForge `canSustainPlant` 的第三方土壤 | 需要真实世界坐标才能成立的检查 ⇒ 由水下档兜住一类，其余拒绝 |
+| 种 | `BlockState#canSurvive`，世界由 `SoilProbe` 提供；交互规则 target 是方块标签 `block#living_item:sapling_bases`（`#dirt` + `#nylium` + 耕地 + 黏土） | 实现 NeoForge `canSustainPlant` 的第三方土壤；进标签的模组泥土/草方块 | 需要真实世界坐标才能成立的检查 ⇒ 由水下档兜住一类，其余拒绝 |
 | 长 | `GrowerAccess` 读 `treeGrower` / `feature` 字段 | 所有标准 grower，含第三方自带 AT 去 final 后继承的自定义子类 | `growTree` 被整个改写、四个 Optional 全空 ⇒ `NO_BRANCH` |
-| 采 | `SaplingCapture` 的 `WorldGenLevel` 代理 | 只用读块 / 写块 / 高度 / 区域 / tick 队列的配置树 | 要 `getBiome` / `getChunk` / `getLevel` ⇒ `SAMPLE_EMPTY`（`getBlockEntity` 返空，不中止） |
+| 采 | `SaplingCapture` 的 `WorldGenLevel` 代理 | 只用读块 / 写块 / 高度 / 区域 / 水位 / tick 队列的配置树 | 要 `getBiome` / `getChunk` / `getLevel` ⇒ `SAMPLE_EMPTY`（`getBlockEntity` 返空，不中止） |
 | 算 | 真实 `Block.getDrops` + 标签化地面整理 | 模组草方块换成自家泥土也认作整理 | 通过 `BlockGrowFeatureEvent` 动态换树：读到的仍是方块声明的那份 |
 
 拒绝理由按 `SaplingRejection` 分四类（`NO_BRANCH` / `UNREADABLE` / `NO_FEATURE` / `SAMPLE_EMPTY`），玩家看到的文案不同 —— 「原理不支持」「读不到配置」「数据包缺配置」「试不出来」需要做的事完全不同。
@@ -77,7 +77,7 @@
 | Twilight Forest | 矿石、时光 | 配置树 | ✅ 补 `isOutsideBuildHeight` / `isAreaLoaded` 后正常 |
 | Twilight Forest | 高大暮色橡树 | 结构树（自定义 grower，四空） | ⛔ 明确拒绝 `NO_BRANCH`，原理不支持 |
 | Bountiful Fares | 棕榈（物品是**椰子**） | 配置树 + 水下档 | ✅ 补水下档后正常 |
-| Bountiful Fares | 金苹果 | 配置树 | ✅ 父类确定是 `SaplingBlock` |
+| Bountiful Fares | 苹果 / 橙 / 柠檬 / 李 / 金苹果 | 配置树 | ✅ 补 `isWaterAt` 后通过（2026-12-02 实测；父类 `PublicSaplingBlock` 确认为 `SaplingBlock` 子类） |
 
 **判据**：一颗模组树苗只要 `isSeed` 认得出、`canSurvive` 站得住、grower 读得到、feature 过得代理，就自动可用；任一条不满足都给得出具体理由，不会静默失败或白等一轮。**只列真机见过的** —— 读源码推断「应该能行」的不进表，免得把推断读成结论。
 

@@ -424,8 +424,6 @@ public final class LivingIconRegistry {
      * 默认标记通过 {@link LivingDefaultDecorator} 在渲染时叠加。
      */
     public static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
-        // 每次烘焙都是新一轮图集：旧精灵已释放，缓存必须清空，否则会 blit 到关闭的图集。
-        com.qiqi.li.client.render.SaplingBaseSprites.clear();
         for (LivingIconSpec spec : SPECS) {
             injectModel(event, spec);
         }
@@ -440,6 +438,18 @@ public final class LivingIconRegistry {
                 LivingItem.LOGGER.warn("活魂符原模型未找到，GUI 透明模型接线已跳过");
             }
         }
+    }
+
+    /**
+     * 模型烘焙完成（主线程，图集已 upload、{@code bakedRegistry} 已换）。
+     *
+     * <p>基底纹理缓存只在这里清：{@link ModelEvent.ModifyBakingResult} 跑在烘焙线程，
+     * 从那里到本事件之间世界仍在渲染，清早了会把旧图集的精灵重新写回缓存，且裸
+     * {@code HashMap} 跨线程改会出并发问题。本事件之后 {@code BlockRenderer} 才指向新
+     * 模型，清完缓存下一次取一定是新图集。</p>
+     */
+    public static void onBakingCompleted(ModelEvent.BakingCompleted event) {
+        com.qiqi.li.client.render.SaplingBaseSprites.clear();
     }
 
     /**

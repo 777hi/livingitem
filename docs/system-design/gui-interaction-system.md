@@ -91,6 +91,8 @@ CarriedUpdatePacket.handle() (客户端)
 
 `action` `"ignite"` / `"ignite_carried"` 分别派发到 `IgniteHandler` / `IgniteCarriedHandler`。
 
+**target 的三种写法**（`InteractionEntry` 三选一）：物品 ID（`minecraft:tnt`）、物品标签（`#minecraft:buttons`）、**方块标签**（`block#living_item:sapling_bases`，匹配「放出该方块的物品」）。第三方写法解决的是「模组方块进标签即自动纳入」—— 活基底因此不抄 13 项物品清单，凡进 `#minecraft:dirt` / `#nylium` 的方块都能触发种植与催熟。`trigger` 只接受前两种（光标是物品，不是方块）。
+
 ---
 
 ## 4. 创造模式兼容
@@ -333,7 +335,9 @@ CropClassifier::isSeedPlantableOnFarmland)`）；**只有真·任意光标自交
    `null`（门槛不过）—— 不读 Minecraft 全局状态 ⇒ 可单测（画面本身交游戏实测）。
 2. **门槛与交互同源**：「能不能成」复用交互的 `triggerFilter` 谓词
    （如 `PlantCropHandler::canPlantWith`），**不得另写一套数量比较** ——
-   否则提示说能种、交互却不接，比没有提示更糟。数量不足时提示**差额**
+   否则提示说能种、交互却不接，比没有提示更糟。门槛过了还要确认**规则真会路由**
+   （`InteractionRegistry#findInteraction` 命中同一 `actionId`）：target 是标签时可能
+   没覆盖到某个方块，那种情况宁可沉默，也不做「能种却点不动」的假承诺。数量不足时提示**差额**
    （需要 N / 持有 M），状态不符（已种植）给对应说明。
 3. **渲染挂 `render` TAIL**：`guiGraphics.renderTooltip(font, lines, Optional.empty(), mouseX, mouseY)`
    —— 与方向配置 HUD（§6.1）同款批量队列：按调用顺序排在所有物品图标之后

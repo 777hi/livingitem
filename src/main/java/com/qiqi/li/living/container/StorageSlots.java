@@ -83,7 +83,9 @@ public final class StorageSlots {
     }
 
     private static boolean inMenu(@Nullable AbstractContainerMenu menu, @Nullable Slot slot) {
-        return menu != null && slot != null && slot.index >= 0 && slot.index < menu.slots.size()
-            && menu.slots.get(slot.index) == slot && slot.isActive();
+        // ⚠️ 不能用 slot.index 反查：它是「槽在菜单里的位置」，只由 AbstractContainerMenu.addSlot
+        //    赋值。创造模式背包重排槽位时直接 slots.add(new SlotWrapper(...))，index 保持默认 0
+        //    ⇒ 用 index 反查会把所有玩家背包槽判成「不属于本菜单」，上槽预览在创造模式里整个消失。
+        return menu != null && slot != null && slot.isActive() && menu.slots.contains(slot);
     }
 }

@@ -9,7 +9,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 public final class SaplingComponents {
     public static final DeferredRegister<DataComponentType<?>> REG =
         DeferredRegister.create(Registries.DATA_COMPONENT_TYPE, LivingMod.ID);
-    static final DeferredHolder<DataComponentType<?>, DataComponentType<SaplingPlant>> PLANT =
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<SaplingPlant>> PLANT =
         REG.register("sapling_plant", () -> DataComponentType.<SaplingPlant>builder()
             .persistent(SaplingPlant.CODEC).networkSynchronized(SaplingPlant.STREAM_CODEC).build());
 

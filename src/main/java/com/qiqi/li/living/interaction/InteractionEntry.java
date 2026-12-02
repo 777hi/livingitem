@@ -2,7 +2,9 @@ package com.qiqi.li.living.interaction;
 
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import java.util.function.BiPredicate;
 import javax.annotation.Nullable;
 
@@ -30,8 +32,10 @@ import javax.annotation.Nullable;
  *   （如种植：任意可种植种子），<b>必须</b>提供 {@code triggerFilter} 把可触发光标
  *   收窄到该类物品——拦截面从「任意光标」收窄到「该类光标」，原版操作不再被吞。
  *
- * <h3>tag 支持（D2，2026-09-28）</h3>
- * target / trigger 均可为物品 ID 或 {@link TagKey}（二选一，互斥）。
+ * <h3>tag 支持（D2，2026-09-28；方块标签 2026-12-02）</h3>
+ * target 可为物品 ID、物品 {@link TagKey}，或<b>方块标签</b>（JSON 写 {@code "block#命名空间:路径"}，
+ * 匹配该方块对应的 BlockItem）—— 后者的价值是「模组方块进标签即自动纳入」，例如活基底用
+ * {@code block#minecraft:dirt} 而不是抄一份 13 项物品清单。trigger 只接受物品 / 物品标签。
  * 典型收益：13 种按钮逐条注册 → {@code #minecraft:buttons} 一条。
  * 存 TagKey 而非展开物品集合 —— commonSetup 时 tag 尚未 resolve，
  * 匹配期（进世界后）{@code stack.is(TagKey)} 才查询，天然免掉时序问题。
@@ -39,6 +43,7 @@ import javax.annotation.Nullable;
 public record InteractionEntry(
     @Nullable Item targetItem,
     @Nullable TagKey<Item> targetTag,
+    @Nullable TagKey<Block> targetBlockTag,
     @Nullable Item triggerItem,
     @Nullable TagKey<Item> triggerTag,
     int button,
@@ -47,39 +52,47 @@ public record InteractionEntry(
     @Nullable BiPredicate<ItemStack, ItemStack> triggerFilter
 ) {
     /**
-     * 规范化：target / trigger 各自必须「ID 与 tag 二选一」——都空 = 无目标，
-     * 都非空 = 配置自相矛盾。加载器与便捷构造器最终都走这里，坏配置在此拦下。
+     * 规范化：target 必须「物品 ID / 物品标签 / 方块标签」三选一，trigger 二选一 ——
+     * 都空 = 无目标，多个非空 = 配置自相矛盾。加载器与便捷构造器最终都走这里，坏配置在此拦下。
      */
     public InteractionEntry {
-        if (targetItem == null && targetTag == null) {
-            throw new IllegalArgumentException("InteractionEntry[" + actionId + "]: target 缺失（item / tag 须二选一）");
+        int targets = (targetItem != null ? 1 : 0) + (targetTag != null ? 1 : 0) + (targetBlockTag != null ? 1 : 0);
+        if (targets == 0) {
+            throw new IllegalArgumentException(
+                "InteractionEntry[" + actionId + "]: target 缺失（item / 物品标签 / 方块标签须三选一）");
         }
-        if (targetItem != null && targetTag != null) {
-            throw new IllegalArgumentException("InteractionEntry[" + actionId + "]: target 的 item 与 tag 只能填一个");
+        if (targets > 1) {
+            throw new IllegalArgumentException(
+                "InteractionEntry[" + actionId + "]: target 的 item / 物品标签 / 方块标签只能填一个");
         }
     }
 
     // ── 便捷构造器（旧形态：Item target；Java 侧少量调用与测试用） ──
 
     public InteractionEntry(Item targetItem, @Nullable Item triggerItem, int button, String actionId) {
-        this(targetItem, null, triggerItem, null, button, actionId, false, null);
+        this(targetItem, null, null, triggerItem, null, button, actionId, false, null);
     }
 
     public InteractionEntry(Item targetItem, @Nullable Item triggerItem, int button, String actionId,
                             boolean onRelease) {
-        this(targetItem, null, triggerItem, null, button, actionId, onRelease, null);
+        this(targetItem, null, null, triggerItem, null, button, actionId, onRelease, null);
     }
 
     public InteractionEntry(Item targetItem, @Nullable Item triggerItem, int button, String actionId,
                             boolean onRelease, @Nullable BiPredicate<ItemStack, ItemStack> triggerFilter) {
-        this(targetItem, null, triggerItem, null, button, actionId, onRelease, triggerFilter);
+        this(targetItem, null, null, triggerItem, null, button, actionId, onRelease, triggerFilter);
     }
 
     /**
-     * 判断给定的槽位物品是否匹配此交互的目标（物品 ID 或 tag）。
+     * 判断给定的槽位物品是否匹配此交互的目标（物品 ID / 物品标签 / 方块标签）。
      */
     public boolean matchesTarget(ItemStack stack) {
         if (stack.isEmpty()) return false;
+        if (targetBlockTag != null) {
+            // 方块标签看的是「这个物品放出哪个方块」—— 模组方块因此不必逐条登记。
+            return stack.getItem() instanceof BlockItem blockItem
+                && blockItem.getBlock().defaultBlockState().is(targetBlockTag);
+        }
         return targetItem != null ? stack.is(targetItem) : stack.is(targetTag);
     }
 
@@ -96,8 +109,8 @@ public record InteractionEntry(
         return triggerItem != null ? stack.is(triggerItem) : stack.is(triggerTag);
     }
 
-    /** target 侧用的是 tag 吗（描述规则时区分粒度用）。 */
+    /** target 侧用的是 tag 吗（物品标签或方块标签，描述规则时区分粒度用）。 */
     public boolean hasTargetTag() {
-        return targetTag != null;
+        return targetTag != null || targetBlockTag != null;
     }
 }

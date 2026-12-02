@@ -34,10 +34,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class InteractionRuleConfigTest {
 
-    private static final int FIXTURE_BUNDLED_COUNT = 15;
+    private static final int FIXTURE_BUNDLED_COUNT = 17;
     private static final String[] ACTIONS = {
         "ignite", "ignite_carried", "button_press", "lever_toggle",
-        "repeater_cycle", "comparator_toggle", "till_to_farmland", "plant_crop", "bonemeal", "axe_strip" };
+        "repeater_cycle", "comparator_toggle", "till_to_farmland", "plant_crop", "bonemeal", "axe_strip",
+        "plant_sapling", "sapling_bonemeal" };
 
     @TempDir
     Path tempDir;
@@ -52,6 +53,8 @@ class InteractionRuleConfigTest {
         InteractionPredicates.register("can_till", (t, g) -> true);
         InteractionPredicates.register("can_plant", (t, g) -> true);
         InteractionPredicates.register("can_strip_with", (t, g) -> true);
+        InteractionPredicates.register("can_plant_sapling", (t, g) -> true);
+        InteractionPredicates.register("can_fertilize_sapling", (t, g) -> true);
         InteractionRuleConfig.init(tempDir);
     }
 
@@ -100,6 +103,28 @@ class InteractionRuleConfigTest {
                 && e.targetTag().location().equals(ResourceLocation.withDefaultNamespace("buttons"))
                 && "button_press".equals(e.actionId()));
         assertTrue(found, "应有 target=#minecraft:buttons 的 button_press 规则");
+    }
+
+    @Test
+    @DisplayName("活树苗基底用方块标签：block#living_item:sapling_bases，模组泥土进 #dirt 自动纳入")
+    void bundledSaplingRulesUseBlockTag() {
+        InteractionRuleConfig.load();
+
+        List<InteractionEntry> saplings = InteractionRegistry.getEntries().stream()
+            .filter(e -> "plant_sapling".equals(e.actionId()) || "sapling_bonemeal".equals(e.actionId()))
+            .toList();
+        assertEquals(2, saplings.size(), "种植与催熟各一条");
+        for (InteractionEntry entry : saplings) {
+            assertNotNull(entry.targetBlockTag(), "target 必须是方块标签，而不是抄一份物品清单");
+            assertEquals(ResourceLocation.fromNamespaceAndPath("living_item", "sapling_bases"),
+                entry.targetBlockTag().location());
+            assertNull(entry.targetItem(), "方块标签与物品 target 互斥");
+            assertNull(entry.targetTag(), "方块标签与物品标签互斥");
+        }
+        assertTrue(InteractionRuleConfig.describeRules().stream()
+                .anyMatch(s2 -> s2.startsWith("[sapling_plant](bundled)")
+                    && s2.contains("target=block#living_item:sapling_bases")),
+            "调试列表要能看出这是方块标签");
     }
 
     @Test

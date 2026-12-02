@@ -101,6 +101,29 @@ class StorageSlotsTest {
         return player;
     }
 
+    @Test
+    void slotWithUnsetIndexStillFindsSlotAbove() {
+        // 创造模式背包把 InventoryMenu 的槽重排成 SlotWrapper 后直接 slots.add(...)，
+        // 没有经过 addSlot ⇒ Slot.index 保持默认 0。归属判断不能依赖 index，否则
+        // 所有玩家背包槽都会被判成「不属于本菜单」，上槽预览在创造模式里整个消失。
+        ServerLevel level = mock(ServerLevel.class);
+        ServerPlayer player = player(level);
+        Inventory inventory = player.getInventory();
+        InventoryMenu menu = new InventoryMenu(inventory, true, player);
+        player.containerMenu = menu;
+
+        Slot above = slotOf(menu, inventory, 9);
+        Slot base = slotOf(menu, inventory, 18);
+        Slot wrapperAbove = new Slot(inventory, 9, above.x, above.y);
+        Slot wrapperBase = new Slot(inventory, 18, base.x, base.y);
+        menu.slots.set(menu.slots.indexOf(above), wrapperAbove);
+        menu.slots.set(menu.slots.indexOf(base), wrapperBase);
+
+        assertEquals(0, wrapperBase.index, "前置：包装槽的 index 未赋值");
+        assertSame(wrapperAbove, StorageSlots.upper(menu, wrapperBase),
+            "index 未赋值时仍要按对象身份认出上方槽");
+    }
+
     private static Slot slotOf(AbstractContainerMenu menu, Inventory inventory, int index) {
         return menu.slots.stream().filter(s -> s.container == inventory && s.getContainerSlot() == index).findFirst().orElseThrow();
     }
