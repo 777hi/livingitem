@@ -26,7 +26,6 @@
 | [open-plan.md](open-plan.md) | 未定案 |
 | [redstone-evolution-roadmap.md](redstone-evolution-roadmap.md) | 路线图 |
 | [活地狱门设计稿.md](活地狱门设计稿.md) | 后续探讨 |
-| [活树苗设计稿.md](活树苗设计稿.md) | 设计稿（供重新实现与验收）。不作现状依据。 |
 | [活滴水石锥.md](活滴水石锥.md) | 探讨中 |
 | [活潜影箱实现细节.md](活潜影箱实现细节.md) | 探索性实现提案 |
 | [活物品大战僵尸.md](活物品大战僵尸.md) | Spike 阶段（2026-11-21） |

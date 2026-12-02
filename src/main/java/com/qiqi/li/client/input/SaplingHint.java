@@ -35,16 +35,27 @@ public final class SaplingHint {
     /** 服务端判定种不出来的种子 → 理由；离开世界时清空。 */
     private static final Map<Item, SaplingRejection> UNSUPPORTED = new ConcurrentHashMap<>();
 
+    /** 临时提示（队列忙之类）→ 过期时间戳。只显示几秒，**不进黑名单**。 */
+    private static final Map<Item, Long> TRANSIENT = new ConcurrentHashMap<>();
+    private static final long TRANSIENT_MS = 4000;
+
     private SaplingHint() {}
 
     public static void markUnsupported(Item seed, SaplingRejection rejection) {
         if (seed == null) return;
-        UNSUPPORTED.put(seed, rejection == null ? SaplingRejection.SAMPLE_EMPTY : rejection);
+        SaplingRejection reason = rejection == null ? SaplingRejection.SAMPLE_EMPTY : rejection;
+        if (reason == SaplingRejection.QUEUE_BUSY) {
+            // 「忙」是环境状态，不是这颗种子的属性：过期即忘，否则忙一次就永久标死。
+            TRANSIENT.put(seed, System.currentTimeMillis() + TRANSIENT_MS);
+            return;
+        }
+        UNSUPPORTED.put(seed, reason);
     }
 
     /** 离开世界时清空 —— 服务端的判定随服务器实例重置，客户端不该留着上个存档的结论。 */
     public static void clear() {
         UNSUPPORTED.clear();
+        TRANSIENT.clear();
     }
 
     @Nullable
@@ -58,9 +69,21 @@ public final class SaplingHint {
     static List<Component> tryBuildLines(ItemStack carried, ItemStack target) {
         if (carried.isEmpty()) return null;
         SaplingRejection rejection = UNSUPPORTED.get(carried.getItem());
+        if (rejection == null) rejection = liveTransient(carried.getItem());
         if (rejection == null) return null;
         if (target.isEmpty() || !LivingItemManager.isLivingItem(target)) return null;
         if (!LivingSaplingFunction.isBase(target.getItem())) return null;
         return List.of(Component.translatable(rejection.translationKey()).withStyle(ChatFormatting.RED));
+    }
+
+    @Nullable
+    private static SaplingRejection liveTransient(Item item) {
+        Long until = TRANSIENT.get(item);
+        if (until == null) return null;
+        if (until < System.currentTimeMillis()) {
+            TRANSIENT.remove(item, until);
+            return null;
+        }
+        return SaplingRejection.QUEUE_BUSY;
     }
 }

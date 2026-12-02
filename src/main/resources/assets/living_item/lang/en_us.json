@@ -272,6 +272,7 @@
   "livingitem.activation.deny_rule": "§cThis item cannot be activated§r",
   "livingitem.activation.verdict.allow": "§aAllowed§r",
   "livingitem.activation.verdict.deny_rule": "§cDenied by rule§r",
+  "livingitem.sapling.reject.queue_busy": "Sample queue is busy; try again in a moment",
   "livingitem.sapling.reject.no_branch": "This sapling grows as a structure; virtual growth is not supported",
   "livingitem.sapling.reject.unreadable": "Cannot read this sapling's growth config; virtual growth is not supported",
   "livingitem.sapling.reject.no_feature": "Its configured feature is missing from the current data pack",

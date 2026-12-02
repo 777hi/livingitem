@@ -41,7 +41,13 @@ public final class StorageSlots {
         return ctx.isValidSlot(slot) && ctx.supportsItemComponentWrite(slot);
     }
 
-    /** 同一库存的逻辑上邻槽；顶行返回 -1。玩家背包含快捷栏，故背包首行的上邻是快捷栏。 */
+    /** 同一库存的**逻辑**上邻槽；顶行返回 -1。玩家背包含快捷栏，故背包首行的上邻是快捷栏。
+     *
+     *  <p>与 {@link #upper(AbstractContainerMenu, Slot)} 是**两套口径，故意不同**：这里按逻辑网格
+     *  （{@code slot - width}）算交付目标，背包首行会投到快捷栏；那里按屏幕坐标（{@code y - 18}）
+     *  找预览槽，背包首行上方没有槽。改任一处前先确认另一处是否也要跟着动 —— 它们回答的是
+     *  「货发到哪」与「小苗画在哪」，不是同一个问题。</p>
+     */
     public static int upper(ContainerContext ctx, int slot) {
         int above = ctx.isValidSlot(slot)
             ? ContainerContext.resolveNeighbor(slot, ContainerContext.E_UP, ctx.getSize(), ctx.getWidth())
@@ -57,7 +63,12 @@ public final class StorageSlots {
         return !(backing instanceof Inventory) || slot.getContainerSlot() < 36;
     }
 
-    /** 同容器、同列、正上方一格的真实菜单槽；缺席或有重复映射时返回 null。 */
+    /** 同容器、同列、正上方一格的真实菜单槽；缺席或有重复映射时返回 null。
+     *
+     *  <p>**屏幕坐标**版，只服务预览渲染。背包首行在屏幕上没有上方槽（快捷栏画在下方）
+     *  ⇒ 返回 null、小苗不画；但交付走 {@link #upper(ContainerContext, int)} 的逻辑网格，
+     *  仍会正常投进快捷栏。两者不一致是已知取舍，见 tech 文档的实现口径。</p>
+     */
     @Nullable
     public static Slot upper(AbstractContainerMenu menu, Slot slot) {
         if (!inMenu(menu, slot)) return null;

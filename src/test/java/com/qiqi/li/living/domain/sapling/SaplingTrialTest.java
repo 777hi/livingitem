@@ -50,6 +50,17 @@ class SaplingTrialTest {
     }
 
     @Test
+    void emptyFirstAttemptsAreRetriedBeforeRejecting() {
+        // 前两次「这次什么都没长」、第三次长出一块 —— 单次空采样不该直接判死。
+        MinecraftServer server = serverWith(featuresOf(new FlakyFeature(2)));
+
+        SaplingSamples.Trial trial = SaplingSamples.trial(server, OAK_KEY, Blocks.DIRT.defaultBlockState());
+
+        assertTrue(trial.supported(), "重试后出得来就该通过");
+        assertEquals(1L, trial.totals().getOrDefault(Blocks.OAK_LOG.defaultBlockState(), 0L));
+    }
+
+    @Test
     void missingFeatureIsRejected() {
         MinecraftServer server = serverWith(emptyFeatures());
         var trial = SaplingSamples.trial(server, OAK_KEY, Blocks.DIRT.defaultBlockState());
@@ -89,6 +100,35 @@ class SaplingTrialTest {
                 new ConfiguredFeature<>(Feature.NO_OP, NoneFeatureConfiguration.INSTANCE));
         }
         return registry;
+    }
+
+    /** 把同一个 feature 实例挂到橡木可能用到的全部 key 上（重试时会重新 select）。 */
+    private static MappedRegistry<ConfiguredFeature<?, ?>> featuresOf(Feature<NoneFeatureConfiguration> feature) {
+        MappedRegistry<ConfiguredFeature<?, ?>> registry =
+            new MappedRegistry<>(Registries.CONFIGURED_FEATURE, Lifecycle.stable());
+        var configured = new ConfiguredFeature<>(feature, NoneFeatureConfiguration.INSTANCE);
+        for (var key : java.util.List.of(TreeFeatures.OAK, TreeFeatures.OAK_BEES_005,
+                TreeFeatures.FANCY_OAK, TreeFeatures.FANCY_OAK_BEES_005)) {
+            Registry.register(registry, key, configured);
+        }
+        return registry;
+    }
+
+    /** 前 N 次返回「没长东西」，之后放一块原木。 */
+    private static final class FlakyFeature extends Feature<NoneFeatureConfiguration> {
+        private final java.util.concurrent.atomic.AtomicInteger emptyAttempts;
+
+        FlakyFeature(int emptyAttempts) {
+            super(NoneFeatureConfiguration.CODEC);
+            this.emptyAttempts = new java.util.concurrent.atomic.AtomicInteger(emptyAttempts);
+        }
+
+        @Override
+        public boolean place(net.minecraft.world.level.levelgen.feature.FeaturePlaceContext<NoneFeatureConfiguration> context) {
+            if (emptyAttempts.getAndDecrement() > 0) return false;
+            context.level().setBlock(net.minecraft.core.BlockPos.ZERO, Blocks.OAK_LOG.defaultBlockState(), 3);
+            return true;
+        }
     }
 
     /** 空注册表：select 解析不到 feature。 */

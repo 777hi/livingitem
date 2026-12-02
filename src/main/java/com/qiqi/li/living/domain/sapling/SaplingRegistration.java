@@ -72,7 +72,12 @@ public final class SaplingRegistration {
         if (target == null) return;
         ItemStack seed = player.containerMenu.getCarried().copy();
         ItemStack before = target.context().getItem(target.slot()).copy();
-        if (!canPlant(seed, before) || !SaplingSamples.hasRoom(player.server)) return;
+        if (!canPlant(seed, before)) return;
+        if (!SaplingSamples.hasRoom(player.server)) {
+            // 队列满只是「这一刻忙」，不是这颗种子的问题 —— 提示走临时通道，不进黑名单。
+            unsupportedNotifier.notify(player, seed.getItem(), SaplingRejection.QUEUE_BUSY);
+            return;
+        }
         boolean mega = SaplingProfiles.mode(seed.getItem(), before.getCount()).orElseThrow();
         var soil = LivingSaplingFunction.baseState(before);
         SaplingSamples.Key key = new SaplingSamples.Key(seed.getItem(), soil.getBlock(), mega);

@@ -272,6 +272,7 @@
   "livingitem.activation.deny_rule": "§c该物品无法被活化§r",
   "livingitem.activation.verdict.allow": "§a允许§r",
   "livingitem.activation.verdict.deny_rule": "§c规则禁止§r",
+  "livingitem.sapling.reject.queue_busy": "采样队列忙，稍后再试",
   "livingitem.sapling.reject.no_branch": "这种树苗靠放置结构生长，不支持虚拟种植",
   "livingitem.sapling.reject.unreadable": "读不到这种树苗的生长配置，不支持虚拟种植",
   "livingitem.sapling.reject.no_feature": "它的生成配置在当前数据包里缺失",

@@ -25,8 +25,8 @@ import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
  * 生产走 L4 的 accessor mixin（字段消失 = 启动期报错，失败是响的），
  * 单元测试走反射（JUnit 里 mixin 不生效，静默失败是可接受的，因为测试会红）。</p>
  *
- * <p>⚠️ <b>第三方可以继承 {@code TreeGrower}</b>：access transformer 能去掉它的 final
- * （{@code public-f net.minecraft.world.level.block.grower.TreeGrower}），再写一个把
+ * <p>⚠️ <b>第三方可以继承 {@code TreeGrower}</b>：用 access transformer 去掉它的 final
+ * （本模组<b>没有</b>提供这条 AT，需要第三方自带），再写一个把
  * {@code growTree} 改写成放结构的自定义 grower。我们的 mixin 作用在父类上，子类通过继承
  * 拿到 {@link Fields}，所以这类 grower 照样读得到 —— 只是它四个 Optional 全空，推导出「没有分支」。</p>
  *

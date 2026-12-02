@@ -38,7 +38,7 @@
 - [活工具 / 活背包 · 2026-10-27 全项目审查挂起项（P3，未定先后）](#活工具--活背包--2026-10-27-全项目审查挂起项p3未定先后)
 - [活耕地 · 取消活化返还（待做）](#活耕地--取消活化返还待做)
 - [活树苗 / 活耕地 · 产出槽预览渲染（2026-12-01 记，与活耕地一起探讨）](#活树苗--活耕地--产出槽预览渲染2026-12-01-记与活耕地一起探讨)
-- [活树苗 · 第三方兼容的三堵墙（2026-12-01 调查，第一堵已拆）](#活树苗--第三方兼容的三堵墙2026-12-01-调查第一堵已拆)
+- [活树苗 · 第三方兼容的三堵墙（2026-12-02 收口）](#活树苗--第三方兼容的三堵墙2026-12-02-收口)
 - [图标派生化 · 全模组推广（2026-12-01 记，活树苗基底已做）](#图标派生化--全模组推广2026-12-01-记活树苗基底已做)
 - [未来活物品（2026-10-04 用户提出，功能池）](#未来活物品2026-10-04-用户提出功能池)
 
@@ -752,21 +752,23 @@
 
 ## 活耕地 · 取消活化返还（待做）
 
-- 参照[活树苗设计稿 §3](buffer/活树苗设计稿.md#3-从成熟到交付)：取消活化返还实付种子和已冻结但尚未交付的收成；沿用活箱子的返还入口，不与放回世界的流程合并。
+- 参照[活树苗的退出规则](tech/living-sapling-tech.md)：取消活化返还实付种子和已冻结但尚未交付的收成；沿用活箱子的返还入口，不与放回世界的流程合并。
 
 ## 活树苗 / 活耕地 · 产出槽预览渲染（2026-12-01 记，与活耕地一起探讨）
 
 - **现状**：产出槽的小苗/作物预览走屏幕坐标匹配（`StorageSlots.upper(menu, slot)` / `LivingFarmlandOverlay.findSlotAbove`），而玩家背包 GUI 里快捷栏在背包**下方** —— 背包首行在 tick 侧的上邻是快捷栏（索引 9 → 0，已能正常出货），但界面上那格没有上方槽 ⇒ **不画预览**。只影响提示，不影响交付。
 - **用户拍板（2026-12-01）**：这条渲染问题暂不单独处理，留到与活耕地的产出槽预览一起探讨时统一决策（两者的坐标匹配口径同源，分开改会分裂）。本轮不动。
 
-## 活树苗 · 第三方兼容的三堵墙（2026-12-01 调查，第一堵已拆）
+## 活树苗 · 第三方兼容的三堵墙（2026-12-02 收口）
 
 - **第一堵「能种在哪」—— 已拆**：`canPlant` 改问原版 `BlockState#canSurvive`，用 `SoilProbe`（纯内存 `LevelReader` 代理，只认一格土壤 + 光照常数 0）当世界。`Soil` 枚举整段删除，三处偏差归位（菌收窄 10 种基底、蘑菇误许耕地、蘑菇误拒暗处）。第三方土壤只要实现 NeoForge `canSustainPlant` 钩子即自动接入，不需要我们的注册 API。
-- **第二堵「长成什么」—— 已拆（2026-12-01）**：`TreeGrower` 是 `final`、七个字段全 `private final`，`Registries.BLOCK_TYPE` 的 codec 只按名字查表、没有分发路径。已铺 `GrowerAccess`（L3 契约 + 反射兜底）与四个 accessor mixin（L4），`isSeed` 随之从 14 项白名单改成**结构判据**，模组树苗自动纳入；`PROFILES` 手抄表整段删除。**剩余**：`BlockGrowFeatureEvent` 旁路观测（模组在事件里换树时我们读到的仍是方块声明，发现分叉要靠它）；以及「自定义方块类」现在靠 `#minecraft:saplings` 标签兜底认出来，但读不到生成器 ⇒ 只能明确拒绝（`UNREADABLE`），要真支持得让模组提供声明入口。
-- **第三堵「种得出来」—— 有闸门，覆盖度仍是硬上限**：`WorldGenLevel` 继承 `ServerLevelAccessor`，`getLevel()` 要真 `ServerLevel`；NeoForge 不提供任何空实现。2026-12-01 起：① `abort(原因)` 记下被哪个方法挡住（DEBUG），② 试种闸门保证「种不出来」当场拒绝，并用 `SaplingHint` 在容器界面内持续提示（动作栏会被界面挡住，不能用于此）。**2026-12-02 首轮实测（暮色森林）**：矿石/时光树苗死在 `isOutsideBuildHeight`（已补，同时补 `isAreaLoaded`）；高大暮色橡树树苗是**结构树**（`StructureTreeGrower` 改写 `growTree` 放结构），不可能虚拟采样 —— 现在会被识别并明确拒绝。**下一步**：继续拿其它模组树苗试种，按 `虚拟采样中止` 日志里的方法名决定是否扩白名单；结构树这类「原理上不支持」的应当积累成一份已知清单。
-- **两个尚未处理的运行时耦合**（都是事件，不是 API）：
+- **第二堵「长成什么」—— 已拆（2026-12-01）**：`TreeGrower` 是 `final`、七个字段全 `private final`，`Registries.BLOCK_TYPE` 的 codec 只按名字查表、没有分发路径。已铺 `GrowerAccess`（L3 契约 + 反射兜底）与四个 accessor mixin（L4），`isSeed` 随之从 14 项白名单改成**结构判据**，模组树苗自动纳入；`PROFILES` 手抄表整段删除。**边界（见 tech §2.2）**：`BlockGrowFeatureEvent` 的动态改写不追（补发事件等于让别人的 handler 跑在假世界上）；「自定义方块类」靠 `#minecraft:saplings` 兜底认出来，但读不到生成器 ⇒ 明确拒绝（`UNREADABLE`），要真支持得让模组提供声明入口。
+- **第三堵「种得出来」—— 有闸门，覆盖度仍是硬上限**：`WorldGenLevel` 继承 `ServerLevelAccessor`，`getLevel()` 要真 `ServerLevel`；NeoForge 不提供任何空实现。2026-12-01 起：① `abort(原因)` 记下被哪个方法挡住（DEBUG），② 试种闸门保证「种不出来」当场拒绝，并用 `SaplingHint` 在容器界面内持续提示（动作栏会被界面挡住，不能用于此）。**实测（2026-12-01 ~ 02）**：Twilight Forest 的矿石/时光树苗死在 `isOutsideBuildHeight`（已补，同时补 `isAreaLoaded`），修复后正常；高大暮色橡树是**结构树**（自定义 grower 改写 `growTree` 放结构），不可能虚拟采样，现在会被识别并明确拒绝。Bountiful Fares 的棕榈（物品是椰子）要求周围有水，靠 `SoilProbe` 水下档修复。**结案**：白名单按实测方法名扩过两轮后停手 —— 剩下的缺口由试种闸门兜住（拒绝 + 具体理由），继续预猜方法名没有收益。逐项结论与设计边界见 [living-sapling-tech §2](tech/living-sapling-tech.md#2-第三方兼容)。
+- **审查遗留（2026-12-02 外部审查，均未修）**：① `LivingSaplingFunction#onDeactivated` 在返还中途失败时已改写栈为 REFUND、并掉落了部分物品，却返回 `false`，与 `LivingItemActivation` 的「false = 未清任何数据」契约不符 —— 实际不可达（`addFreshEntity` 几乎总成功），但下次 tick 会把剩余余额投到上槽而不是继续掉在脚下；② `#onPlaced` 的第二次 `seed.useOn` 直接调 `Item.useOn`，不经过 `CommonHooks.onPlaceItemIntoWorld` ⇒ 不触发 `EntityPlaceEvent` / 领地保护，落点固定在刚放置的基底上方，影响面小但不完全等价于真实放置。
+- **仍未验证（2026-12-02 记）**：① 模组树苗的**巨树模式** —— 4 株同放走 mega 分支这条只验过原版，模组树苗没跑过（风险是「少一个模式」，不是出错）；② **模组草方块的地面整理** —— 标签化后在逻辑上正确，但没有真实模组验证，只在「模组草方块 + 巨树」同时出现时触发。
+- **两个运行时耦合**（都是事件，不是 API）：
   - `BlockGrowFeatureEvent`：真实生长在 `TreeGrower.growTree` 里触发、模组可在此换树；我们的虚拟种植直接 `ConfiguredFeature.place`，**永远不触发它** ⇒ 用事件改写树形的模组，真实种植与活树苗产出会分叉（改 datapack JSON 的模组则跟得上，`SaplingSamples` 每次结算现取注册表）。
-  - `AlterGroundEvent`：在 `AlterGroundDecorator.place` 里，**位于 feature 内部**，我们的代理跑得到 ⇒ 任何装了监听器的模组，其 handler 都会在假世界上执行，摸到未实现方法就 abort。装的模组越多，采样失败率越高且无告警。附带一个口径问题：`SaplingCapture` 的 `GROUND_MATERIALS`（排除 y≤-1 的纯土壤改写）本质是在**模拟**这件事的结果，模组草方块若通过 NeoForge `IBlockExtension#onTreeGrow` 换成「自己那种泥土」，我们认不出，会把基底当产出。要不要改成监听事件或问 `onTreeGrow`，与上面两条一起待定。
+  - `AlterGroundEvent`：在 `AlterGroundDecorator.place` 里，**位于 feature 内部**，我们的代理跑得到 ⇒ 任何装了监听器的模组，其 handler 都会在假世界上执行，摸到未实现方法就 abort；失败会被试种闸门拦住并留下 `abort(原因)` 日志，但「装了 A 模组导致 B 树苗种不出来」仍然只对看日志的人可见。**已缓解**：地面整理口径改成标签判据（`#dirt` / `#nylium` + 耕地 + 黏土，显式排除 `rooted_dirt` / `muddy_mangrove_roots`），模组草方块通过 `onTreeGrow` 换成自家泥土也自动算整理，不再依赖手抄表。**剩余**：要不要为监听 `AlterGroundEvent` 的模组补代理方法，等真实反馈再定。
 
 ## 图标派生化 · 全模组推广（2026-12-01 记，活树苗基底已做）
 

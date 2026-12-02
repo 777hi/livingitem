@@ -405,10 +405,13 @@ public final class LivingIconRegistry {
      * 派生失败（缺模型 / builtin/entity）时 {@link VariantModelStore} 取不到模型，
      * resolve 回退原版模型 ⇒ 只丢平面图标，不出紫黑格。
      *
-     * <p>注册范围由 {@link LivingSaplingFunction#isBase} 决定（标签驱动），但**跳过已有 spec
-     * 的物品** —— 活耕地本身也在 {@code isBase} 里（原版 {@code BushBlock.mayPlaceOn} 认耕地），
-     * 它的润/干两态图标先注册；再注册一份会以「后者覆盖前者」的方式把耕地图标换成泥土平面
-     * （{@code injectModel} 直接 put 原版模型位），这是 2026-12-01 引入派生图标时踩到的重入。
+     * <p>注册范围是 {@link LivingSaplingFunction#iconBases()} 的 13 项原版基底，**不含标签扩展**
+     * —— 本方法在 mod 构造期跑，此时模组物品未注册、方块标签未绑定，标签判定只会得到空集。
+     * 模组基底能活化、能种，但图标沿用原版模型 + 活标记（显示边界，见 tech 文档图标口径）。
+     *
+     * <p>**跳过已有 spec 的物品** —— 活耕地本身也在基底集合里（原版 {@code BushBlock.mayPlaceOn}
+     * 认耕地），它的润/干两态图标先注册；再注册一份会以「后者覆盖前者」的方式把耕地图标换成
+     * 泥土平面（{@code injectModel} 直接 put 原版模型位），这是 2026-12-01 引入派生图标时踩到的重入。
      */
     private static void registerSaplingBaseIcons() {
         Set<net.minecraft.world.item.Item> taken = new HashSet<>();
@@ -416,8 +419,11 @@ public final class LivingIconRegistry {
             taken.add(spec.getItem());
         }
         int count = 0;
-        for (net.minecraft.world.item.Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
-            if (taken.contains(item) || !LivingSaplingFunction.isBase(item)) continue;
+        // 遍历原版基底集合而不是整张物品表：本方法在 mod 构造期跑，模组物品尚未注册、
+        // 方块标签也未绑定 —— 问 isBase 只能得到「空集 + 原版兜底」，不如直接枚举。
+        for (net.minecraft.world.level.block.Block block : LivingSaplingFunction.iconBases()) {
+            net.minecraft.world.item.Item item = block.asItem();
+            if (item == net.minecraft.world.item.Items.AIR || taken.contains(item)) continue;
             registerSaplingBase(item);
             count++;
         }

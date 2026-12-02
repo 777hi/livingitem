@@ -60,6 +60,26 @@ class SaplingHintTest {
     }
 
     @Test
+    @DisplayName("队列忙是临时提示：当下显示，但不写进黑名单")
+    void queueBusy_isTransient() {
+        SaplingHint.markUnsupported(Items.OAK_SAPLING, SaplingRejection.QUEUE_BUSY);
+        List<Component> lines = SaplingHint.tryBuildLines(new ItemStack(Items.OAK_SAPLING, 2), livingBase());
+        assertNotNull(lines, "忙的当下要给出反馈，不能静默吞点击");
+        assertEquals(SaplingRejection.QUEUE_BUSY.translationKey(),
+            assertInstanceOf(TranslatableContents.class, lines.get(0).getContents()).getKey());
+
+        // 之后真正被判「种不出来」时，临时状态不能把它盖掉
+        SaplingHint.markUnsupported(Items.OAK_SAPLING, SaplingRejection.NO_BRANCH);
+        lines = SaplingHint.tryBuildLines(new ItemStack(Items.OAK_SAPLING, 2), livingBase());
+        assertEquals(SaplingRejection.NO_BRANCH.translationKey(),
+            assertInstanceOf(TranslatableContents.class, lines.get(0).getContents()).getKey());
+
+        // 离开世界后临时状态一并清空
+        SaplingHint.clear();
+        assertNull(SaplingHint.tryBuildLines(new ItemStack(Items.OAK_SAPLING, 2), livingBase()));
+    }
+
+    @Test
     @DisplayName("没被服务端标记过的种子 → 不提示")
     void knownGoodSeed_noHint() {
         assertNull(SaplingHint.tryBuildLines(new ItemStack(Items.OAK_SAPLING, 2), livingBase()));

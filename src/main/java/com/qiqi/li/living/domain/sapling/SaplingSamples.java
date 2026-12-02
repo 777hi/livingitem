@@ -28,6 +28,9 @@ import net.minecraft.world.level.saveddata.SavedData;
 
 /** 全服共享的采样账本；队列只在服务端线程使用，且从不落盘。 */
 final class SaplingSamples extends SavedData {
+    /** 试种最多跑几次 —— 只在首次判定时付出，失败三次才永久拒绝。 */
+    private static final int TRIAL_ATTEMPTS = 3;
+
     private static final String DATA_ID = "living_item_sapling_samples";
     // 生成分支、虚拟基底或记账口径变更时须升版，旧数据不可混入。
     static final int REVISION = 1;
@@ -147,16 +150,19 @@ final class SaplingSamples extends SavedData {
         var registry = server.registryAccess().registry(Registries.CONFIGURED_FEATURE).orElse(null);
         // 拿不到注册表属于环境异常，不该由玩家承担 ⇒ 放行，让既有链路照跑。
         if (registry == null) return new Trial(true, false, null, null);
-        var feature = SaplingProfiles.select(key.seed(), key.mega(), registry, state.random);
-        if (feature == null) {
-            return reject(state, key, SaplingRejection.NO_FEATURE);
+        // 单次空采样不等于「种不出来」：生成本身带随机（选哪个分支、装饰是否落位、
+        // 这次长没长东西），一次为空就永久拒绝会把运气当成结论。最多试几次再下结论。
+        boolean sawFeature = false;
+        for (int attempt = 0; attempt < TRIAL_ATTEMPTS; attempt++) {
+            var feature = SaplingProfiles.select(key.seed(), key.mega(), registry, state.random);
+            if (feature == null) continue;
+            sawFeature = true;
+            var totals = SaplingCapture.capture(feature, base, state.random);
+            if (totals.isEmpty()) continue;
+            state.support.put(key, new Verdict(true, null));
+            return new Trial(true, true, null, totals);
         }
-        var totals = SaplingCapture.capture(feature, base, state.random);
-        if (totals.isEmpty()) {
-            return reject(state, key, SaplingRejection.SAMPLE_EMPTY);
-        }
-        state.support.put(key, new Verdict(true, null));
-        return new Trial(true, true, null, totals);
+        return reject(state, key, sawFeature ? SaplingRejection.SAMPLE_EMPTY : SaplingRejection.NO_FEATURE);
     }
 
     private static Trial reject(RuntimeState state, Key key, SaplingRejection rejection) {

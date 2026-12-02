@@ -125,7 +125,11 @@ final class SaplingProfiles {
      *
      *  <p>判据放在标签上而不是逐块列举：模组方块进了 {@code #minecraft:dirt} 或 {@code #nylium}
      *  就自动进来。这<b>不等于</b>放宽种植准入（那由 {@link #canPlant} 问原版），
-     *  它决定的是「哪些物品能当活树苗的载体、配专属图标、参与活化」。</p>
+     *  它决定的是「哪些物品能当活树苗的载体、参与活化」。</p>
+     *
+     *  <p>⚠️ 平面图标<b>不</b>跟着标签走：客户端图标在 mod 构造期注册，那时模组物品尚未注册、
+     *  方块标签也未绑定，标签判定只会得到空集。所以图标只认 {@link #iconBases()} 这 13 项
+     *  原版基底；模组基底能活化、能种，但图标沿用原版模型 + 活标记。</p>
      *
      *  <p>⚠️ 不按原版 {@code canSurvive} 反推：原版蘑菇认任意实心方块，按那个口径
      *  石头、木板都会变成活基底，图标要为一整个方块库做派生。</p> */
@@ -135,6 +139,14 @@ final class SaplingProfiles {
         if (VANILLA_BASES.contains(block)) return true;
         BlockState state = block.defaultBlockState();
         return state.is(BlockTags.DIRT) || state.is(BlockTags.NYLIUM);
+    }
+
+    /** 平面图标覆盖的原版基底 —— 比 {@link #isBase} 窄，不含标签扩展。
+     *
+     *  <p>原因见 {@link #isBase}：客户端图标注册早于模组物品注册与标签绑定，
+     *  唯一可靠的集合就是这份原版清单。</p> */
+    static Set<Block> iconBases() {
+        return VANILLA_BASES;
     }
 
     /** 是不是一颗「可栽培的种子」—— 判据是方块自带生成分支，**不再有物品白名单**。

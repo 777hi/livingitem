@@ -23,6 +23,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
@@ -39,6 +40,11 @@ public final class LivingSaplingFunction implements LivingItemFunction {
 
     public static boolean isBase(Item item) {
         return SaplingProfiles.isBase(item);
+    }
+
+    /** 平面图标覆盖的基底集合 —— 只有原版 13 项，不含标签扩展（见 {@code SaplingProfiles#isBase}）。 */
+    public static Set<Block> iconBases() {
+        return SaplingProfiles.iconBases();
     }
 
     @Nullable
