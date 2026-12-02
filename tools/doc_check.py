@@ -233,6 +233,28 @@ def check_test_green():
     print(f"2. 测试全绿（快照）: OK（{snap.get('tests')} 条，failures=0 errors=0，"
           f"记录于 {snap.get('recordedAt')}）")
 
+    # 源码 / 资源指纹：快照对应的被测内容与当前不一致时提醒重跑。
+    # 本地只 WARNING（指纹分不出注释与逻辑，纯注释改动不该逼跑全量）；CI 严格模式升级 FAIL。
+    try:
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import gen_test_summary as gts
+        cur_hash = gts.source_hash()
+    except ImportError as e:
+        warnings.append(f"[全绿] 无法导入 gen_test_summary，跳过源码指纹比对（{e}）")
+        return
+    snap_hash = snap.get("srcHash")
+    if not snap_hash:
+        warnings.append("[全绿] 旧快照无源码指纹 —— 跑一次 ./gradlew test --rerun 由 hook 记录")
+    elif cur_hash != snap_hash:
+        msg = ("[全绿] 源码 / 资源自快照后有改动：本地绿不代表当前代码已测，"
+               "提交前确认全量覆盖（CI build 兜底）")
+        if STRICT:
+            failures.append(msg)
+            print("2. 源码指纹        : FAIL（当前源码与快照被测内容不一致）")
+        else:
+            warnings.append(msg)
+            print("2. 源码指纹        : WARN（源码 / 资源自快照后有改动）")
+
 
 def check_test_tree():
     """docs/reference/test-map.md 的测试树由 tools/gen_test_map.py 从 src/test 扫描生成

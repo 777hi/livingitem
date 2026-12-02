@@ -23,7 +23,6 @@ SKIP = {
     "docs/reference/event-threading.md",       # gen_rosters.py 生成
     "docs/reference/container-data-lifecycle.md",  # gen_rosters.py 生成
     "docs/reference/commands.md",               # 快照，仅 2 个 H2
-    "docs/reference/subsystem-index.md",        # 无 H2/H3
 }
 
 HEAD = re.compile(r"^(#{2,3})\s+(.*\S)\s*$")

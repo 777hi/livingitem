@@ -13,6 +13,7 @@
       pre-commit 与 CI 在 `doc_check` 之前自动调用，无需手工执行。
 """
 import glob
+import hashlib
 import json
 import os
 import re
@@ -36,6 +37,35 @@ def test_class_count():
         if name.endswith("Test") or name.endswith("IT"):
             n += 1
     return n
+
+
+def source_hash():
+    """被测源码与资源的内容指纹：按路径排序后聚合 sha1。
+
+    内容没变（仅被触碰）指纹不变，不误报；内容真改了指纹才变。覆盖
+    src/main、src/test 的 java 与 src/main/resources 全部文件；docs / build 不算。
+    """
+    roots = [
+        os.path.join(ROOT, "src", "main", "java"),
+        os.path.join(ROOT, "src", "test", "java"),
+        os.path.join(ROOT, "src", "main", "resources"),
+    ]
+    entries = []
+    for root in roots:
+        if not os.path.isdir(root):
+            continue
+        for dirpath, _, names in os.walk(root):
+            for name in names:
+                p = os.path.join(dirpath, name)
+                rel = os.path.relpath(p, ROOT).replace("\\", "/")
+                entries.append((rel, p))
+    entries.sort(key=lambda e: e[0])
+    agg = hashlib.sha1()
+    for rel, p in entries:
+        with open(p, "rb") as f:
+            digest = hashlib.sha1(rel.encode("utf-8") + b"\0" + f.read()).hexdigest()
+        agg.update(rel.encode("utf-8") + b":" + digest.encode("utf-8") + b"\n")
+    return agg.hexdigest()
 
 
 def sum_xml(files):
@@ -83,6 +113,7 @@ def main():
         "xmlFiles": len(files),
         "testClasses": classes,
         "xmlMTimeMax": xml_mtime,
+        "srcHash": source_hash(),
         "recordedAt": datetime.datetime.now().isoformat(timespec="seconds"),
     }
     os.makedirs(os.path.dirname(SNAPSHOT), exist_ok=True)

@@ -17,6 +17,12 @@
 
 ## 2026-12-02
 
+- 🔒 **测试快照加源码/资源指纹比对，堵住「代码变了没重跑却报绿」** —— `gen_test_summary.py` 写快照时记 `srcHash`：main/test 的 java 与 main/resources 全部文件按路径聚合 sha1，内容没变（仅被触碰）指纹不变、不误报。`doc_check` 第 2 项比对指纹，不一致提醒重跑：本地 WARNING（指纹分不出注释与逻辑，纯注释改动不逼跑全量），CI 严格模式 FAIL；旧快照无指纹给补跑提醒。本地门禁仍不证明当前代码已测，是否全绿由 CI `build` 兜底。
+
+- 🗂 **废止手写子系统概述索引；README §8 如实登记已知缺口** —— `reference/subsystem-index.md` 是手写清单，实测漂移 4 个子系统（信标 / 背包 / 海绵 / 活塞）未收录，而参考层规约本就不收手写清单；AGENTS 表已直达每篇 tech，概述不再单独维护、以各 tech §0 为准，文件删除，活跃层指针同步改走 §0。同时 README §8 原写「缺口暂无」与 §3.1 / §7.2 承认的局限矛盾，改为如实登记六项门禁盖不住的边界：跨域副本语义漂移不可检、测试快照可能滞后源码（CI `build` 兜底）、锚点未校验、archive 横幅覆盖不全、tech 历史混现状、TODO 状态非结构化。
+
+- 🧭 **AGENTS.md 重排：硬约束前置，入口 17.4k → 9.7k 字符** —— 原先按「项目介绍」排序，真正的铁律在 220 行之后（注释铁律第 276 行），连续多轮没被读到。现在前两屏是 8 条**可判定的硬约束**（新增三条：提交粒度「一轮一笔」、结论前先验证、文档与代码冲突以代码为准）；删掉**已漂移的模块地图**（列 18 个领域、实际 20 个，缺 `sapling` / `battle`，而文件自己写着「清单必然漂移」），改 4 行目录职责 + `gen_code_map.py`；核心特性 22 条压成 2 行（概述以各 tech §0 为准）；Mixin 铁律 37 行压成 12 行（来历留 `agents-rationale`，判据仍由 `check_mixins` 守）；文档导航 44 行压成 15 行，重复部分交 `docs/README.md`；测试快照段从模块地图末尾挪进「提交前」。新增 **`tools/game_src.py`**：`java` / `tag` / `model` / `asset` / `list` 五个子命令，按 mtime 选最新产物、解压到 `build/tmp/game-src/` 并打印绝对路径 ——解决反编译 jar 路径隐蔽、同目录多份易读旧、Git Bash 路径需换算三个坑，同时把「用带 NeoForge 补丁的那份源码」写进脚本约定。`docs/README.md` 同步入口章节定义，并新增「硬约束前置」规矩（埋在深处的规则等于没有）。
+
 - 🔧 **模组泥土能活化却种不进活树苗（交互规则 target 改方块标签）** —— 活化的判据早就改成了标签驱动，但 `interaction_rules.json` 里种植/催熟两条规则的 target 仍是物品标签 `#living_item:sapling_bases`，内容是硬编码的 13 项原版方块 ⇒ 进的 `#dirt` 的模组泥土（实测：暮色森林的肥沃泥土）永远匹配不上规则，客户端直接放行原版点击：既不种植，也没有任何拒绝提示（提示是服务端拒绝时才下发的）。新增 `block#命名空间:路径` 的 target 写法（`InteractionEntry` 第三态 `TagKey<Block>`，匹配「放出该方块的物品」），两条规则改用 `block#living_item:sapling_bases`，并新建方块标签（`#dirt` + `#nylium` + 耕地 + 黏土）替代物品标签；服务端 `targetIdentityAccepted` 走同一个 `matchesTarget`，自动跟随。顺带补上 fixture 漏注册的 `plant_sapling` / `sapling_bonemeal` 两个动作 —— 这两条内置规则此前在规则加载测试里一直被静默跳过（内置计数 15 → 17）。
 
 - 💬 **活树苗悬停提示补齐（与活耕地对齐）** —— 此前 `SaplingHint` 只在服务端判过「种不出来」时画一行红字，可种的情况下光标悬停基底什么都没有（原版 `renderTooltip` 对「光标非空」的悬停不画任何 tooltip）。现在把门槛收进 `LivingSaplingFunction#checkPlant`（`can_plant_sapling` 谓词改为直接引用它，提示与交互同一份判据），`SaplingHint` 按结果给五种状态：可种（种植物 + 消耗 + 4 株巨树模式）、已种植（显示已有的种植物）、数量不足（需要 / 持有）、只能 4 株合种、土壤不承载；「可种」还要求交互规则真能路由（`findInteraction` 命中 `plant_sapling`），规则 target 没覆盖到的基底宁可沉默 —— 不做「能种却点不动」的假承诺。拒绝黑名单仍优先且只显示红字。`SaplingComponents.PLANT` 放开为 public 供测试构造已种植基底。测试：可种 / 创造文案 / 巨树 / 只巨树不足 4 株 / 数量不足 / 土壤拒绝 / 已种植 / 黑名单优先 / 临时提示 / 错误配对，共 11 条。
