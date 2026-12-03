@@ -3,12 +3,14 @@ import com.qiqi.li.living.components.LivingComponents;
 import com.qiqi.li.living.domain.farmland.FarmlandPlantComponent;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
@@ -58,6 +60,9 @@ public class LivingFarmlandFunction implements LivingItemFunction {
 
     /** 湿润传播源等级（与水流相邻的活耕地）：4→3→2→1 逐跳衰减，对齐原版 4 格湿润半径 */
     public static final int MAX_MOISTURE_LEVEL = 4;
+
+    /** tooltip 里可收获摘要最多列几种，余下只报种数。 */
+    private static final int TOOLTIP_PENDING_KINDS = 4;
 
     @Override
     public boolean canApply(ItemStack stack) {
@@ -414,25 +419,64 @@ public class LivingFarmlandFunction implements LivingItemFunction {
         FarmlandPlantComponent plant = FarmlandPlantComponent.of(stack);
         if (!plant.isPlanted()) return;
 
-        tooltipAdder.accept(Component.nullToEmpty(""));
-        tooltipAdder.accept(Component.translatable("tooltip.livingitem.farmland.title")
-            .withStyle(ChatFormatting.GRAY));
+        tooltipAdder.accept(Component.empty());
+        tooltipAdder.accept(Component.translatable("tooltip.livingitem.farmland.title"));
+        tooltipAdder.accept(Component.translatable("tooltip.livingitem.farmland.crop",
+            plant.cropSeed().getDescription()));
 
-        Component cropName = plant.cropSeed().getDescription();
-        tooltipAdder.accept(Component.translatable("tooltip.livingitem.farmland.crop")
-            .append(Component.literal(": "))
-            .append(cropName)
-            .withStyle(ChatFormatting.GRAY));
-
+        // pendingDrops 是 round-robin 队列：outputIndex 之前的条目已经交付，不能再报。
+        int from = Math.min(Math.max(plant.outputIndex(), 0), plant.pendingDrops().size());
+        boolean pending = addPending(tooltipAdder, plant.pendingDrops().subList(from, plant.pendingDrops().size()),
+            stack.getCount(), "tooltip.livingitem.farmland.pending");
+        if (pending) return;
         if (plant.isMature()) {
-            tooltipAdder.accept(Component.translatable("tooltip.livingitem.farmland.mature")
-                .withStyle(ChatFormatting.GREEN));
+            tooltipAdder.accept(Component.translatable("tooltip.livingitem.farmland.mature"));
         } else {
-            tooltipAdder.accept(Component.translatable("tooltip.livingitem.farmland.growing")
-                .append(Component.literal(": "))
-                .append(Component.literal(plant.age() + " / " + plant.maxAge()))
-                .withStyle(ChatFormatting.GRAY));
+            tooltipAdder.accept(Component.translatable("tooltip.livingitem.farmland.progress",
+                plant.age(), plant.maxAge()));
         }
+    }
+
+    /** 可收获摘要：按当前堆叠数折算、按产出上限截断，合并同种后最多列 4 种。 */
+    private static boolean addPending(Consumer<Component> tooltipAdder, List<ItemStack> pending,
+                                      int copies, String labelKey) {
+        List<ItemStack> totals = new ArrayList<>();
+        for (ItemStack drop : pending) {
+            if (drop.isEmpty()) continue;
+            long amount = Math.min((long) copies * drop.getCount(), drop.getMaxStackSize());
+            if (amount <= 0) continue;
+            ItemStack merged = null;
+            for (ItemStack total : totals) {
+                if (ItemStack.isSameItemSameComponents(total, drop)) {
+                    merged = total;
+                    break;
+                }
+            }
+            if (merged == null) {
+                totals.add(drop.copyWithCount((int) amount));
+            } else {
+                merged.setCount((int) Math.min(Integer.MAX_VALUE, (long) merged.getCount() + amount));
+            }
+        }
+        if (totals.isEmpty()) return false;
+
+        totals.sort(Comparator.comparingInt(ItemStack::getCount).reversed());
+        MutableComponent list = Component.empty();
+        int shown = 0;
+        for (ItemStack total : totals) {
+            if (shown >= TOOLTIP_PENDING_KINDS) break;
+            if (shown > 0) list.append(Component.literal("、").withStyle(ChatFormatting.DARK_GRAY));
+            list.append(Component.literal(total.getCount() + "× ").withStyle(ChatFormatting.GRAY))
+                .append(total.getHoverName());
+            shown++;
+        }
+        if (totals.size() > shown) {
+            list.append(Component.literal("、").withStyle(ChatFormatting.DARK_GRAY));
+            list.append(Component.translatable("tooltip.livingitem.farmland.more", totals.size() - shown)
+                .withStyle(ChatFormatting.DARK_GRAY));
+        }
+        tooltipAdder.accept(Component.translatable(labelKey).append(list));
+        return true;
     }
 
     /** 注册 id 字符串化辅助（日志用），避免直接依赖 BuiltInRegistries 的 import 冲突 */

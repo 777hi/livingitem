@@ -8,15 +8,18 @@ import com.qiqi.li.living.container.ContainerContext;
 import com.qiqi.li.living.container.StorageSlots;
 import com.qiqi.li.living.container.TickContext;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -36,6 +39,8 @@ import org.slf4j.Logger;
 public final class LivingSaplingFunction implements LivingItemFunction {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int FREEZES_PER_TICK = 2;
+    /** tooltip 里待交付 / 待返还最多列几种，余下只报种数。 */
+    private static final int TOOLTIP_PENDING_KINDS = 4;
     private static int freezeBudget;
 
     public static boolean isBase(Item item) {
@@ -139,7 +144,55 @@ public final class LivingSaplingFunction implements LivingItemFunction {
     @Override
     public void addToTooltip(Item.TooltipContext context, Consumer<Component> add, TooltipFlag flag, ItemStack stack) {
         SaplingPlant data = plant(stack);
-        if (data != null) add.accept(Component.translatable("tooltip.living_item.sapling." + data.phase().getSerializedName()));
+        if (data == null) return;
+
+        add.accept(Component.translatable("tooltip.livingitem.sapling.title"));
+        add.accept(Component.translatable("tooltip.livingitem.sapling.seed",
+            new ItemStack(data.seed()).getHoverName()));
+        var mode = SaplingProfiles.mode(data.seed(), stack.getCount());
+        if (mode.isPresent()) {
+            if (mode.get()) add.accept(Component.translatable("tooltip.livingitem.sapling.mega"));
+        } else {
+            add.accept(Component.translatable("tooltip.livingitem.sapling.need_mega"));
+        }
+
+        switch (data.phase()) {
+            case PLANTED, SEEDLING -> add.accept(Component.translatable("tooltip.livingitem.sapling.progress",
+                data.growthStage(), SaplingPlant.GROWTH_STAGES));
+            case MATURE -> add.accept(Component.translatable("tooltip.livingitem.sapling.mature"));
+            case HARVEST -> addPending(add, data.pending(), stack.getCount(), "tooltip.livingitem.sapling.pending");
+            case REFUND -> {
+                if (data.pending().isEmpty()) {
+                    add.accept(Component.translatable("tooltip.livingitem.sapling.refund_empty"));
+                } else {
+                    addPending(add, data.pending(), stack.getCount(), "tooltip.livingitem.sapling.refund_pending");
+                }
+            }
+        }
+    }
+
+    /** 待收获 / 待退回摘要：按当前堆叠数折算总量，最多列 4 种，余下只报种数。 */
+    private static void addPending(Consumer<Component> add, List<SaplingPlant.Portion> pending,
+                                   int copies, String labelKey) {
+        if (pending.isEmpty()) return;
+        List<SaplingPlant.Portion> sorted = new ArrayList<>(pending);
+        sorted.sort(Comparator.comparingLong((SaplingPlant.Portion p) -> (long) p.count() * copies).reversed());
+
+        MutableComponent list = Component.empty();
+        int shown = 0;
+        for (SaplingPlant.Portion portion : sorted) {
+            if (shown >= TOOLTIP_PENDING_KINDS) break;
+            if (shown > 0) list.append(Component.literal("、").withStyle(ChatFormatting.DARK_GRAY));
+            list.append(Component.literal(((long) portion.count() * copies) + "× ").withStyle(ChatFormatting.GRAY))
+                .append(portion.prototype().getHoverName());
+            shown++;
+        }
+        if (sorted.size() > shown) {
+            if (shown > 0) list.append(Component.literal("、").withStyle(ChatFormatting.DARK_GRAY));
+            list.append(Component.translatable("tooltip.livingitem.sapling.more", sorted.size() - shown)
+                .withStyle(ChatFormatting.DARK_GRAY));
+        }
+        add.accept(Component.translatable(labelKey).append(list));
     }
 
     /** 已种植基底对应的方块（取方块外观给图标装饰器用）。 */
@@ -172,7 +225,8 @@ public final class LivingSaplingFunction implements LivingItemFunction {
             SaplingPlant data = plant(before);
             if (data == null) continue;
             if (data.growing()) {
-                if (server.getGameTime() % 200 != 0 || server.random.nextInt(26) != 0) continue;
+                // 生长节拍：每 200 tick 一次机会、1/48 前进一阶（改这两个数就是改生长速度）。
+                if (server.getGameTime() % 200 != 0 || server.random.nextInt(48) != 0) continue;
                 SaplingPlant grown = data.advance();
                 if (!commit(container, slot, before, grown)) continue;
                 data = grown;
@@ -196,7 +250,10 @@ public final class LivingSaplingFunction implements LivingItemFunction {
     private static SaplingPlant freeze(ServerLevel level, ItemStack stack, SaplingPlant data) {
         var server = level.getServer();
         if (!SaplingSamples.ready(server)) return data;
-        var key = new SaplingSamples.Key(data.seed(), baseState(stack).getBlock(), data.mega());
+        // 模式在冻结时按当前堆叠数选表：4 的倍数走巨树，否则走普通。
+        var mode = SaplingProfiles.mode(data.seed(), stack.getCount());
+        if (mode.isEmpty()) return data;
+        var key = new SaplingSamples.Key(data.seed(), baseState(stack).getBlock(), mode.get());
         var sample = SaplingSamples.sample(server, key);
         if (sample == null) return SaplingSamples.pending(server, key) ? data : data.refund();
         if (freezeBudget <= 0) return data;
@@ -245,7 +302,7 @@ public final class LivingSaplingFunction implements LivingItemFunction {
         if (drops.isEmpty()) return true;
         if (!(level instanceof ServerLevel server) || player == null) return false;
         int count = stack.getCount();
-        SaplingPlant terminal = new SaplingPlant(data.seed(), java.util.Optional.empty(), data.mega(),
+        SaplingPlant terminal = new SaplingPlant(data.seed(), java.util.Optional.empty(),
             SaplingPlant.Phase.REFUND, drops);
         setPlant(stack, terminal);
         while (!terminal.pending().isEmpty()) {
@@ -259,11 +316,11 @@ public final class LivingSaplingFunction implements LivingItemFunction {
         return true;
     }
 
-    /** 只接收原版最终确认并实际扣掉的一块基底。 */
-    public static void onPlaced(UseOnContext context, ItemStack before, BlockPos placedPos) {
+    /** 只接收原版最终确认的放置：玩法（种苗）无条件，账（收成 / 退苗）只对真实扣掉的那块结算。 */
+    public static void onPlaced(UseOnContext context, ItemStack before, BlockPos placedPos, boolean consumed) {
         SaplingPlant data = plant(before);
         if (data == null || !(context.getLevel() instanceof ServerLevel level)) return;
-        List<SaplingPlant.Portion> drops = new ArrayList<>(data.pending());
+        boolean plantFailed = false;
         if (data.phase() != SaplingPlant.Phase.REFUND) {
             try {
                 ItemStack seed = new ItemStack(data.seed());
@@ -272,13 +329,15 @@ public final class LivingSaplingFunction implements LivingItemFunction {
                 var hit = new BlockHitResult(Vec3.atCenterOf(placedPos).add(0, 0.5, 0), Direction.UP, placedPos, false);
                 var result = seed.useOn(new UseOnContext(level, context.getPlayer(), context.getHand(), seed, hit));
                 BlockState newPlant = level.getBlockState(plantPos);
-                if (!result.consumesAction() && oldPlant == newPlant) {
-                    data.payment().ifPresent(drops::add);
-                }
+                plantFailed = !result.consumesAction() && oldPlant == newPlant;
             } catch (RuntimeException e) {
                 LOGGER.error("活树苗放回世界的种植结果无法核实：{}", placedPos, e);
             }
         }
+        // 没扣物品（创造 / 无限材料）：玩法已还原，账不动，数据留给后续出口。
+        if (!consumed) return;
+        List<SaplingPlant.Portion> drops = new ArrayList<>(data.pending());
+        if (plantFailed) data.payment().ifPresent(drops::add);
         Vec3 pos = Vec3.atCenterOf(placedPos.above());
         for (var portion : drops) {
             try {

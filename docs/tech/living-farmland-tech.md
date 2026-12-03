@@ -110,7 +110,7 @@
 
 **能力清单**：✅ 获取（活锄头耕地）· ✅ 种植（等量种子消耗 + 悬停提示）· ✅ 生长（概率 + 湿润 ×3）
 · ✅ round-robin 产出 + 留种 · ✅ 骨粉催熟 · ✅ 双槽渲染（种子图标 + 作物阶段大图）
-· ✅ 特殊作物（浆果丛语义）· ✅ 同种子同阶段的生长期耕地可堆叠
+· ✅ 特殊作物（浆果丛语义）· ✅ 同种子同阶段的生长期耕地可堆叠 · ✅ 已种植 tooltip（作物 / 进度 / 可收获余额）
 
 **验证入口**：
 
@@ -367,12 +367,12 @@ canPlantWith(trigger, target):
 |------|------|
 | 成熟度 | **一律种成幼苗**（用户定调）——物品里的 `age` 不保留 |
 | 失败处理 | **软逻辑**：种不上（条件不满足 / 模组拒绝 / 抛异常）一律静默，只留一条 WARN 日志。整段兜在 try/catch 内——异常冒泡出 `BlockItem.place` 会造成「方块已放、物品未扣」并炸 tick |
-| 未排空产出 | `pendingDrops` 掉落到耕地旁，不凭空消失 |
+| 未排空产出 | `pendingDrops` 掉落到耕地旁，不凭空消失。**只对真实扣掉的那块**：创造 / 无限材料放置不 shrink，账留在组件里（玩法照常种作物） |
 | 多格作物 | 上部件 / 柱段**不**由我们放置，交给原版/模组自己长 |
 
-回归测试 `LivingFarmlandPlacementTest`（5 项）：触发条件真值表 / 落点在耕地之上且一律
+回归测试 `LivingFarmlandPlacementTest`（7 项）：触发条件真值表 / 落点在耕地之上且一律
 age 0 / 客户端不生效 / **异常不冒泡** / **端到端 Mixin 接线**（`BlockItem.place` 全流程，
-同时钉住「必须注入在 `consume` 之前」）。
+同时钉住「必须注入在 `consume` 之前」）/ **待发收成只随真实扣减掉出**（生存掉、创造不掉）。
 
 ---
 
@@ -839,7 +839,7 @@ find src/main/java/com/qiqi/li/living/domain/farmland -name "*.java"
 | 装饰器（耕地槽种子图标） | `LivingIconRegistry` FARMLAND spec | `.decorator(new LivingFarmlandSeedDecorator())`——`RegisterItemDecorationsEvent` 注册；走装饰器路径故快捷栏/容器/创造物品栏共用 |
 | AT | `accesstransformer.cfg` | `public net.minecraft.world.level.block.StemBlock fruit` |
 | 图标 | `LivingIconRegistry.registerAll` | FARMLAND → `item/farmland_living`（引用原版 `block/farmland` 顶面纹理，零新 PNG） |
-| lang | `assets/living_item/lang/` | `tooltip.livingitem.farmland.*` ×4（中英） |
+| lang | `assets/living_item/lang/` | `tooltip.livingitem.farmland.*` ×6（中英） |
 
 ### 10.3 测试
 
@@ -848,6 +848,7 @@ find src/main/java/com/qiqi/li/living/domain/farmland -name "*.java"
 | `InteractionRegistryTest`（7 项） | 两趟优先级：精确不被通配遮蔽（骨粉→bonemeal）、非精确回退通配（种子→plant_crop）、精确要求活触发器、无匹配 null、非活目标不匹配、triggerFilter 数量门槛（种子不足不拦截原版交换）、triggerFilter 非种子不匹配 |
 | `CropClassifierTest`（10 项） | 火把花 maxAge=2 超属性值域 + displayStateFor 成熟回退花/未成熟照常/超熟钳制、普通作物 displayStateFor 直通无回归、瓶子草准入（Block 白名单）+ maxAge=4 + 成熟态 HALF=LOWER、HARVEST_BLOCKS 原版条目解析、柱状段未注册空表/属性覆盖应用（HALF 翻转+同 age）/属性缺失静默跳过 |
 | `LivingFarmlandFunctionTest` | 输出合并回归（2026-09-14 终审）：部分合并等待不丢物品、整份合并推进、空槽全放、堆叠上限钳制、边界含等号；堆叠判定守卫：同种子同阶段可叠 / 不同阶段不可叠 / 成熟待产出不可叠；旧格式（含已删时间戳键）解码不失败 |
+| `LivingFarmlandTooltipTest`（10 项） | 已种植 tooltip：作物 / 进度、成熟、可收获总量按堆叠折算并按物品堆叠上限截断、同种合并、已交付轮次不重报、4 种上限、空产出回退成熟 |
 | `LivingFarmlandMoistureTest` | 湿润 BFS（水源相邻 4 级 → 沿耕地每跳 -1、普通耕地阻断）+ 边沿门：非刻度不进概率判定且零写入、刻度概率失败零写入、刻度概率成功 age+1（`computeMoisture` 私有 ⇒ 走完整 tick + 假 FluidPresence） |
 | `FertilizeTransferTest`（6 项） | 自动施肥语义（2026-09-15）：未成熟 age+1 扣粉、已冻结零空转不消耗、非活耕地/未种植/非骨粉拒绝；`tryFertilize` 本身不做货物准入（政策在漏斗侧） |
 | `CrossContainerTransferFertilizeTest`（15 项） | 槽位交互分发（2026-09-15）：拉取方向入口（邻居骨粉 → 本容器耕地 age+1 且扣邻居 1 粉、空槽跳过命中后面的粉堆、邻居无粉不误伤、冻结耕地零空转不烧粉、非活/未种植拒绝）+ 已知货物入口（生效真扣 1 粉、冻结不真扣、非骨粉/空目标槽不接管）+ `canInteract` 廉价筛选谓词 + 推送方向（普通骨粉照常插入、活骨粉不入空槽、活骨粉不与同种普通堆合并、活熔炉全拒）+ **活骨粉三个入口全被拒** |

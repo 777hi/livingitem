@@ -18,7 +18,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -39,8 +41,8 @@ import com.qiqi.li.living.api.LivingItemManager;
  * 「异常不冒泡」这条红线用例。</p>
  *
  * <p>测试边界：{@code useOn} 之后的成败判定属原版/模组职责，交由游戏实测覆盖；
- * 这里只钉住我们自己引入的 4 条不变量：触发条件、客户端不生效、落点在耕地之上且
- * 一律幼苗、异常不外泄。</p>
+ * 这里只钉住我们自己引入的 5 条不变量：触发条件、客户端不生效、落点在耕地之上且
+ * 一律幼苗、异常不外泄、待发收成只随真实扣减掉出（创造免费放置不掉）。</p>
  */
 class LivingFarmlandPlacementTest {
 
@@ -67,7 +69,25 @@ class LivingFarmlandPlacementTest {
         Mockito.when(level.setBlock(Mockito.any(), Mockito.any(), Mockito.anyInt())).thenReturn(true);
         // CropBlock.canSurvive → hasSufficientLight：要求亮度 ≥ 8，否则作物种不下
         Mockito.when(level.getRawBrightness(Mockito.any(BlockPos.class), Mockito.anyInt())).thenReturn(9);
+        // Block.popResource 会读 doBlockDrops；默认 mock 的 getGameRules() 为 null。
+        GameRules rules = Mockito.mock(GameRules.class);
+        Mockito.when(rules.getBoolean(Mockito.any())).thenReturn(true);
+        Mockito.when(level.getGameRules()).thenReturn(rules);
+        // CommonHooks.onPlaceItemIntoWorld 会 clone 捕获列表；Mockito 替身不会初始化该字段。
+        level.capturedBlockSnapshots = new java.util.ArrayList<>();
+        seedRandom(level);
         return level;
+    }
+
+    /** Block.popResource 读 Level.random 字段；Mockito 替身不会初始化它。 */
+    private static void seedRandom(ServerLevel level) {
+        try {
+            var field = net.minecraft.world.level.Level.class.getDeclaredField("random");
+            field.setAccessible(true);
+            field.set(level, net.minecraft.util.RandomSource.create(42L));
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /**
@@ -149,6 +169,43 @@ class LivingFarmlandPlacementTest {
         Mockito.verify(level).setBlock(Mockito.eq(CROP_POS), state.capture(), Mockito.eq(11));
         assertEquals(Blocks.WHEAT, state.getValue().getBlock(),
             "Mixin 已接线：放置活耕地后自动种下了种子对应的作物");
+    }
+
+    // ---------- 玩法 / 账 分层 ----------
+
+    private static ItemStack plantedLivingFarmlandWithPending() {
+        ItemStack stack = plantedLivingFarmland();
+        FarmlandPlantComponent.set(stack, new FarmlandPlantComponent(
+            Items.WHEAT_SEEDS, 7, 7, 0, List.of(new ItemStack(Items.WHEAT, 3))));
+        return stack;
+    }
+
+    @Test
+    @DisplayName("待发收成只在真实扣掉物品时掉出（player=null 等价生存）")
+    void pendingDropsSettleOnlyWhenThePlacementConsumesAnItem() {
+        ServerLevel level = mockLevel();
+        ItemStack stack = plantedLivingFarmlandWithPending();
+        assertEquals(1, FarmlandPlantComponent.of(stack).pendingDrops().size(), "fixture 应带待发收成");
+
+        LivingFarmlandPlacement.onPlaced(level, FARMLAND_POS, stack, null);
+
+        Mockito.verify(level, Mockito.times(1)).addFreshEntity(Mockito.any());
+    }
+
+    @Test
+    @DisplayName("创造免费放置：玩法照种，待发收成留在物品上不掉")
+    void creativeFreePlacementPlantsButKeepsPendingDrops() {
+        ServerLevel level = mockLevel();
+        Player creative = Mockito.mock(Player.class);
+        Mockito.when(creative.hasInfiniteMaterials()).thenReturn(true);
+        Mockito.when(creative.getAbilities()).thenReturn(new net.minecraft.world.entity.player.Abilities());
+
+        LivingFarmlandPlacement.onPlaced(level, FARMLAND_POS, plantedLivingFarmlandWithPending(), creative);
+
+        ArgumentCaptor<BlockState> state = ArgumentCaptor.forClass(BlockState.class);
+        Mockito.verify(level).setBlock(Mockito.eq(CROP_POS), state.capture(), Mockito.eq(11));
+        assertEquals(Blocks.WHEAT, state.getValue().getBlock(), "创造同样种作物");
+        Mockito.verify(level, Mockito.never()).addFreshEntity(Mockito.any());
     }
 
     // ---------- 软逻辑红线 ----------

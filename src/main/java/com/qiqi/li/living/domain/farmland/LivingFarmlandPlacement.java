@@ -59,6 +59,8 @@ public final class LivingFarmlandPlacement {
     /**
      * 放置成功后调用：模拟「玩家拿种子右键这块耕地」种一次。
      *
+     * <p><b>模式无关</b>：玩法（种作物）创造同样执行；待发收成属于账，只对真实扣掉的那块掉出。</p>
+     *
      * <p><b>递归安全</b>：{@link ItemStack#useOn} 内部会再次触发 {@code BlockItem.place}
      * 从而再次命中 {@code BlockItemMixin}，但此时手里是<b>种子</b>栈，
      * {@link #isPlantable} 为 false（不是 FARMLAND）⇒ 立即返回，不会递归。</p>
@@ -73,6 +75,7 @@ public final class LivingFarmlandPlacement {
         if (level.isClientSide()) return;               // 客户端也跑 place，只在服务端生效
         if (!isPlantable(farmlandStack)) return;
         try {
+            // 玩法照常（创造也种）。
             FarmlandPlantComponent plant = FarmlandPlantComponent.of(farmlandStack);
             // cropSeed 非空由 isPlantable() 的 isPlanted() 保证
             ItemStack seed = new ItemStack(plant.cropSeed());
@@ -80,9 +83,11 @@ public final class LivingFarmlandPlacement {
                 Vec3.atCenterOf(farmlandPos), Direction.UP, farmlandPos, false);
             seed.useOn(new UseOnContext(level, player, InteractionHand.MAIN_HAND, seed, hit));
 
-            // 已冻结但还没搬进生长槽的战利品：掉到地上，不凭空消失
-            for (ItemStack drop : plant.pendingDrops()) {
-                if (!drop.isEmpty()) Block.popResource(level, farmlandPos.above(), drop);
+            // 账只对真实扣掉的那块：创造 / 无限材料放置不 shrink，待发收成留在组件里。
+            if (player == null || !player.hasInfiniteMaterials()) {
+                for (ItemStack drop : plant.pendingDrops()) {
+                    if (!drop.isEmpty()) Block.popResource(level, farmlandPos.above(), drop);
+                }
             }
         } catch (Exception e) {
             // 软逻辑：种不上/掉不出都不该影响原版放置流程

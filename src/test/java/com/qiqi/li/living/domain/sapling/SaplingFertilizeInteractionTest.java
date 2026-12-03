@@ -130,7 +130,7 @@ class SaplingFertilizeInteractionTest {
     private static ItemStack planted() {
         ItemStack stack = new ItemStack(Items.DIRT);
         LivingItemManager.setLiving(stack, true);
-        LivingSaplingFunction.setPlant(stack, SaplingPlant.planted(new ItemStack(Items.OAK_SAPLING), true, false));
+        LivingSaplingFunction.setPlant(stack, SaplingPlant.planted(new ItemStack(Items.OAK_SAPLING), true));
         return stack;
     }
 

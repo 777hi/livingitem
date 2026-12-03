@@ -89,7 +89,7 @@ public final class SaplingRegistration {
             return;
         }
         boolean paid = !player.isCreative();
-        SaplingPlant data = SaplingPlant.planted(seed, paid, mega);
+        SaplingPlant data = SaplingPlant.planted(seed, paid);
         if (payAndCommit(player, target, before, seed, paid ? before.getCount() : 0, data)) {
             if (trial.totals() != null) {
                 // 试种已经采过一份，直接记账，不再入队 —— 否则同一次种植要采两遍。
@@ -97,7 +97,19 @@ public final class SaplingRegistration {
             } else {
                 SaplingSamples.enqueue(player.server, key, soil);
             }
+            sampleOtherBranch(player.server, seed.getItem(), soil, mega);
         }
+    }
+
+    /** 同一种子有两条分支时，顺手把另一条也采一份；拆合后按堆叠数换模式时才有表可查。 */
+    private static void sampleOtherBranch(net.minecraft.server.MinecraftServer server, Item seed,
+                                          net.minecraft.world.level.block.state.BlockState soil, boolean plantedMega) {
+        boolean other = !plantedMega;
+        if (SaplingProfiles.branch(seed, other) == null) return;
+        var key = new SaplingSamples.Key(seed, soil.getBlock(), other);
+        if (SaplingSamples.sample(server, key) != null || SaplingSamples.pending(server, key)) return;
+        if (!SaplingSamples.hasRoom(server)) return;
+        SaplingSamples.enqueue(server, key, soil);
     }
 
     private static void fertilize(ServerPlayer player, Slot slot) {

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.mojang.serialization.JsonOps;
+import com.google.gson.JsonParser;
 import com.qiqi.li.living.container.ContainerContext;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,7 @@ import org.junit.jupiter.api.Test;
 /** 每株余额守恒：冻结后的输出、拆堆、返还，与活耕地同款的 produce 记账。 */
 class SaplingPlantTest {
     private static SaplingPlant mature() {
-        return SaplingPlant.planted(new ItemStack(Items.SPRUCE_SAPLING, 8), true, true).advance().advance();
+        return SaplingPlant.planted(new ItemStack(Items.SPRUCE_SAPLING, 8), true).advance().advance();
     }
 
     @Test
@@ -30,7 +31,6 @@ class SaplingPlantTest {
         assertEquals(24, slots.output.getCount());
         var left = LivingSaplingFunction.plant(slots.base);
         assertNotNull(left);
-        assertTrue(left.mega());
         assertEquals(1, left.pending().getFirst().count());
         var restored = SaplingPlant.CODEC.parse(JsonOps.INSTANCE,
             SaplingPlant.CODEC.encodeStart(JsonOps.INSTANCE, left).getOrThrow()).getOrThrow();
@@ -67,8 +67,19 @@ class SaplingPlantTest {
         assertEquals(SaplingPlant.Phase.PLANTED, mature.freeze(List.of()).phase());
         assertEquals(SaplingPlant.Phase.REFUND, mature.refund().phase());
         assertEquals(1, mature.refund().cancellation().getFirst().count());
-        var creative = SaplingPlant.planted(new ItemStack(Items.OAK_SAPLING), false, false).advance().advance();
+        var creative = SaplingPlant.planted(new ItemStack(Items.OAK_SAPLING), false).advance().advance();
         assertTrue(creative.refund().cancellation().isEmpty());
+    }
+
+    @Test
+    void legacyMegaFieldIsIgnoredWhenLoading() {
+        var legacy = JsonParser.parseString("""
+            {"seed":"minecraft:oak_sapling","phase":"planted","pending":[],"mega":true}
+            """);
+        var parsed = SaplingPlant.CODEC.parse(JsonOps.INSTANCE, legacy).getOrThrow();
+        assertEquals(Items.OAK_SAPLING, parsed.seed());
+        assertEquals(SaplingPlant.Phase.PLANTED, parsed.phase());
+        assertTrue(parsed.pending().isEmpty());
     }
 
     @Test

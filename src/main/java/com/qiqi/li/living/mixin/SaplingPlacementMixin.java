@@ -22,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** 服务端 ItemStack.useOn 的基底放置结算，不参与可取消的放置事件。 */
+/** 服务端 ItemStack.useOn 的基底放置结算，不参与可取消的放置事件；玩法对创造同样生效，账只随真实扣减。 */
 @Mixin(value = CommonHooks.class, remap = false)
 public abstract class SaplingPlacementMixin {
 
@@ -36,7 +36,6 @@ public abstract class SaplingPlacementMixin {
         ItemStack stack = context.getItemInHand();
         Player player = context.getPlayer();
         if (!(item instanceof BlockItem blockItem) || level.isClientSide()
-            || (player != null && (player.isCreative() || player.hasInfiniteMaterials()))
             || !LivingSaplingFunction.hasPlant(stack)) {
             return original.call(item, context);
         }
@@ -44,7 +43,11 @@ public abstract class SaplingPlacementMixin {
         ItemStack before = stack.copy();
         int firstSnapshot = level.capturedBlockSnapshots.size();
         InteractionResult result = original.call(item, context);
-        if (!result.consumesAction() || stack.getCount() != before.getCount() - 1) return result;
+        int delta = before.getCount() - stack.getCount();
+        // 扣 1 = 生存；0 = 创造 / 无限材料（原版 consume 不 shrink）。其它差值不猜。
+        if (!result.consumesAction() || (delta != 1 && !(delta == 0 && player != null && player.hasInfiniteMaterials()))) {
+            return result;
+        }
 
         // 实际世界写入已包含原版可替换判定与 updatePlacementContext 的落点调整。
         Block base = blockItem.getBlock();
@@ -71,12 +74,15 @@ public abstract class SaplingPlacementMixin {
             CallbackInfoReturnable<InteractionResult> cir, @Share("saplingBefore") LocalRef<ItemStack> beforeRef,
             @Share("saplingPos") LocalRef<BlockPos> posRef) {
         ItemStack before = beforeRef.get();
-        if (before == null || !cir.getReturnValue().consumesAction()
-            || context.getItemInHand().getCount() != before.getCount() - 1) return;
+        if (before == null || !cir.getReturnValue().consumesAction()) return;
+        int delta = before.getCount() - context.getItemInHand().getCount();
+        boolean consumed = delta == 1;
+        Player player = context.getPlayer();
+        if (!consumed && !(delta == 0 && player != null && player.hasInfiniteMaterials())) return;
 
         BlockPos pos = posRef.get();
-        if (context.getLevel().getBlockState(pos).is(((BlockItem) before.getItem()).getBlock())) {
-            LivingSaplingFunction.onPlaced(context, before, pos);
+        if (pos != null && context.getLevel().getBlockState(pos).is(((BlockItem) before.getItem()).getBlock())) {
+            LivingSaplingFunction.onPlaced(context, before, pos, consumed);
         }
     }
 }

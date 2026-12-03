@@ -184,7 +184,7 @@ class SaplingHintTest {
     void alreadyPlanted_showsExistingSeed() {
         ItemStack base = livingBase();
         base.set(SaplingComponents.PLANT.get(), new SaplingPlant(
-            Items.OAK_SAPLING, Optional.empty(), false, SaplingPlant.Phase.PLANTED, List.of()));
+            Items.OAK_SAPLING, Optional.empty(), SaplingPlant.Phase.PLANTED, List.of()));
 
         List<Component> lines = SaplingHint.tryBuildLines(livingSeed(Items.OAK_SAPLING, 2), base);
 

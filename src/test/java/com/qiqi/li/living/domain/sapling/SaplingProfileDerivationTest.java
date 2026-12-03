@@ -61,6 +61,17 @@ class SaplingProfileDerivationTest {
     }
 
     @Test
+    @DisplayName("丛林：模式只看当前堆叠数，4 的倍数走巨树，3/5 都走普通")
+    void jungleModeFollowsStackCount() {
+        assertEquals(java.util.Optional.of(true), SaplingProfiles.mode(Items.JUNGLE_SAPLING, 4));
+        assertEquals(java.util.Optional.of(true), SaplingProfiles.mode(Items.JUNGLE_SAPLING, 8));
+        assertEquals(java.util.Optional.of(false), SaplingProfiles.mode(Items.JUNGLE_SAPLING, 3));
+        assertEquals(java.util.Optional.of(false), SaplingProfiles.mode(Items.JUNGLE_SAPLING, 1));
+        assertEquals(java.util.Optional.of(false), SaplingProfiles.mode(Items.JUNGLE_SAPLING, 5),
+            "5 是整叠普通，不会拆成 4 巨 + 1 普通");
+    }
+
+    @Test
     @DisplayName("红树苗、杜鹃、蘑菇、菌：各自那一条分支读得对")
     void singleBranchPlants() {
         assertEquals(TreeFeatures.MANGROVE, SaplingProfiles.branch(Items.MANGROVE_PROPAGULE, false).main().plain());

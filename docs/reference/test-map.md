@@ -201,6 +201,7 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── LivingFarmlandFunctionTest.java  # 活耕地功能测试 —— 输出合并回归守卫 + 堆叠判定守卫。
 │   │   │   ├── LivingFarmlandMoistureTest.java  # 活耕地湿润 BFS 与生长边沿门（2026-10-28 补，审查测试缺口 #4）。
 │   │   │   ├── LivingFarmlandPlacementTest.java  # 活耕地「放置回世界」回归守卫（2026-09-16）。
+│   │   │   ├── LivingFarmlandTooltipTest.java  # 已种植活耕地的 tooltip：作物、进度与可收获余额。
 │   │   │   └── TillablesTest.java  # Tillables 回归守卫 —— 锄头判定（只认 HOE_TILL）+ 可耕映射（对齐原版 IBlockExtension#getToolModifiedState 的 HOE_TILL 分支）。
 │   │   ├── furnace/
 │   │   │   ├── FurnaceBurningFlagTest.java  # 燃烧标志组件回归测试（图标 active/idle 切换数据源）。
@@ -272,6 +273,7 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── LivingObserverTest.java  # 活侦测器最终玩法：正面相邻槽语义快照 + 结算后采样 + 原版忙碌窗口。
 │   │   │   └── RedstoneHandlerSetChangedTest.java  # 红石交互 handler 的 就地改写标脏 （2026-10-27 审查 P2，与 IgniteHandler P3-4 同类）： LivingXxxData.set 是就地组件写，NBT 背书 ha…
 │   │   ├── sapling/
+│   │   │   ├── LivingSaplingTooltipTest.java  # 已种植基底的 tooltip：种植物、模式、进度与待发余额。
 │   │   │   ├── SaplingCaptureTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── SaplingCaptureWorldApiTest.java  # 虚拟世界的 WorldGenLevel 白名单 —— 挡住一个方法，整棵树的采集就作废。
 │   │   │   ├── SaplingFertilizeInteractionTest.java  # ⚠️ 源码无类注释

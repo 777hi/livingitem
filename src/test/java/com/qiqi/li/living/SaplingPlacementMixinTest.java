@@ -49,7 +49,7 @@ class SaplingPlacementMixinTest {
         Component marker = Component.literal("pre-placement data");
         f.stack.set(DataComponents.CUSTOM_NAME, marker);
         try (var sapling = f.mockSapling()) {
-            sapling.when(() -> LivingSaplingFunction.onPlaced(same(f.context), any(), eq(placed)))
+            sapling.when(() -> LivingSaplingFunction.onPlaced(same(f.context), any(), eq(placed), eq(true)))
                 .thenAnswer(invocation -> {
                     ItemStack before = invocation.getArgument(1);
                     assertNotSame(f.stack, before);
@@ -66,7 +66,7 @@ class SaplingPlacementMixinTest {
             assertTrue(f.stack.useOn(f.context).consumesAction());
             assertEquals(0, f.stack.getCount());
             assertTrue(f.level.getBlockState(placed).is(Blocks.DIRT));
-            sapling.verify(() -> LivingSaplingFunction.onPlaced(same(f.context), any(), eq(placed)));
+            sapling.verify(() -> LivingSaplingFunction.onPlaced(same(f.context), any(), eq(placed), eq(true)));
         }
     }
 
@@ -77,7 +77,7 @@ class SaplingPlacementMixinTest {
             assertTrue(f.stack.useOn(f.context).consumesAction());
             assertEquals(7, f.stack.getCount());
             assertTrue(f.level.getBlockState(HIT).is(Blocks.DIRT));
-            sapling.verify(() -> LivingSaplingFunction.onPlaced(same(f.context), any(), eq(HIT)));
+            sapling.verify(() -> LivingSaplingFunction.onPlaced(same(f.context), any(), eq(HIT), eq(true)));
         }
     }
 
@@ -94,7 +94,7 @@ class SaplingPlacementMixinTest {
             assertTrue(f.stack.useOn(f.context).consumesAction());
             assertEquals(1, f.stack.getCount());
             assertTrue(f.level.getBlockState(placed).is(Blocks.SCAFFOLDING));
-            sapling.verify(() -> LivingSaplingFunction.onPlaced(same(f.context), any(), eq(placed)));
+            sapling.verify(() -> LivingSaplingFunction.onPlaced(same(f.context), any(), eq(placed), eq(true)));
         }
     }
 
@@ -116,7 +116,7 @@ class SaplingPlacementMixinTest {
     }
 
     @Test
-    void creativeFreePlacementNeverSettles() {
+    void creativeFreePlacementSettlesGameplayWithoutAccounting() {
         Fixture f = new Fixture(Items.DIRT, 8);
         when(f.player.isCreative()).thenReturn(true);
         when(f.player.hasInfiniteMaterials()).thenReturn(true);
@@ -124,7 +124,8 @@ class SaplingPlacementMixinTest {
             assertTrue(f.stack.useOn(f.context).consumesAction());
             assertEquals(8, f.stack.getCount());
             assertTrue(f.level.getBlockState(HIT).is(Blocks.DIRT));
-            assertNoSettlement(sapling);
+            // 玩法照跑（种苗由 onPlaced 内部执行），账不结算。
+            sapling.verify(() -> LivingSaplingFunction.onPlaced(same(f.context), any(), eq(HIT), eq(false)));
         }
     }
 
@@ -169,7 +170,7 @@ class SaplingPlacementMixinTest {
     }
 
     private static void assertNoSettlement(MockedStatic<LivingSaplingFunction> sapling) {
-        sapling.verify(() -> LivingSaplingFunction.onPlaced(any(), any(), any()), never());
+        sapling.verify(() -> LivingSaplingFunction.onPlaced(any(), any(), any(), anyBoolean()), never());
     }
 
     private static final class Fixture {
