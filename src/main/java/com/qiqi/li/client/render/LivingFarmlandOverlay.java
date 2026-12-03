@@ -4,6 +4,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import com.qiqi.li.living.api.LivingItemManager;
+import com.qiqi.li.living.container.StorageSlots;
 import com.qiqi.li.living.domain.farmland.CropClassifier;
 import com.qiqi.li.living.domain.farmland.FarmlandPlantComponent;
 import net.minecraft.client.gui.GuiGraphics;
@@ -58,20 +59,11 @@ public final class LivingFarmlandOverlay {
         }
     }
 
-    private static Slot findSlotAbove(AbstractContainerScreen<?> screen, Slot lowerSlot) {
-        for (Slot other : screen.getMenu().slots) {
-            if (other == lowerSlot) continue;
-            if (other.container != lowerSlot.container) continue;
-            if (other.x != lowerSlot.x || other.y != lowerSlot.y - 18) continue;
-            return other;
-        }
-        return null;
-    }
-
     private static void renderCropInGrowthSlot(GuiGraphics guiGraphics, AbstractContainerScreen<?> screen,
                                                Slot farmlandSlot, Block cropBlock, int age,
                                                Set<Slot> claimedGrowthSlots, int leftPos, int topPos) {
-        Slot growthSlot = findSlotAbove(screen, farmlandSlot);
+        var menu = screen.getMenu();
+        Slot growthSlot = StorageSlots.upper(menu, farmlandSlot);
         if (growthSlot == null || !growthSlot.getItem().isEmpty()) {
             return;   // 无生长槽（顶行）或被占用（含成熟产出）→ 让位/等待
         }
@@ -93,7 +85,7 @@ public final class LivingFarmlandOverlay {
         // 两格高上部件：生长槽正上方的空槽渲染上半个模型（纯视觉，不影响 tick）
         BlockState upper = CropClassifier.getUpperCompanion(cropBlock, age);
         if (upper != null) {
-            Slot upperSlot = findSlotAbove(screen, growthSlot);
+            Slot upperSlot = StorageSlots.upper(menu, growthSlot);
             if (upperSlot != null && upperSlot.getItem().isEmpty()) {
                 LivingIconRenderHelper.renderBlockIcon(guiGraphics, upper,
                     leftPos + upperSlot.x, topPos + upperSlot.y);
@@ -104,7 +96,7 @@ public final class LivingFarmlandOverlay {
         // 柱状多段作物（第三种多格形态：同方块属性分段，如 KC 水稻 location 三段柱）：
         // 各段从生长槽正上方逐格向上渲染，空槽才画、到顶/被占自动截断
         for (BlockState part : CropClassifier.getColumnParts(cropBlock, age)) {
-            Slot partSlot = findSlotAbove(screen, growthSlot);
+            Slot partSlot = StorageSlots.upper(menu, growthSlot);
             if (partSlot == null || !partSlot.getItem().isEmpty()) break;
             LivingIconRenderHelper.renderBlockIcon(guiGraphics, part,
                 leftPos + partSlot.x, topPos + partSlot.y);

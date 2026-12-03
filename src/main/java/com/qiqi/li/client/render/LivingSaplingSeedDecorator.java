@@ -1,5 +1,8 @@
 package com.qiqi.li.client.render;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.qiqi.li.living.container.StorageSlots;
 import com.qiqi.li.living.domain.sapling.LivingSaplingFunction;
@@ -9,8 +12,13 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.IItemDecorator;
+
+import javax.annotation.Nullable;
 
 /**
  * 活树苗基底图标：已种植时先盖一层**方块侧面**平面纹理，再叠原尺寸种植物图标。
@@ -55,6 +63,8 @@ public final class LivingSaplingSeedDecorator implements IItemDecorator {
     /** 上槽须由储物槽框架确认；仅生长阶段在可见空槽画苗。 */
     static void renderGrowthSlots(GuiGraphics graphics, AbstractContainerScreen<?> screen) {
         var menu = screen.getMenu();
+        // 同帧双基底隔空行抢同一上槽 → 先到先得，防双画（与活耕地生长槽认领同口径）
+        Set<Slot> claimed = new HashSet<>();
         for (Slot base : menu.slots) {
             if (!base.isActive()) continue;
             SaplingPlant plant = LivingSaplingFunction.plant(base.getItem());
@@ -63,8 +73,23 @@ public final class LivingSaplingSeedDecorator implements IItemDecorator {
 
             Slot output = StorageSlots.upper(menu, base);
             if (output == null || !output.isActive() || !output.getItem().isEmpty()) continue;
-            renderSeed(graphics, plant, screen.getGuiLeft() + output.x, screen.getGuiTop() + output.y, 0);
+            if (!claimed.add(output)) continue;
+
+            BlockState state = seedBlockState(plant);
+            if (state != null) {
+                LivingIconRenderHelper.renderBlockIcon(graphics, state,
+                    screen.getGuiLeft() + output.x, screen.getGuiTop() + output.y);
+            } else {
+                renderSeed(graphics, plant, screen.getGuiLeft() + output.x, screen.getGuiTop() + output.y, 0);
+            }
         }
+    }
+
+    /** 种子物品 → 树苗方块默认态；非方块物品（理论上 isSeed 已排除）返回 null，调用方回退物品图标。 */
+    @Nullable
+    static BlockState seedBlockState(SaplingPlant plant) {
+        Item seed = plant.seed();
+        return seed instanceof BlockItem bi ? bi.getBlock().defaultBlockState() : null;
     }
 
     private static void renderSeed(GuiGraphics graphics, SaplingPlant plant, int x, int y, int relativeZ) {

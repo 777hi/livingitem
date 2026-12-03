@@ -50,6 +50,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── LivingFarmlandSeedDecoratorTest.java  # 活耕地种子图标装饰器的守卫回归（2026-09-16）。
 │   │   ├── LivingItemTooltipTest.java  # 活物品 tooltip 段的 标题恒在 守卫（2026-10-07）。
 │   │   ├── LivingPistonOverlayTest.java  # ⚠️ 源码无类注释
+│   │   ├── LivingSaplingSeedDecoratorTest.java  # 活树苗上槽预览的种子 → 方块解析回归。
 │   │   ├── LivingToolModelRendererAnimTest.java  # 活工具动画时钟回归（2026-10-29 换源：gameTime → 本地连续时钟）。
 │   │   ├── LivingToolModelRendererSplitTest.java  # 攻击环分流的唯一判据（splitByAction）—— 三条环路径 （本机 renderAttackRing / 远程玩家 / 实体宿主）共用同一份。
 │   │   ├── ProgressBarDecoratorTest.java  # 通用进度条的纯判据单测。

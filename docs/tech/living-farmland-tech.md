@@ -724,7 +724,7 @@ mc.renderBuffers().bufferSource().endBatch();   // 立即物化
 耕地槽：叠加【种子物品图标】全尺寸 16×16（走 IItemDecorator —— LivingFarmlandSeedDecorator，
   原版种子粒子图标，零新资源）→ 一眼区分种植的作物类型；跟物品走
   ⚠️ 2026-09-16 从容器 Mixin 迁到装饰器路径：原实现依赖 leftPos/topPos ⇒ 快捷栏画不出来
-生长槽：按【坐标匹配】找正上方一格（slot.y - 18）的同容器菜单槽，空槽时
+生长槽：按【坐标匹配】找正上方一格（slot.y - 18）的同容器菜单槽（`StorageSlots.upper`），空槽时
   renderSingleBlock 当下 age 的作物状态 → 「土下苗上」原样呈现；
   成熟产出后被真实物品覆盖 / 取走后显成熟形态；同容器约束防跨容器错位
 湿润图标：LivingIconSpec 双变体（moist=原版 farmland_moist 深色纹理 /
@@ -760,7 +760,7 @@ mc.renderBuffers().bufferSource().endBatch();   // 立即物化
    UPPER_CROPS 注册表（下部件注册名 → 上部件注册名），成熟才出现
 ③ 柱状多段（同方块 + IntegerProperty 分段，如 KC 水稻 location 0=下/1=中/2=上）：
    COLUMN_PARTS 注册表（作物注册名 → 各段属性覆盖列表），各段从生长槽正上方
-   逐格向上渲染（findSlotAbove 循环推进，空槽才画、到顶/被占自动截断）
+   逐格向上渲染（`StorageSlots.upper` 循环推进，空槽才画、到顶/被占自动截断）
 ```
 
 模式③的 `getColumnParts`：`stateForAge` 基础上应用各段属性覆盖（属性名 → 值
