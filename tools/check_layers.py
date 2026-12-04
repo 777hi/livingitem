@@ -73,6 +73,7 @@ REGISTRY_METHODS = [
     "LivingItemManager.registerFunction",
     "EntityContainers.registerProvider",
     "ItemFormContainers.register",
+    "DoubleChestResolvers.register",
     "InteractionRegistry.register",
     "InteractionRegistry.registerHandler",
     "MenuActionAccess.register",

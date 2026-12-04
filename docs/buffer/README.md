@@ -25,6 +25,7 @@
 | [living-weapon-design.md](living-weapon-design.md) | 设计探讨层（buffer）。⚠️ 描述的是**计划 / 未决**，不是现状。 |
 | [open-plan.md](open-plan.md) | 未定案 |
 | [redstone-evolution-roadmap.md](redstone-evolution-roadmap.md) | 路线图 |
+| [sophisticated-storage-compat.md](sophisticated-storage-compat.md) | 探讨中 |
 | [活地狱门设计稿.md](活地狱门设计稿.md) | 后续探讨 |
 | [活滴水石锥.md](活滴水石锥.md) | 探讨中 |
 | [活潜影箱实现细节.md](活潜影箱实现细节.md) | 探索性实现提案 |

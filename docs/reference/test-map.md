@@ -102,7 +102,8 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── MixinInjectionSignatureCheckTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── SophisticatedBackpackSourceTest.java  # 精妙背包来源的守卫（2026-10-23）—— 重点是 SophisticatedBackpackSource#handleOfMenu 的 菜单锚定 覆写，以及它的 降级阶梯 。
 │   │   │   ├── SophisticatedMenuResolverTest.java  # 精妙背包联动解析器的守卫（`D-container-09`）。
-│   │   │   └── SophisticatedMixinPluginTest.java  # ⚠️ 源码无类注释
+│   │   │   ├── SophisticatedMixinPluginTest.java  # ⚠️ 源码无类注释
+│   │   │   └── SophisticatedStorageAdapterTest.java  # 精妙存储 adapter 放置态列数解析的守卫。
 │   │   └── tlm/
 │   │       ├── IdentityRedemptionQueueTest.java  # ⚠️ 源码无类注释
 │   │       └── PendingMaidFavorTest.java  # ⚠️ 源码无类注释
@@ -137,6 +138,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── ContainerUuidsDiscardTest.java  # 取消活化的彻底清理（2026-10-28 修）。
 │   │   ├── ContainerUuidsTest.java  # ContainerUuids 的守卫（2026-10-22，活背包地基）。
 │   │   ├── ContainerViewersTest.java  # 「谁正在看这个容器」的 唯一 判定入口的守卫（2026-10-23）。
+│   │   ├── DoubleChestResolversTest.java  # 双箱解析注册口编排回归：首非空胜出、空解析器被跳过、清空后回落兜底。
 │   │   ├── EnderChestContextTest.java  # 末影箱锚点口径（2026-10-27 拍板：存放处）。
 │   │   ├── EntityContainerProviderTest.java  # 我方 Provider、范围写与混合槽契约；不模拟第三方实体行为。
 │   │   ├── EntityContainersTest.java  # 实体容器（船 / 矿车 / 带箱驴骡）的上下文与菜单解析守卫（2026-10-21）。

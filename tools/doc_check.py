@@ -464,13 +464,13 @@ def check_method_refs():
     ⚠️ **不带类名的裸方法名不在检查范围**（已知盲区，理由见上方 `METHOD_REF_RE` 注释）。
     """
     class_names = set()
-    for root, _dirs, files in os.walk(os.path.join(ROOT, "src")):
+    for root, _dirs, files in os.walk(os.path.join(ROOT, "src", "main", "java")):
         for f in files:
             if f.endswith(".java"):
                 class_names.add(f[:-5])
 
     src_files = []
-    for root, _dirs, files in os.walk(os.path.join(ROOT, "src")):
+    for root, _dirs, files in os.walk(os.path.join(ROOT, "src", "main", "java")):
         for f in files:
             if f.endswith(".java"):
                 src_files.append(os.path.join(root, f))

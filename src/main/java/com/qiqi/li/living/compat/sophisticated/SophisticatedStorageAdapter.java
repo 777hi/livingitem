@@ -7,7 +7,9 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nullable;
 
+import com.qiqi.li.living.container.DoubleChestResolvers;
 import com.qiqi.li.living.container.ItemFormContainers;
+import com.qiqi.li.living.container.MenuSlotOwners;
 import com.qiqi.li.living.interaction.MenuActionAccess;
 import com.qiqi.li.living.interaction.MenuActionAccess.Decision;
 import com.qiqi.li.logging.ModLog;
@@ -20,17 +22,20 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.ChestType;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 /** 精妙存储的单方块宿主、普通库存动作与放置态布局。 */
-public final class SophisticatedStorageAdapter implements MenuActionAccess.Resolver, ItemFormContainers.Source {
+public final class SophisticatedStorageAdapter implements MenuActionAccess.Resolver,
+        MenuSlotOwners.MenuPositionResolver, ItemFormContainers.Source {
     private static final String STORAGE = "net.p3pp3rf1y.sophisticatedstorage.";
     private static final String CORE = "net.p3pp3rf1y.sophisticatedcore.";
     private static final String MENU = STORAGE + "common.gui.StorageContainerMenu";
     private static final String CHEST = STORAGE + "block.ChestBlockEntity";
+    private static final String BARREL = STORAGE + "block.BarrelBlockEntity";
+    private static final String LIMITED_BARREL = STORAGE + "block.LimitedBarrelBlockEntity";
+    private static final String SHULKER = STORAGE + "block.ShulkerBoxBlockEntity";
     private static final String STORAGE_SLOT = CORE + "common.gui.StorageInventorySlot";
     private static final String DEFAULT_PART = CORE + "inventory.IInventoryPartHandler$Default";
 
@@ -48,13 +53,32 @@ public final class SophisticatedStorageAdapter implements MenuActionAccess.Resol
         if (!supports(menu) || !isStorageSlot(slot)) return List.of();
         try {
             Host host = host(menu);
-            return host != null && host.blockEntity().getLevel() == expectedLevel
-                && matches(menu, slot, host.grid().inventory())
-                ? List.of(host.blockEntity().getBlockPos()) : List.of();
+            if (host == null || host.blockEntity().getLevel() != expectedLevel
+                    || !matches(menu, slot, host.grid().inventory())) return List.of();
+            return halvesOf(expectedLevel, host.blockEntity().getBlockPos());
         } catch (ReflectiveOperationException | RuntimeException e) {
             ModLog.CONTAINER.debug("[SophisticatedStorage] 菜单槽归属解析失败：{}", e.toString());
             return List.of();
         }
+    }
+
+    /** 菜单级兜底：整份菜单归属宿主方块位置。 */
+    @Nullable
+    @Override
+    public BlockPos resolve(AbstractContainerMenu menu) {
+        if (!supports(menu)) return null;
+        try {
+            Host host = host(menu);
+            return host == null ? null : host.blockEntity().getBlockPos();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            ModLog.CONTAINER.debug("[SophisticatedStorage] 菜单位置解析失败：{}", e.toString());
+            return null;
+        }
+    }
+
+    private static List<BlockPos> halvesOf(Level level, BlockPos pos) {
+        List<BlockPos> halves = DoubleChestResolvers.findHalves(level, pos);
+        return halves.isEmpty() ? List.of(pos) : halves;
     }
 
     @Override
@@ -80,8 +104,10 @@ public final class SophisticatedStorageAdapter implements MenuActionAccess.Resol
             }
             if (!request.logicalSlots().isEmpty()) {
                 var ctx = request.context();
+                // 双箱上下文关联两半位置；按宿主半位全集比对，不能退成单位置。
+                List<BlockPos> expected = halvesOf(host.blockEntity().getLevel(), host.blockEntity().getBlockPos());
                 if (ctx == null || ctx.getLevel() != host.blockEntity().getLevel()
-                        || !ctx.getAssociatedBlockPositions().equals(List.of(host.blockEntity().getBlockPos()))) {
+                        || !ctx.getAssociatedBlockPositions().equals(expected)) {
                     return Decision.DENY;
                 }
                 for (int logical : request.logicalSlots()) {
@@ -120,14 +146,10 @@ public final class SophisticatedStorageAdapter implements MenuActionAccess.Resol
 
     private static boolean isOrdinaryStorage(BlockEntity be) throws ReflectiveOperationException {
         String type = be.getClass().getName();
-        if (type.equals(CHEST)) {
-            var state = be.getBlockState();
-            if (!state.hasProperty(BlockStateProperties.CHEST_TYPE)
-                    || state.getValue(BlockStateProperties.CHEST_TYPE) != ChestType.SINGLE) return false;
-        } else if (!type.equals(STORAGE + "block.BarrelBlockEntity")
-                && !type.equals(STORAGE + "block.ShulkerBoxBlockEntity")) {
-            return false;
-        }
+        boolean isStorage = type.equals(CHEST) || type.equals(BARREL)
+                || type.equals(LIMITED_BARREL) || type.equals(SHULKER);
+        if (!isStorage) return false;
+        if (type.equals(CHEST) && !be.getBlockState().hasProperty(BlockStateProperties.CHEST_TYPE)) return false;
         return !(boolean) call(be, "isLinkedStorage") && !(boolean) call(be, "isBeingUpgraded");
     }
 
@@ -186,13 +208,21 @@ public final class SophisticatedStorageAdapter implements MenuActionAccess.Resol
     @Override
     public int columnsOfBlockEntity(BlockEntity be) {
         try {
-            if (!isOrdinaryStorage(be)) return 0;
-            Grid grid = grid(call(be, "getStorageWrapper"));
+            BlockEntity host = mainChest(be);
+            if (!isOrdinaryStorage(host)) return 0;
+            Grid grid = grid(call(host, "getStorageWrapper"));
             return grid == null ? 0 : grid.columns();
         } catch (ReflectiveOperationException | RuntimeException e) {
             ModLog.CONTAINER.debug("[SophisticatedStorage] 放置态布局 API 失败：{}", e.toString());
             return 0;
         }
+    }
+
+    /** 双箱布局以主合并视图为准；副箱保留拼合前基础档槽位，不能据此推列数。 */
+    private static BlockEntity mainChest(BlockEntity be) throws ReflectiveOperationException {
+        if (!be.getClass().getName().equals(CHEST)) return be;
+        Object main = call(be, "getMainChestBlockEntity");
+        return main instanceof BlockEntity host && host != be ? host : be;
     }
 
     private static boolean hasType(Class<?> type, String name) {

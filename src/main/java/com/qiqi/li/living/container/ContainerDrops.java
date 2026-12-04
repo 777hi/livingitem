@@ -5,7 +5,6 @@ import java.util.List;
 import javax.annotation.Nullable;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -13,10 +12,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.ChestType;
 
 /**
  * 容器级数据跨形态迁移的<b>共享小工具</b>（2026-10-20 从 {@code ContainerDataMigration} 抽出）。
@@ -92,10 +88,6 @@ public final class ContainerDrops {
      */
     @Nullable
     public static BlockPos otherChestHalf(BlockEntity broken) {
-        BlockState state = broken.getBlockState();
-        if (!(state.getBlock() instanceof ChestBlock)) return null;
-        if (state.getValue(ChestBlock.TYPE) == ChestType.SINGLE) return null;
-        Direction connected = ChestBlock.getConnectedDirection(state);
-        return broken.getBlockPos().relative(connected);
+        return DoubleChestResolvers.otherHalf(broken);
     }
 }

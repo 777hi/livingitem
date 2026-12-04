@@ -210,15 +210,19 @@ class PortalDataMigrationTest {
         BlockEntity surviving = retainingHost(door());
         BlockPos leftPos = BlockPos.ZERO;
         BlockPos rightPos = leftPos.east();
+        var leftState = Blocks.CHEST.defaultBlockState()
+            .setValue(ChestBlock.FACING, Direction.NORTH).setValue(ChestBlock.TYPE, ChestType.LEFT);
+        var rightState = Blocks.CHEST.defaultBlockState()
+            .setValue(ChestBlock.FACING, Direction.NORTH).setValue(ChestBlock.TYPE, ChestType.RIGHT);
         when(broken.getBlockPos()).thenReturn(leftPos);
         when(broken.getLevel()).thenReturn(level);
-        when(broken.getBlockState()).thenReturn(Blocks.CHEST.defaultBlockState()
-            .setValue(ChestBlock.FACING, Direction.NORTH).setValue(ChestBlock.TYPE, ChestType.LEFT));
+        when(broken.getBlockState()).thenReturn(leftState);
         when(surviving.getBlockPos()).thenReturn(rightPos);
         when(surviving.getLevel()).thenReturn(level);
-        when(surviving.getBlockState()).thenReturn(Blocks.CHEST.defaultBlockState());
+        when(surviving.getBlockState()).thenReturn(rightState);
         when(level.getBlockEntity(rightPos)).thenReturn(surviving);
-        when(level.getBlockState(rightPos)).thenReturn(Blocks.CHEST.defaultBlockState());
+        when(level.getBlockState(leftPos)).thenReturn(leftState);
+        when(level.getBlockState(rightPos)).thenReturn(rightState);
         SimpleContainerContext oldContext = new SimpleContainerContext(new ItemStackHandler(54), null,
             List.of(leftPos, rightPos), List.of(broken, surviving), level);
         ContainerDataKey<Integer> unrelated = ContainerDataKey.persistent("portal_test_split_other", () -> 0);
@@ -241,14 +245,19 @@ class PortalDataMigrationTest {
         BlockEntity broken = retainingHost(door());
         BlockPos leftPos = BlockPos.ZERO;
         BlockPos rightPos = leftPos.east();
+        var leftState = Blocks.CHEST.defaultBlockState()
+            .setValue(ChestBlock.FACING, Direction.NORTH).setValue(ChestBlock.TYPE, ChestType.LEFT);
+        var rightState = Blocks.CHEST.defaultBlockState()
+            .setValue(ChestBlock.FACING, Direction.NORTH).setValue(ChestBlock.TYPE, ChestType.RIGHT);
         when(broken.getBlockPos()).thenReturn(rightPos);
         when(broken.getLevel()).thenReturn(level);
-        when(broken.getBlockState()).thenReturn(Blocks.CHEST.defaultBlockState()
-            .setValue(ChestBlock.FACING, Direction.NORTH).setValue(ChestBlock.TYPE, ChestType.RIGHT));
+        when(broken.getBlockState()).thenReturn(rightState);
         when(surviving.getBlockPos()).thenReturn(leftPos);
         when(surviving.getLevel()).thenReturn(level);
-        when(surviving.getBlockState()).thenReturn(Blocks.CHEST.defaultBlockState());
+        when(surviving.getBlockState()).thenReturn(leftState);
         when(level.getBlockEntity(leftPos)).thenReturn(surviving);
+        when(level.getBlockState(leftPos)).thenReturn(leftState);
+        when(level.getBlockState(rightPos)).thenReturn(rightState);
         SimpleContainerContext oldContext = new SimpleContainerContext(new ItemStackHandler(54), null,
             List.of(leftPos, rightPos), List.of(surviving, broken), level);
         PortalDataAccess.persist(oldContext, door());
@@ -263,11 +272,16 @@ class PortalDataMigrationTest {
     void doubleChestSplitClearsBothAttachments() {
         ServerLevel level = levelWithoutCapability();
         BlockEntity broken = retainingHost(door());
+        var leftState = Blocks.CHEST.defaultBlockState()
+            .setValue(ChestBlock.FACING, Direction.NORTH).setValue(ChestBlock.TYPE, ChestType.LEFT);
+        var rightState = Blocks.CHEST.defaultBlockState()
+            .setValue(ChestBlock.FACING, Direction.NORTH).setValue(ChestBlock.TYPE, ChestType.RIGHT);
         when(broken.getBlockPos()).thenReturn(BlockPos.ZERO);
-        when(broken.getBlockState()).thenReturn(Blocks.CHEST.defaultBlockState()
-            .setValue(ChestBlock.FACING, Direction.NORTH).setValue(ChestBlock.TYPE, ChestType.LEFT));
+        when(broken.getBlockState()).thenReturn(leftState);
         BlockEntity other = retainingHost(door());
         when(level.getBlockEntity(BlockPos.ZERO.east())).thenReturn(other);
+        when(level.getBlockState(BlockPos.ZERO)).thenReturn(leftState);
+        when(level.getBlockState(BlockPos.ZERO.east())).thenReturn(rightState);
         PortalDataMigration.clearPortalOnChestSplit(level, broken);
         assertTrue(broken.getData(PortalComponents.CONTAINER_PORTAL_DATA).isEmpty());
         assertTrue(other.getData(PortalComponents.CONTAINER_PORTAL_DATA).isEmpty());

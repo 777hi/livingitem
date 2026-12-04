@@ -1,5 +1,6 @@
 package com.qiqi.li.living.compat.sophisticated;
 
+import com.qiqi.li.living.container.DoubleChestResolvers;
 import com.qiqi.li.living.container.ItemFormContainers;
 import com.qiqi.li.living.container.MenuSlotOwners;
 import com.qiqi.li.living.interaction.MenuActionAccess;
@@ -17,7 +18,9 @@ public final class SophisticatedRegistration {
     public static void registerStorage() {
         var adapter = new SophisticatedStorageAdapter();
         MenuSlotOwners.registerResolver(adapter::resolve);
+        MenuSlotOwners.registerMenuResolver(adapter);
         MenuActionAccess.register(adapter);
         ItemFormContainers.register(adapter);
+        DoubleChestResolvers.register(new SophisticatedChestResolver());
     }
 }

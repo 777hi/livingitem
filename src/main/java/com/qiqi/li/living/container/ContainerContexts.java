@@ -141,10 +141,13 @@ public final class ContainerContexts {
         //
         // ⚠️ 只在前面都不命中时才走：玩家背包槽位已在分支 ① 提前返回，
         //    所以背包 GUI 下方的玩家物品栏区仍解析为玩家背包，不会被误并进方块容器。
-        for (BlockPos pos : MenuSlotOwners.resolve(player.containerMenu, slot, level)) {
-            if (level.getBlockEntity(pos) instanceof BlockEntity be) {
-                return beContext(level, List.of(pos), List.of(be));
+        List<BlockPos> resolved = MenuSlotOwners.resolve(player.containerMenu, slot, level);
+        if (!resolved.isEmpty()) {
+            List<BlockEntity> resolvedBes = new ArrayList<>();
+            for (BlockPos pos : resolved) {
+                if (level.getBlockEntity(pos) instanceof BlockEntity be) resolvedBes.add(be);
             }
+            if (!resolvedBes.isEmpty()) return beContext(level, resolved, resolvedBes);
         }
 
         // 旧来源保留末端 Handle 消费路径；没有宿主证据，不借查看者的位置。

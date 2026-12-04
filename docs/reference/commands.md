@@ -30,7 +30,7 @@
 └── debug                          # 开发者排障
     ├── monitor on|off|status
     ├── dump_inventory
-    ├── container                   # 准心容器的单点体检（发现层 + 管道层，只读）
+    ├── container                   # 准心容器全量体检（宿主/能力面/身份/管道/槽内清单/菜单归属，只读）
     └── cache
 ```
 

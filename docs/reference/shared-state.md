@@ -30,6 +30,7 @@
 | `ContainerLivingItemHandler` | 登记 | `CONTAINER_DATA` `LAST_SEEN` `LIVING_SLOT_ITEMS` `POS_TO_CACHE_KEY` |
 | `ContainerMenuInfoRequestPacket` | 登记 | `LAST_REQUEST` |
 | `ContainerRuntimeCache` | 登记 | `dirtyContainers` `store` |
+| `DoubleChestResolvers` | ⚠️ 本类无清理入口 | `RESOLVERS` |
 | `EntityContainers` | ⚠️ 本类无清理入口 | `PROVIDERS` |
 | `FailureThrottle` | 登记 | `FAILURES` |
 | `FluidFlowServerSync` | 登记 | `CLIENT_ACTIVE` |

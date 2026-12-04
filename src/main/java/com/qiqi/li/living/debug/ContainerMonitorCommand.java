@@ -5,18 +5,34 @@ import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.items.IItemHandler;
+import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerChunkCache;
 import com.qiqi.li.living.container.ContainerLivingItemHandler;
+import com.qiqi.li.living.container.ItemFormContainers;
+import com.qiqi.li.living.container.MenuSlotOwners;
+import com.qiqi.li.living.util.DoubleChestPositions;
 import com.qiqi.li.logging.ModLog;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 容器监控指令 —— 挂在主命令树 {@code /livingitem debug} 下（2026-09-27 整理，
@@ -97,55 +113,111 @@ public class ContainerMonitorCommand {
     }
 
     /**
-     * {@code /livingitem debug container} —— 准心（8 格）对着容器做单点体检（2026-11-21）。
+     * {@code /livingitem debug container} —— 准心（8 格）对着容器做全量体检。
      *
-     * <p>回答「这个箱子现在到底在不在管道里」：发现层（区块是否已发现 / 是否 ticking /
-     * 是否有待重扫排队）+ 容器管道层（{@link ContainerLivingItemHandler#diagnoseContainer}：
-     * 聚合条目 / 静息闩锁 / 盖章年龄 / 槽位追踪 / 位置反查）。全程只读 ——
-     * 诊断不得改变被诊断的状态。同时写 {@code logs/latest.log} 方便事后比对。</p>
+     * <p>一次输出宿主 BE、能力面、身份解析、管道条目、槽内清单、菜单归属，供兼容排查；
+     * 全程只读，诊断不得改变被诊断的状态。输出同时写 {@code logs/latest.log} 与聊天栏。</p>
      */
     private static int containerHealth(CommandContext<CommandSourceStack> ctx) {
-        if (!(ctx.getSource().getPlayer() instanceof net.minecraft.server.level.ServerPlayer player)) {
-            ctx.getSource().sendFailure(Component.literal("[Container] Player only"));
+        if (!(ctx.getSource().getPlayer() instanceof ServerPlayer player)) {
+            ctx.getSource().sendFailure(Component.literal("[Inspect] Player only"));
             return 0;
         }
         if (!(player.level() instanceof ServerLevel level)) {
-            ctx.getSource().sendFailure(Component.literal("[Container] 非服务端世界"));
+            ctx.getSource().sendFailure(Component.literal("[Inspect] 非服务端世界"));
             return 0;
         }
 
-        net.minecraft.world.phys.HitResult hit = player.pick(8.0D, 1.0F, false);
-        if (hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK) {
-            ctx.getSource().sendFailure(Component.literal("[Container] 准心 8 格内未命中方块"));
+        HitResult hit = player.pick(8.0D, 1.0F, false);
+        if (hit.getType() != HitResult.Type.BLOCK) {
+            ctx.getSource().sendFailure(Component.literal("[Inspect] 准心 8 格内未命中方块"));
             return 0;
         }
-        BlockPos pos = ((net.minecraft.world.phys.BlockHitResult) hit).getBlockPos();
+        BlockPos pos = ((BlockHitResult) hit).getBlockPos();
 
-        var context = ContainerLivingItemHandler.resolveContextAt(level, pos, null);
-        if (context == null) {
-            ctx.getSource().sendFailure(Component.literal(
-                "[Container] " + pos.toShortString() + " 不是容器（或未开箱的战利品容器）"));
-            return 0;
-        }
-
+        List<String> lines = new ArrayList<>();
         var cache = ContainerChunkCache.getInstance();
-        StringBuilder sb = new StringBuilder("[Container] pos=").append(pos.toShortString());
-        for (BlockPos p : context.getAssociatedBlockPositions()) {
-            ChunkPos chunkPos = new ChunkPos(p);
-            sb.append(" | ").append(p.toShortString())
-                .append(" chunk=[").append(chunkPos.x).append(',').append(chunkPos.z).append(']')
-                .append(" ticking=").append(level.getChunkSource().isPositionTicking(chunkPos.toLong()))
-                .append(" 发现缓存=").append(cache.isChunkDiscovered(level.dimension(), chunkPos))
-                .append(" 待重扫=").append(cache.isRescanPending(level.dimension(), chunkPos));
-        }
-        String discovery = sb.toString();
-        String pipeline = "[Container] " + ContainerLivingItemHandler.diagnoseContainer(context);
+        ChunkPos chunkPos = new ChunkPos(pos);
+        lines.add(String.format("[Inspect] pos=%s dim=%s ticking=%s 发现缓存=%s 待重扫=%s",
+                pos.toShortString(), level.dimension().location(),
+                level.getChunkSource().isPositionTicking(chunkPos.toLong()),
+                cache.isChunkDiscovered(level.dimension(), chunkPos),
+                cache.isRescanPending(level.dimension(), chunkPos)));
 
-        ModLog.CONTAINER.info(discovery);
-        ModLog.CONTAINER.info(pipeline);
-        ctx.getSource().sendSuccess(() -> Component.literal(discovery), false);
-        ctx.getSource().sendSuccess(() -> Component.literal(pipeline), false);
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be == null) {
+            lines.add("[Inspect] 该位置无方块实体");
+            emit(ctx, lines);
+            return 1;
+        }
+
+        BlockState state = be.getBlockState();
+        String chestType = state.hasProperty(BlockStateProperties.CHEST_TYPE)
+                ? String.valueOf(state.getValue(BlockStateProperties.CHEST_TYPE)) : "-";
+        lines.add(String.format("[Inspect] BE=%s (%s) chestType=%s",
+                BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType()),
+                be.getClass().getName(), chestType));
+
+        IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+        lines.add(String.format("[Inspect] 能力面=%s handler槽位=%s",
+                handler != null ? "存在" : "<缺失>", handler != null ? handler.getSlots() : "-"));
+
+        var context = ContainerLivingItemHandler.resolveContextAt(level, pos, handler);
+        if (context == null) {
+            lines.add("[Inspect] 上下文为空（战利品未开启或无可用上下文）");
+            emit(ctx, lines);
+            return 1;
+        }
+
+        List<BlockPos> halves = DoubleChestPositions.find(level, pos);
+        lines.add(String.format("[Inspect] 身份: 关联位置=%s 双箱半位find=%s",
+                context.getAssociatedBlockPositions(), halves));
+        var layout = context.getLayout();
+        lines.add(String.format("[Inspect] 布局: 槽位=%d 列=%d 行=%d 来源=%s",
+                context.getSize(), layout.columns(), Math.ceilDiv(context.getSize(), layout.columns()),
+                layout.source()));
+        for (BlockEntity half : context.getAssociatedBlockEntities()) {
+            String halfType = half.getBlockState().hasProperty(BlockStateProperties.CHEST_TYPE)
+                    ? String.valueOf(half.getBlockState().getValue(BlockStateProperties.CHEST_TYPE)) : "-";
+            lines.add(String.format("[Inspect] 半位 BE=%s chestType=%s 来源列数=%s",
+                    half.getClass().getName(), halfType, ItemFormContainers.columnsOfBlockEntity(half)));
+        }
+        lines.add("[Inspect] 管道: " + ContainerLivingItemHandler.diagnoseContainer(context));
+
+        StringBuilder slots = new StringBuilder("[Inspect] 槽内清单:");
+        int empty = 0;
+        for (int i = 0; i < context.getSize(); i++) {
+            ItemStack stack = context.getItem(i);
+            if (stack.isEmpty()) {
+                empty++;
+                continue;
+            }
+            String suffix = "";
+            if (LivingItemManager.isLivingItem(stack)) {
+                List<String> funcIds = LivingItemManager.getApplicableFunctions(stack).stream()
+                        .map(LivingItemFunction::getFunctionId).toList();
+                suffix = " [L] 功能=" + funcIds;
+            }
+            slots.append(String.format("\n  slot[%d]: %s x%d%s", i, stack.getItem(), stack.getCount(), suffix));
+        }
+        if (empty > 0) slots.append(String.format("\n  (空槽 %d 个)", empty));
+        lines.add(slots.toString());
+
+        var menu = player.containerMenu;
+        BlockPos menuPos = MenuSlotOwners.menuPosition(menu);
+        lines.add(String.format("[Inspect] 菜单: %s 归属位置=%s",
+                menu.getClass().getName(), menuPos == null ? "<无>" : menuPos.toShortString()));
+
+        emit(ctx, lines);
         return 1;
+    }
+
+    /** 逐行写日志并发送聊天栏；诊断命令的统一出口。 */
+    private static void emit(CommandContext<CommandSourceStack> ctx, List<String> lines) {
+        for (String line : lines) {
+            ModLog.CONTAINER.info(line);
+            ctx.getSource().sendSuccess(() -> Component.literal(line), false);
+        }
     }
 
     private static int dumpInventory(CommandContext<CommandSourceStack> ctx) {

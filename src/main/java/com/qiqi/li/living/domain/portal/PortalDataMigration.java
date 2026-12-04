@@ -12,6 +12,7 @@ import com.qiqi.li.living.container.ContainerDataSavedData;
 import com.qiqi.li.living.container.ContainerDrops;
 import com.qiqi.li.living.container.ContainerLivingItemHandler;
 import com.qiqi.li.living.container.ContainerUuids;
+import com.qiqi.li.living.container.DoubleChestResolvers;
 import com.qiqi.li.living.container.SimpleContainerContext;
 import com.qiqi.li.living.transfer.ContainerCompatibilityConfig;
 
@@ -22,9 +23,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.state.properties.ChestType;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
@@ -97,11 +96,9 @@ public final class PortalDataMigration {
 
     /** 双箱拆半不复制、不分摊旧门，存活半不能经附件回填复燃。 */
     static void clearPortalOnChestSplit(ServerLevel level, BlockEntity broken) {
-        BlockPos otherPos = ContainerDrops.otherChestHalf(broken);
-        if (otherPos == null) return;
-        BlockEntity other = level.getBlockEntity(otherPos);
-        List<BlockPos> oldPositions = broken.getBlockState().getValue(ChestBlock.TYPE) == ChestType.LEFT
-            ? List.of(broken.getBlockPos(), otherPos) : List.of(otherPos, broken.getBlockPos());
+        List<BlockPos> oldPositions = DoubleChestResolvers.findHalves(level, broken.getBlockPos());
+        if (oldPositions.size() < 2) return;
+        BlockEntity other = level.getBlockEntity(oldPositions.get(1));
         List<BlockEntity> oldHosts = other == null ? List.of(broken) : List.of(broken, other);
         ContainerContext oldContext = new SimpleContainerContext(new ItemStackHandler(0), null,
             oldPositions, oldHosts, level);
@@ -161,15 +158,8 @@ public final class PortalDataMigration {
         if (resolved != null) return resolved;
 
         // 已移除宿主的持久身份上下文；零槽 handler 不参与库存、布局或 tick。
-        List<BlockPos> positions;
-        if (be.getBlockState() != null && be.getBlockState().getBlock() instanceof ChestBlock
-                && be.getBlockState().getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
-            BlockPos other = ContainerDrops.otherChestHalf(be);
-            positions = be.getBlockState().getValue(ChestBlock.TYPE) == ChestType.LEFT
-                ? List.of(be.getBlockPos(), other) : List.of(other, be.getBlockPos());
-        } else {
-            positions = List.of(be.getBlockPos());
-        }
+        List<BlockPos> halves = DoubleChestResolvers.findHalves(level, be.getBlockPos());
+        List<BlockPos> positions = halves.size() >= 2 ? halves : List.of(be.getBlockPos());
         List<BlockEntity> hosts = new ArrayList<>();
         for (BlockPos pos : positions) {
             BlockEntity related = pos.equals(be.getBlockPos()) ? be : level.getBlockEntity(pos);
