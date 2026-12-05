@@ -25,7 +25,6 @@
 | [living-weapon-design.md](living-weapon-design.md) | 设计探讨层（buffer）。⚠️ 描述的是**计划 / 未决**，不是现状。 |
 | [open-plan.md](open-plan.md) | 未定案 |
 | [redstone-evolution-roadmap.md](redstone-evolution-roadmap.md) | 路线图 |
-| [sophisticated-storage-compat.md](sophisticated-storage-compat.md) | 探讨中 |
 | [活地狱门设计稿.md](活地狱门设计稿.md) | 后续探讨 |
 | [活滴水石锥.md](活滴水石锥.md) | 探讨中 |
 | [活潜影箱实现细节.md](活潜影箱实现细节.md) | 探索性实现提案 |
@@ -46,6 +45,7 @@
 | [2026-10-27-全项目审查报告.md](../archive/2026-10-27-全项目审查报告.md) | 原始审查台账，待拍板 10 项全处置 / 缺口已移交（2026-11-19 归档） | [TODO 审查后续](../TODO.md) · 各 `tech` 定案节（历史决策 ID 见 [archive/decisions.md](../archive/decisions.md)） |
 | [2026-10-29-全项目审查整改计划.md](../archive/2026-10-29-全项目审查整改计划.md) | 批次 0~6 完成；尾巴已移交 roadmap 1.3 + TODO 性能节（2026-11-19 归档） | [roadmap 阶段 1.3](architecture-evolution-roadmap.md) · [TODO 性能节](../TODO.md) |
 | [2026-10-29-测试域梳理.md](../archive/2026-10-29-测试域梳理.md) | 行动全完成；L1~L5 分层与 known-gap 已入 unit-testing（2026-11-19 归档） | [guides/unit-testing.md](../guides/unit-testing.md) |
+| [2026-12-05-精妙存储双箱兼容排查.md](../archive/2026-12-05-精妙存储双箱兼容排查.md) | 双箱身份 / 归属 / 布局已实施并复核；缺口三流体分支通过，portal/redstone 待实测（2026-12-05 归档） | [container-identity.md](../system-design/container-identity.md) §2.1 · [container-compatibility.md](../guides/container-compatibility.md) 接入清单 · [TODO](../TODO.md) 精妙存储节 |
 
 ## 维护判据
 

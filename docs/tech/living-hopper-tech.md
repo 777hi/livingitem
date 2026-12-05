@@ -1119,7 +1119,7 @@ GUI右(RIGHT) → 世界西(WEST)   → 旋转后
 大箱子（双箱合并）在世界里占 **N（=2）个方块**，跨容器传输的本质问题是：
 **把 GUI 的 4 个方向映射到世界的外部面**。
 
-1. **检测大箱子**：通过 `ChestBlock.TYPE` 属性判断（`DoubleChestPositions.find`）
+1. **检测大箱子**：经 `DoubleChestPositions.find` → `DoubleChestResolvers` 注册口解析两半（原版兜底判 `ChestBlock.TYPE`，第三方双箱走 compat resolver）
 2. **获取合并容器**：`ChestBlock.getContainer()` 获取双箱合并后的完整容器
 
 **GUI 4 方向 → 世界 6 面**：两个半箱共 8 个侧面，贴合的 2 个是内部面，剩 **6 个外部面**。

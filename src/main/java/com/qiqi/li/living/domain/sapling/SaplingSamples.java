@@ -125,9 +125,10 @@ final class SaplingSamples extends SavedData {
         }
     }
 
-    /** 试种闸门的判定 —— 见 {@link #trial}。{@code fresh} = 本次真的跑了一次（不是缓存命中）。 */
+    /** 试种闸门的判定 —— 见 {@link #trial}。{@code fresh} = 本次真的跑了一次（不是缓存命中）；
+     *  {@code partial} = 这份产出来自被中止的残缺采样。 */
     record Trial(boolean supported, boolean fresh, @Nullable SaplingRejection rejection,
-                 @Nullable Map<BlockState, Long> totals) {}
+                 @Nullable Map<BlockState, Long> totals, boolean partial) {}
 
     /** 缓存的试种结论：能否种 + 拒绝理由。 */
     private record Verdict(boolean supported, @Nullable SaplingRejection rejection) {}
@@ -137,7 +138,8 @@ final class SaplingSamples extends SavedData {
      *
      * <p>模组树苗的生成配置可能调用虚拟世界代理没实现的方法而中止；若照常扣种，玩家等半天
      * 只会拿回一颗同样的树苗（最坏的静默失败）。所以扣种之前先跑一次**真采样**：
-     * 成功才允许扣，失败直接拒绝。结论按 {@link Key} 缓存，同一颗种子只试一次。</p>
+     * 成功才允许扣，失败直接拒绝。结论按 {@link Key} 缓存：原理性拒绝长期记缓存，
+     * 临时 / 环境类不写缓存，下次种植重新采样。</p>
      *
      * <p>成功时把这次的收成同时返回 —— 它就是**首份样本**，由调用方在确认扣种之后记账。
      * 这样采样不白跑，也不会在扣种失败时留下一条不存在的样本。拒绝时带 {@link SaplingRejection}，
@@ -146,29 +148,44 @@ final class SaplingSamples extends SavedData {
     static Trial trial(MinecraftServer server, Key key, BlockState base) {
         RuntimeState state = RUNTIME.computeIfAbsent(server, ignored -> new RuntimeState());
         Verdict known = state.support.get(key);
-        if (known != null) return new Trial(known.supported(), false, known.rejection(), null);
+        if (known != null) return new Trial(known.supported(), false, known.rejection(), null, false);
         var registry = server.registryAccess().registry(Registries.CONFIGURED_FEATURE).orElse(null);
         // 拿不到注册表属于环境异常，不该由玩家承担 ⇒ 放行，让既有链路照跑。
-        if (registry == null) return new Trial(true, false, null, null);
+        if (registry == null) return new Trial(true, false, null, null, false);
         // 单次空采样不等于「种不出来」：生成本身带随机（选哪个分支、装饰是否落位、
         // 这次长没长东西），一次为空就永久拒绝会把运气当成结论。最多试几次再下结论。
         boolean sawFeature = false;
+        boolean aborted = false;
+        @Nullable String lastReason = null;
         for (int attempt = 0; attempt < TRIAL_ATTEMPTS; attempt++) {
             var feature = SaplingProfiles.select(key.seed(), key.mega(), registry, state.random);
             if (feature == null) continue;
             sawFeature = true;
-            var totals = SaplingCapture.capture(feature, base, state.random);
-            if (totals.isEmpty()) continue;
+            var result = SaplingCapture.captureDetailed(feature, base, state.random);
+            if (result.totals().isEmpty()) {
+                aborted |= result.aborted();
+                lastReason = result.reason();
+                continue;
+            }
             state.support.put(key, new Verdict(true, null));
-            return new Trial(true, true, null, totals);
+            return new Trial(true, true, null, result.totals(), result.aborted());
         }
-        return reject(state, key, sawFeature ? SaplingRejection.SAMPLE_EMPTY : SaplingRejection.NO_FEATURE);
+        SaplingRejection rejection;
+        if (!sawFeature) rejection = SaplingRejection.NO_FEATURE;
+        else if (aborted && lastReason != null && !"budget".equals(lastReason)) rejection = SaplingRejection.SAMPLE_GAP;
+        else rejection = SaplingRejection.SAMPLE_EMPTY;
+        return reject(state, key, rejection, lastReason);
     }
 
-    private static Trial reject(RuntimeState state, Key key, SaplingRejection rejection) {
-        state.support.put(key, new Verdict(false, rejection));
-        ModLog.GENERAL.info("活树苗：{} 无法虚拟种植（{}），已拒绝并不扣种子", key.seed(), rejection);
-        return new Trial(false, true, rejection, null);
+    private static Trial reject(RuntimeState state, Key key, SaplingRejection rejection, @Nullable String reason) {
+        // 临时 / 环境类结论随随机或环境波动，不写缓存 —— 下次种植重新采样，不必退出存档重试；
+        // 原理性拒绝才长期记在实例缓存里。
+        if (!rejection.isTemporary()) {
+            state.support.put(key, new Verdict(false, rejection));
+        }
+        ModLog.GENERAL.info("活树苗：{} 无法虚拟种植（{}）{}，已拒绝并不扣种子",
+            key.seed(), rejection, reason == null ? "" : "，中止：" + reason);
+        return new Trial(false, true, rejection, null, false);
     }
 
     /** 记下试种产出的首份样本（本次不再入队，避免同一次种植采两遍）。 */

@@ -13,9 +13,10 @@ import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
-/** 单株种植和待发余额；模式在冻结时按当前堆叠数选表，交付时按堆叠数乘份额。 */
+/** 单株种植和待发余额；模式在冻结时按当前堆叠数选表，交付时按堆叠数乘份额。
+ *  {@code partial} = 这株来自被中止的残缺采样，仅供 tooltip 提示，不参与收成折算。 */
 public record SaplingPlant(Item seed, Optional<Portion> payment, Phase phase,
-                           List<Portion> pending) {
+                           List<Portion> pending, boolean partial) {
     public enum Phase implements StringRepresentable {
         PLANTED("planted"), SEEDLING("seedling"), MATURE("mature"), HARVEST("harvest"), REFUND("refund");
 
@@ -63,7 +64,8 @@ public record SaplingPlant(Item seed, Optional<Portion> payment, Phase phase,
         BuiltInRegistries.ITEM.byNameCodec().fieldOf("seed").forGetter(SaplingPlant::seed),
         Portion.CODEC.optionalFieldOf("payment").forGetter(SaplingPlant::payment),
         StringRepresentable.fromEnum(Phase::values).fieldOf("phase").forGetter(SaplingPlant::phase),
-        Portion.CODEC.listOf().optionalFieldOf("pending", List.of()).forGetter(SaplingPlant::pending)
+        Portion.CODEC.listOf().optionalFieldOf("pending", List.of()).forGetter(SaplingPlant::pending),
+        Codec.BOOL.optionalFieldOf("partial", false).forGetter(SaplingPlant::partial)
     ).apply(i, SaplingPlant::new));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, SaplingPlant> STREAM_CODEC =
@@ -77,8 +79,12 @@ public record SaplingPlant(Item seed, Optional<Portion> payment, Phase phase,
     static final int GROWTH_STAGES = 2;
 
     static SaplingPlant planted(ItemStack seed, boolean paid) {
+        return planted(seed, paid, false);
+    }
+
+    static SaplingPlant planted(ItemStack seed, boolean paid, boolean partial) {
         return new SaplingPlant(seed.getItem(), paid ? Optional.of(new Portion(seed, 1)) : Optional.empty(),
-            Phase.PLANTED, List.of());
+            Phase.PLANTED, List.of(), partial);
     }
 
     /** 0 = 刚种下，1 = 生长中，2 = 已成熟及其后的阶段（收成 / 返还）。 */
@@ -113,7 +119,7 @@ public record SaplingPlant(Item seed, Optional<Portion> payment, Phase phase,
         if (perPlant <= 0 || perPlant > portion.count()) throw new IllegalArgumentException();
         if (portion.count() > perPlant) next.add(new Portion(portion.prototype(), portion.count() - perPlant));
         Phase nextPhase = next.isEmpty() && phase == Phase.HARVEST ? Phase.PLANTED : phase;
-        return new SaplingPlant(seed, payment, nextPhase, next);
+        return new SaplingPlant(seed, payment, nextPhase, next, partial);
     }
 
     /** 取消活化时返还：收成 + 实付苗；返苗流程只退尚未交付的余额。 */
@@ -128,10 +134,10 @@ public record SaplingPlant(Item seed, Optional<Portion> payment, Phase phase,
     SaplingPlant refunded(int index) {
         List<Portion> next = new ArrayList<>(pending);
         next.remove(index);
-        return new SaplingPlant(seed, payment, phase, next);
+        return new SaplingPlant(seed, payment, phase, next, partial);
     }
 
     private SaplingPlant with(Phase next, List<Portion> drops) {
-        return new SaplingPlant(seed, payment, next, drops);
+        return new SaplingPlant(seed, payment, next, drops, partial);
     }
 }

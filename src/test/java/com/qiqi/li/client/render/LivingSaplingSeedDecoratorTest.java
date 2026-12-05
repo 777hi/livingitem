@@ -27,7 +27,7 @@ import com.qiqi.li.living.domain.sapling.SaplingPlant;
 class LivingSaplingSeedDecoratorTest {
 
     private static SaplingPlant plantOf(net.minecraft.world.item.Item seed) {
-        return new SaplingPlant(seed, Optional.empty(), SaplingPlant.Phase.PLANTED, List.of());
+        return new SaplingPlant(seed, Optional.empty(), SaplingPlant.Phase.PLANTED, List.of(), false);
     }
 
     @Test

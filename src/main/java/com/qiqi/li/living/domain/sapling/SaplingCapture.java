@@ -50,21 +50,34 @@ final class SaplingCapture implements InvocationHandler {
     @Nullable
     private String abortReason;
 
+    /** 采样结果：残留方块、是否被中止、中止原因（方法名 / budget / exception）。 */
+    record CaptureResult(Map<BlockState, Long> totals, boolean aborted, @Nullable String reason) {}
+
     static Map<BlockState, Long> capture(ConfiguredFeature<?, ?> feature, BlockState base, RandomSource random) {
-        if (feature.config() instanceof HugeFungusConfiguration config && !config.planted) return Map.of();
+        return captureDetailed(feature, base, random).totals();
+    }
+
+    static CaptureResult captureDetailed(ConfiguredFeature<?, ?> feature, BlockState base, RandomSource random) {
+        if (feature.config() instanceof HugeFungusConfiguration config && !config.planted) {
+            return new CaptureResult(Map.of(), false, null);
+        }
         var capture = new SaplingCapture(base, random);
         var level = (WorldGenLevel) Proxy.newProxyInstance(WorldGenLevel.class.getClassLoader(),
             new Class<?>[]{WorldGenLevel.class}, capture);
         try {
             // 仅允许不需要 ChunkGenerator 的配置；不提供真实生成器作为退路。
-            if (feature.place(level, null, random, BlockPos.ZERO) && !capture.failed) return capture.totals();
+            if (feature.place(level, null, random, BlockPos.ZERO) && !capture.failed) {
+                return new CaptureResult(capture.totals(), false, null);
+            }
+            return new CaptureResult(Map.of(), false, null);
         } catch (Abort ignored) {
-            // 不接受被中止的局部写入。
             ModLog.GENERAL.debug("虚拟采样中止：{}（{}）", feature, capture.abortReason);
+            // 中止前已写入的方块作为残缺样本保留：树体已写出一部分，比整份丢弃更接近真实收成。
+            return new CaptureResult(capture.totals(), true, capture.abortReason);
         } catch (RuntimeException exception) {
             ModLog.GENERAL.debug("Virtual sapling generation failed", exception);
+            return new CaptureResult(Map.of(), true, "exception");
         }
-        return Map.of();
     }
 
     private SaplingCapture(BlockState base, RandomSource random) {

@@ -323,6 +323,7 @@
   自定义容量末行不满时，世界侧红石输出可能漏掉真实边界槽（如 40 槽、9 列木桶的第 40 格向右输出）。
   试玩 jar 与单测同名替身尚未隔离，真实 Storage + Core 组合未验收，不能以替身测试代替。
   108 槽从原先猜测的 9 列对齐到实际 12 列，已有布置的邻接会变，槽内物品不自动重排。
+- ⏳ **精妙存储升级转换后 `portal` / `redstone` 附件迁移实测** —— 流体分支已验证：原版箱升级转 SS 箱后 `fluid` 附件仍挂在条目上、倒水正常。`portal` / `redstone` 容器级附件是否随 BE 迁移尚未单独确认（条目清单在列，但分不清是迁移过来还是转换后重新积累）；需拿对应容器级活物品在升级转换后复测。
 
 3. ✅ **S5 已取消（`D-container-08`）** —— 「容器内物品被 tick」是**活潜影箱的专属逻辑**，
    不是框架的通用能力。框架职责收敛为：tick「方块形态容器」+「实体形态容器」+「玩家背包」
@@ -372,7 +373,7 @@
 3.1 ✅ **大箱子的相位可能各得一份** —— ~~2026-10-20 发现，未修~~ ✅ A6 已修（2026-10-27；2026-10-28 实测通过；2026-11-15 文档结案）。
    现状：`ContainerDrops.otherChestHalf` 判出拆半后，`PhaseDataMigration.clearPhaseOnChestSplit` 在 `BlockDropsEvent` 先清存活半的相位快照，再让被破坏半走迁移；流体同理由 `clearFluidOnChestSplit` 清存活半。旧状态不分摊、不复制，两半按新布局重新锁相。
    守卫：`PhaseDataMigrationChestSplitTest` / `ContainerDataMigrationChestSplitTest`；规则见 `tech/living-power-tech.md` §0 规则 12 与 `tech/living-fluid-tech.md` 拆半条款；真机记录见本文「2026-10-27 审查修复 · 真机复验」A6 项，历史说明见 `archive/changelog.md` 2026-10-27 A6。
-   ⚠️ 边界：`otherChestHalf` 只认原版 `ChestBlock`；第三方双箱容器若出现同类行为，按新 bug 单独立项，不把本条重新打开。
+   ⚠️ 边界：`otherChestHalf` 走 `DoubleChestResolvers` 注册口（原版兜底 + 精妙存储 compat 已注册）；其它第三方双箱未接 resolver 时按新 bug 立项，不把本条重新打开。
 
 3.2 🔮 **客户端入口下沉**（2026-10-20 记）—— `LivingItemClient` 在 `com/qiqi/li/` 根目录，
    引用 7 个 `client/render` 渲染器 ⇒ `check_layers.py` R1 违规（已 `--update-baseline` 显式接受）。

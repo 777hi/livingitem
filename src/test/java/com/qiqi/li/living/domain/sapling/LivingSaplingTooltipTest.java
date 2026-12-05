@@ -174,9 +174,34 @@ class LivingSaplingTooltipTest {
     }
 
     @Test
+    void partialPlantShowsIncompleteHintDuringGrowthAndMature() {
+        var growing = planted(SaplingPlant.planted(new ItemStack(Items.OAK_SAPLING), true, true), 1);
+        assertTrue(tooltip(growing).stream().anyMatch(line -> containsKey(line, "tooltip.livingitem.sapling.partial")));
+
+        var mature = planted(SaplingPlant.planted(new ItemStack(Items.OAK_SAPLING), true, true)
+            .advance().advance(), 1);
+        assertTrue(tooltip(mature).stream().anyMatch(line -> containsKey(line, "tooltip.livingitem.sapling.partial")));
+    }
+
+    @Test
+    void nonPartialPlantHasNoIncompleteHint() {
+        var lines = tooltip(planted(SaplingPlant.planted(new ItemStack(Items.OAK_SAPLING), true), 1));
+        assertFalse(lines.stream().anyMatch(line -> containsKey(line, "tooltip.livingitem.sapling.partial")));
+    }
+
+    @Test
+    void partialHintIsHiddenOnceHarvestStarts() {
+        var harvested = mature(true).freeze(List.of(new SaplingPlant.Portion(new ItemStack(Items.OAK_LOG), 1)));
+        var partial = new SaplingPlant(harvested.seed(), harvested.payment(),
+            SaplingPlant.Phase.HARVEST, harvested.pending(), true);
+        var lines = tooltip(planted(partial, 1));
+        assertFalse(lines.stream().anyMatch(line -> containsKey(line, "tooltip.livingitem.sapling.partial")));
+    }
+
+    @Test
     void tooltipKeysExistInBothLanguages() throws IOException {
         var keys = List.of("title", "seed", "mega", "need_mega", "progress", "mature",
-            "pending", "refund_pending", "refund_empty", "more");
+            "pending", "refund_pending", "refund_empty", "more", "partial");
         for (String language : List.of("zh_cn", "en_us")) {
             try (var stream = getClass().getResourceAsStream("/assets/living_item/lang/" + language + ".json")) {
                 assertNotNull(stream);

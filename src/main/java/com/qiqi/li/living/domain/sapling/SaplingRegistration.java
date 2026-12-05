@@ -89,7 +89,7 @@ public final class SaplingRegistration {
             return;
         }
         boolean paid = !player.isCreative();
-        SaplingPlant data = SaplingPlant.planted(seed, paid);
+        SaplingPlant data = SaplingPlant.planted(seed, paid, trial.partial());
         if (payAndCommit(player, target, before, seed, paid ? before.getCount() : 0, data)) {
             if (trial.totals() != null) {
                 // 试种已经采过一份，直接记账，不再入队 —— 否则同一次种植要采两遍。

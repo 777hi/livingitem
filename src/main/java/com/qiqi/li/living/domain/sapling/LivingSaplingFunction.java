@@ -169,6 +169,11 @@ public final class LivingSaplingFunction implements LivingItemFunction {
                 }
             }
         }
+        if (data.partial() && (data.phase() == SaplingPlant.Phase.PLANTED
+                || data.phase() == SaplingPlant.Phase.SEEDLING
+                || data.phase() == SaplingPlant.Phase.MATURE)) {
+            add.accept(Component.translatable("tooltip.livingitem.sapling.partial").withStyle(ChatFormatting.YELLOW));
+        }
     }
 
     /** 待收获 / 待退回摘要：按当前堆叠数折算总量，最多列 4 种，余下只报种数。 */
@@ -303,7 +308,7 @@ public final class LivingSaplingFunction implements LivingItemFunction {
         if (!(level instanceof ServerLevel server) || player == null) return false;
         int count = stack.getCount();
         SaplingPlant terminal = new SaplingPlant(data.seed(), java.util.Optional.empty(),
-            SaplingPlant.Phase.REFUND, drops);
+            SaplingPlant.Phase.REFUND, drops, data.partial());
         setPlant(stack, terminal);
         while (!terminal.pending().isEmpty()) {
             var portion = terminal.pending().getFirst();

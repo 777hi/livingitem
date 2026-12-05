@@ -34,16 +34,17 @@ import com.qiqi.li.living.interaction.InteractionRegistry;
  * {@link LivingSaplingFunction#checkPlant} —— 与 {@code can_plant_sapling} 谓词是同一份判据，
  * 不另写一套，避免「提示说能种、点下去没反应」这类两边漂移。</p>
  *
- * <p><b>黑名单优先</b>：服务端已经判定种不出来的种子（{@code SaplingUnsupportedPacket}）只显示
- * 那一行红字 —— 那颗种子连采样都过不了，再按土壤/数量推测只会让提示时有时无。</p>
+ * <p><b>拒绝优先</b>：服务端已经判定种不出来的种子（{@code SaplingUnsupportedPacket}）只显示
+ * 那一行红字 —— 那颗种子采样没过，再按土壤/数量推测只会让提示时有时无。</p>
  */
 public final class SaplingHint {
 
     /** 服务端判定种不出来的种子 → 理由；离开世界时清空。 */
     private static final Map<Item, SaplingRejection> UNSUPPORTED = new ConcurrentHashMap<>();
 
-    /** 临时提示（队列忙之类）→ 过期时间戳。只显示几秒，**不进黑名单**。 */
-    private static final Map<Item, Long> TRANSIENT = new ConcurrentHashMap<>();
+    /** 临时提示（队列忙 / 采样为空 / 代理缺口）→ 拒绝理由 + 过期时间戳。只显示几秒，**不进黑名单**。 */
+    private record Transient(SaplingRejection rejection, long until) {}
+    private static final Map<Item, Transient> TRANSIENT = new ConcurrentHashMap<>();
     private static final long TRANSIENT_MS = 4000;
 
     private SaplingHint() {}
@@ -51,9 +52,9 @@ public final class SaplingHint {
     public static void markUnsupported(Item seed, SaplingRejection rejection) {
         if (seed == null) return;
         SaplingRejection reason = rejection == null ? SaplingRejection.SAMPLE_EMPTY : rejection;
-        if (reason == SaplingRejection.QUEUE_BUSY) {
-            // 「忙」是环境状态，不是这颗种子的属性：过期即忘，否则忙一次就永久标死。
-            TRANSIENT.put(seed, System.currentTimeMillis() + TRANSIENT_MS);
+        if (reason.isTemporary()) {
+            // 临时 / 环境类：结论随随机或环境波动，过期即忘，不长标红；否则一次采样失败会把种子永久标死。
+            TRANSIENT.put(seed, new Transient(reason, System.currentTimeMillis() + TRANSIENT_MS));
             return;
         }
         UNSUPPORTED.put(seed, reason);
@@ -137,12 +138,12 @@ public final class SaplingHint {
 
     @Nullable
     private static SaplingRejection liveTransient(Item item) {
-        Long until = TRANSIENT.get(item);
-        if (until == null) return null;
-        if (until < System.currentTimeMillis()) {
-            TRANSIENT.remove(item, until);
+        Transient entry = TRANSIENT.get(item);
+        if (entry == null) return null;
+        if (entry.until() < System.currentTimeMillis()) {
+            TRANSIENT.remove(item, entry);
             return null;
         }
-        return SaplingRejection.QUEUE_BUSY;
+        return entry.rejection();
     }
 }

@@ -835,7 +835,7 @@ private final IdentityHashMap<IItemHandler, Boolean> reusableHandlerMap = new Id
 private final Set<String> reusableKeySet = new HashSet<>();
 ```
 
-`findDoubleChestPositions()` 方法通过 `ChestBlock.TYPE` 属性检测大箱子，返回 LEFT 和 RIGHT 两半的位置，用于构建包含两个坐标的 ContainerKey。
+双箱半位查找走 `DoubleChestResolvers` 注册口（原版兜底判 `ChestBlock.TYPE`，第三方双箱由 compat resolver 提供），返回 LEFT 在前的有序两半位置，用于构建包含两个坐标的 ContainerKey。
 
 ### 3.4 进程级 static 缓存的生命周期（F-2，2026-10-05）
 

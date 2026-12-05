@@ -83,6 +83,15 @@ class SaplingPlantTest {
     }
 
     @Test
+    void legacyWithoutPartialFieldDefaultsToNotPartial() {
+        var legacy = JsonParser.parseString("""
+            {"seed":"minecraft:oak_sapling","phase":"planted","pending":[]}
+            """);
+        var parsed = SaplingPlant.CODEC.parse(JsonOps.INSTANCE, legacy).getOrThrow();
+        assertFalse(parsed.partial());
+    }
+
+    @Test
     void stochasticRoundingAndRetentionDoNotTurnAValidHarvestIntoEmpty() {
         var state = Blocks.OAK_LEAVES.defaultBlockState();
         var random = mock(RandomSource.class);

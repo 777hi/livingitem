@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -184,7 +185,7 @@ class SaplingHintTest {
     void alreadyPlanted_showsExistingSeed() {
         ItemStack base = livingBase();
         base.set(SaplingComponents.PLANT.get(), new SaplingPlant(
-            Items.OAK_SAPLING, Optional.empty(), SaplingPlant.Phase.PLANTED, List.of()));
+            Items.OAK_SAPLING, Optional.empty(), SaplingPlant.Phase.PLANTED, List.of(), false));
 
         List<Component> lines = SaplingHint.tryBuildLines(livingSeed(Items.OAK_SAPLING, 2), base);
 
@@ -230,6 +231,29 @@ class SaplingHintTest {
         lines = SaplingHint.tryBuildLines(livingSeed(Items.OAK_SAPLING, 2), livingBase());
         assertNotNull(lines);
         assertEquals("hint.livingitem.sapling.title", key(lines.get(0)));
+    }
+
+    @Test
+    @DisplayName("采样类拒绝走临时提示，不进长期黑名单")
+    void sampleRejectionGoesTransientNotBlacklist() throws ReflectiveOperationException {
+        SaplingHint.markUnsupported(Items.OAK_SAPLING, SaplingRejection.SAMPLE_GAP);
+        assertFalse(unsupportedMap().containsKey(Items.OAK_SAPLING), "采样类拒绝不长标红");
+        List<Component> lines = SaplingHint.tryBuildLines(livingSeed(Items.OAK_SAPLING, 2), livingBase());
+        assertNotNull(lines, "当下仍要给出拒绝理由");
+    }
+
+    @Test
+    @DisplayName("原理类拒绝进长期黑名单")
+    void permanentRejectionGoesBlacklist() throws ReflectiveOperationException {
+        SaplingHint.markUnsupported(Items.OAK_SAPLING, SaplingRejection.UNREADABLE);
+        assertTrue(unsupportedMap().containsKey(Items.OAK_SAPLING));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<Item, SaplingRejection> unsupportedMap() throws ReflectiveOperationException {
+        Field field = SaplingHint.class.getDeclaredField("UNSUPPORTED");
+        field.setAccessible(true);
+        return (Map<Item, SaplingRejection>) field.get(null);
     }
 
     @Test

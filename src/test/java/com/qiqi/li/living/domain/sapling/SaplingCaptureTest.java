@@ -68,47 +68,55 @@ class SaplingCaptureTest {
             level.setBlock(BlockPos.ZERO, Blocks.OAK_LOG.defaultBlockState(), 3);
             return false;
         }).isEmpty());
-        var reached = new AtomicBoolean();
-        assertTrue(capture(level -> {
+    }
+
+    @Test
+    void abortedCaptureKeepsResidualBlocksAsPartialSample() {
+        var result = captureDetailed(level -> {
             level.setBlock(BlockPos.ZERO, Blocks.OAK_LOG.defaultBlockState(), 3);
-            assertThrows(RuntimeException.class, level::getLevel);
-            reached.set(true);
+            level.getLevel();
             return true;
-        }).isEmpty());
-        assertTrue(reached.get());
+        });
+        assertTrue(result.aborted());
+        assertEquals(1L, result.totals().getOrDefault(Blocks.OAK_LOG.defaultBlockState(), 0L),
+            "中止前已写出的树体作为残缺样本保留");
     }
 
     @Test
     void extentAndVolumeThrowAtWriteBeforeFeatureCanFinalizeShape() {
         var reachedFinalization = new AtomicBoolean();
         int edge = SaplingCapture.HORIZONTAL_LIMIT;
-        assertTrue(capture(level -> {
+        var first = captureDetailed(level -> {
             level.setBlock(new BlockPos(-edge, 0, -edge), Blocks.OAK_LOG.defaultBlockState(), 3);
             level.setBlock(new BlockPos(edge, 8, edge), Blocks.AIR.defaultBlockState(), 3);
             reachedFinalization.set(true);
             return true;
-        }).isEmpty());
+        });
+        assertTrue(first.aborted());
         assertFalse(reachedFinalization.get());
-        assertTrue(capture(level -> {
+        var second = captureDetailed(level -> {
             level.setBlock(BlockPos.ZERO, Blocks.OAK_LOG.defaultBlockState(), 3);
             level.setBlock(new BlockPos(Integer.MIN_VALUE, 0, 0), Blocks.OAK_LOG.defaultBlockState(), 3);
             return true;
-        }).isEmpty());
+        });
+        assertTrue(second.aborted());
     }
 
     @Test
     void sameCoordinateCannotBypassReadOrWriteBudgets() {
-        assertTrue(capture(level -> {
+        var read = captureDetailed(level -> {
             level.setBlock(BlockPos.ZERO, Blocks.OAK_LOG.defaultBlockState(), 3);
             for (int i = 0; i <= SaplingCapture.MAX_READS; i++) level.getBlockState(BlockPos.ZERO);
             return true;
-        }).isEmpty());
-        assertTrue(capture(level -> {
+        });
+        assertTrue(read.aborted());
+        var write = captureDetailed(level -> {
             for (int i = 0; i <= SaplingCapture.MAX_WRITES; i++) {
                 level.setBlock(BlockPos.ZERO, Blocks.OAK_LOG.defaultBlockState(), 3);
             }
             return true;
-        }).isEmpty());
+        });
+        assertTrue(write.aborted());
     }
 
     private static Map<BlockState, Long> capture(Function<WorldGenLevel, Boolean> placement) {
@@ -116,6 +124,14 @@ class SaplingCaptureTest {
     }
 
     private static Map<BlockState, Long> capture(Function<WorldGenLevel, Boolean> placement, BlockState base) {
+        return captureDetailed(placement, base).totals();
+    }
+
+    private static SaplingCapture.CaptureResult captureDetailed(Function<WorldGenLevel, Boolean> placement) {
+        return captureDetailed(placement, Blocks.DIRT.defaultBlockState());
+    }
+
+    private static SaplingCapture.CaptureResult captureDetailed(Function<WorldGenLevel, Boolean> placement, BlockState base) {
         var feature = new Feature<NoneFeatureConfiguration>(NoneFeatureConfiguration.CODEC) {
             @Override
             public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> context) {
@@ -123,6 +139,7 @@ class SaplingCaptureTest {
                 return placement.apply(context.level());
             }
         };
-        return SaplingCapture.capture(new ConfiguredFeature<>(feature, NoneFeatureConfiguration.INSTANCE), base, RandomSource.create(8));
+        return SaplingCapture.captureDetailed(new ConfiguredFeature<>(feature, NoneFeatureConfiguration.INSTANCE),
+            base, RandomSource.create(8));
     }
 }

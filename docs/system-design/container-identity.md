@@ -10,7 +10,7 @@
 > ① viewer 匹配从「`Container` 实例集合」整体切到**位置口径** ⇒ `isViewing(Collection<Container>)` /
 >    `ownsContainer` **已删除**，位置解析收敛到 `MenuSlotOwners`；
 > ② 解析入口从 `ContainerContexts` 迁到 **`MenuSlotOwners`**（两级：结构化 + 注册口）；
-> ③ 新增**实体宿主**（船 / 矿车 / 带箱驴骡）—— 身份是 **UUID** 不是位置，见 §2.1。
+> ③ 新增**实体宿主**（船 / 矿车 / 带箱驴骡）—— 身份是 **UUID** 不是位置，见 §2.2。
 >
 > 收编方案与拍板记录在
 > [archive/infrastructure-refactoring-plan.md §2.1-Q6](../archive/infrastructure-refactoring-plan.md)。
@@ -22,7 +22,8 @@
 
 - [1. 问题：多方块容器没有统一身份句柄](#1-问题多方块容器没有统一身份句柄)
 - [2. 共享内核：`ContainerContexts`](#2-共享内核containercontexts)
-  - [2.1 实体宿主：身份是 UUID，菜单解析天然结构化](#21-实体宿主身份是-uuid菜单解析天然结构化)
+  - [2.1 双箱半位解析注册口（`DoubleChestResolvers`）](#21-双箱半位解析注册口doublechestresolvers)
+  - [2.2 实体宿主：身份是 UUID，菜单解析天然结构化](#22-实体宿主身份是-uuid菜单解析天然结构化)
 - [3. 消费者清单（8 + 客户端 1）](#3-消费者清单8--客户端-1)
 - [4. 收编的通用教训（写别的消费者之前先读）](#4-收编的通用教训写别的消费者之前先读)
 - [5. 已知缺口](#5-已知缺口)
@@ -104,7 +105,16 @@
 > `LivingItemSlotWrapperAccessor` 访问 —— 若 common 包的 `ContainerContexts` 引用它，**专用服务端**加载时会崩。
 > 故客户端解析被迫分居 `client/util/`，逻辑同属「槽位 ↔ 容器身份」收敛。
 
-### 2.1 实体宿主：身份是 UUID，菜单解析天然结构化
+### 2.1 双箱半位解析注册口（`DoubleChestResolvers`）
+
+双箱两半位置查找不硬编码原版 `ChestBlock`：核心只定义注册口，联动模块注册自己的解析器，原版箱子由内置兜底。
+
+- **Resolver 两方法**：`halves(level, pos)` 返回有序两半（LEFT 在前），非双箱空列表；`otherHalf(broken)` 返回被破坏半箱的存活另一半，单箱 / 非双箱 `null`。
+- **胜出口径**：按注册顺序问，首个非空胜出；全空回落内置 `VanillaChestResolver`（判 `ChestBlock.TYPE`，SINGLE 返回空）。
+- **复用点统一走该口**：扫描合并、跨箱传输候选邻居面、viewer 位置集合、拆半附件清理；`DoubleChestPositions.find` / `ContainerDrops.otherChestHalf` 是薄委托。
+- **分层约束**：核心不引用第三方类型；第三方双箱（如精妙存储拼合大箱）由 compat 层注册 resolver，BE 按类名判定。测试夹具 `clearForTest()`。
+
+### 2.2 实体宿主：身份是 UUID，菜单解析天然结构化
 
 方块容器的身份 = **位置**；实体容器的身份 = **`entity_<uuid>`**（`D-container-10`）。
 
@@ -128,7 +138,7 @@
 
 | # | 消费者 | 边界带需求 | 现状 |
 |---|---|---|---|
-| 1 | `DoubleChestPositions.java` | 位置级找伙伴（LEFT/RIGHT 规范序）| 保留（`resolve` 复用）|
+| 1 | `DoubleChestPositions.java` | 位置级找伙伴（LEFT/RIGHT 规范序）；薄委托 `DoubleChestResolvers` 注册口 | 保留（`resolve` 复用）|
 | 2 | `ContainerRuntimeCache.java` `isViewingContainer` | 查看者匹配（遥测）| ✅ **位置口径** → `ContainerContexts.isViewingPositions` |
 | 3 | `FluidFlowServerSync.java` `isViewingContainer` | 查看者匹配（流体渲染）| ✅ **位置口径** → `ContainerContexts.isViewingPositions` |
 | 4 | `LivingBucketInteractSupport.java` `compoundContext` | 汲/倒反查活流体数据 | ✅ 改薄委托 → `ContainerContexts.resolve` |
