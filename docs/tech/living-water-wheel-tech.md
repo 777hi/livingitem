@@ -424,7 +424,7 @@ if (ctx.getAssociatedBlockEntities().isEmpty() && ctx.getInventory() != null) {
 }
 
 // 3. 实体容器（船 / 矿车 / 生物背包 / 掉落物）：AtEntity 是自己的位置 ⇒ 直接注入（不设门，D-container-25）
-// 4. 物品形态（活背包）：开关开启时借宿主锚点（GameplayConfig.waterWheelUsesHostAnchor，默认关）
+// 4. 物品形态（活背包）：开关开启时借宿主锚点（GameplayConfig.waterWheelUsesHostAnchor，默认开）
 ```
 
 **判断条件**：无关联 BE 且 inventory 不为空 ⇒ 玩家脚底；无关联 BE 且 inventory 为空 ⇒

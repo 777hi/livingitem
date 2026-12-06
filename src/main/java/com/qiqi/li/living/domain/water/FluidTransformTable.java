@@ -1,6 +1,7 @@
 package com.qiqi.li.living.domain.water;
 
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -105,7 +106,14 @@ public final class FluidTransformTable {
     private FluidTransformTable() {}
 
     public static void init(Path dir) {
-        configDir = dir;
+        configDir = dir == null ? null : dir.resolve("living_item");
+        if (configDir != null) {
+            try {
+                Files.createDirectories(configDir);
+            } catch (IOException e) {
+                LivingItemManager.LOGGER.error("Failed to create fluid transform config directory", e);
+            }
+        }
     }
 
     /**

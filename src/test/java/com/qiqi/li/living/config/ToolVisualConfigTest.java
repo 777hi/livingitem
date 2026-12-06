@@ -62,4 +62,21 @@ class ToolVisualConfigTest {
         assertDoesNotThrow(() -> ToolVisualConfig.resetForTest());
         assertEquals(6, ToolVisualConfig.pulseTicks());
     }
+
+    @Test
+    @DisplayName("测试钩子也走限幅：越界值不会绕过 defineInRange")
+    void applyForTestClampsOutOfRangeValues() {
+        ToolVisualConfig.applyForTest(-5, 999, -1F, 0, 999, -1F, 0, -1F, -1F);
+
+        assertEquals(ToolVisualConfig.MIN_PULSE_TICKS, ToolVisualConfig.pulseTicks());
+        assertEquals(ToolVisualConfig.MAX_ATTACK_RING_TICKS, ToolVisualConfig.attackRingTicks());
+        assertEquals(ToolVisualConfig.MIN_PULSE_SCALE, ToolVisualConfig.pulseScale(), 1.0E-6F);
+        assertEquals(ToolVisualConfig.MIN_SPIN_PERIOD, ToolVisualConfig.spinPeriodMin());
+        assertEquals(ToolVisualConfig.MAX_SPIN_PERIOD_MAX, ToolVisualConfig.spinPeriodMax());
+        assertEquals(ToolVisualConfig.MIN_SPIN_PERIOD_DIVISOR, ToolVisualConfig.spinPeriodDivisor(), 1.0E-6F);
+        assertEquals(ToolVisualConfig.MIN_RETURN_TICKS, ToolVisualConfig.returnTicks());
+        assertEquals(ToolVisualConfig.MIN_RING_RADIUS_MAX, ToolVisualConfig.ringRadiusMax(), 1.0E-6F);
+        assertEquals(ToolVisualConfig.MIN_RING_RADIUS_HALF_SATURATION,
+            ToolVisualConfig.ringRadiusHalfSaturation(), 1.0E-6F);
+    }
 }

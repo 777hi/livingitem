@@ -188,7 +188,7 @@ public class BeaconFunction implements LivingItemFunction {
      * 本次要用的锚点 —— <b>「宿主是谁」只问一次，取点与分派共用它</b>。
      *
      * <p>容器自己的锚点；物品形态自己没有 ⇒ 玩法开关打开时借宿主的
-     * （{@code GameplayConfig#beaconUsesHostAnchor()}，默认关）。</p>
+     * （{@code GameplayConfig#beaconUsesHostAnchor()}，默认开）。</p>
      *
      * <p>⭐ 2026-10-25：抽出本方法是为了让 {@link #resolveHostPosition}（取点）与
      * {@link #tick} 里的宿主分派用<b>同一个</b>锚点。此前分派绕回去问

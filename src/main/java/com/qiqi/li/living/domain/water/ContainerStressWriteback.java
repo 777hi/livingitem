@@ -41,7 +41,7 @@ public final class ContainerStressWriteback implements ContainerTickHook {
         }
 
         // 无 BE、无玩家背包：实体容器用自己的位置（含掉落物）—— 与方块容器同判，不设门；
-        // 物品形态（活背包）没有自己的位置 ⇒ 借宿主锚点 —— **玩法开关，默认关**（D-container-16）。
+        // 物品形态（活背包）没有自己的位置 ⇒ 借宿主锚点 —— **玩法开关，默认开**（D-container-16）。
         // 关掉时算出的应力只显示在 tooltip，不进入 Create 网络（tooltip 显示的是理论产能，
         // 与「有没有接上网络」无关，所以这不矛盾）。
         if (ctx.getAssociatedBlockEntities().isEmpty() && ctx.getInventory() == null) {
@@ -59,7 +59,7 @@ public final class ContainerStressWriteback implements ContainerTickHook {
 
     /**
      * 无 BE、无玩家背包时的锚点：实体容器 ⇒ 自己的位置（{@code getAnchor()}，含掉落物）；
-     * 物品形态（活背包）⇒ 借宿主锚点（{@code host_anchor.water_wheel}，默认关）。
+     * 物品形态（活背包）⇒ 借宿主锚点（{@code host_anchor.water_wheel}，默认开）。
      *
      * <p>口径：自己的位置直接用，借来的位置才要开关（D-container-25）。
      * 取点仍由调用方定：{@code StressOutputManager#apply} 内部取 {@code pos.below()}。</p>

@@ -39,7 +39,7 @@ class FluidTransformTableTest {
     }
 
     private void writeUserFile(String json) throws Exception {
-        Files.writeString(tempDir.resolve("fluid_transforms.json"), json);
+        Files.writeString(tempDir.resolve("living_item").resolve("fluid_transforms.json"), json);
     }
 
     // ── 1. 内置数据 ──────────────────────────────────────────

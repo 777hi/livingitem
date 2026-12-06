@@ -382,5 +382,21 @@
   "living_item.configuration.tool_visual.ring_radius_max": "环半径上限（格）",
   "living_item.configuration.tool_visual.ring_radius_max.tooltip": "背后环/挖掘环/攻击环共用的半径渐近上限。默认 1.77。公式：半径 = 上限 × 数量 ÷ (数量 + 半饱和数量)。",
   "living_item.configuration.tool_visual.ring_radius_half_saturation": "环半径半饱和数量",
-  "living_item.configuration.tool_visual.ring_radius_half_saturation.tooltip": "物品数达到该值时环半径为上限的一半。默认 21；越大起步越紧凑、随数量铺开的区间越长。"
+  "living_item.configuration.tool_visual.ring_radius_half_saturation.tooltip": "物品数达到该值时环半径为上限的一半。默认 21；越大起步越紧凑、随数量铺开的区间越长。",
+  "living_item.configuration.host_anchor": "宿主锚点玩法开关",
+  "living_item.configuration.host_anchor.tooltip": "【玩法开关】活背包里的活物品能不能借用宿主的位置。宿主 = 活背包所在的地方（玩家身上 / 箱子 / 实体容器）。默认全开，关闭属于保守玩法。",
+  "living_item.configuration.host_anchor.tnt": "活 TNT 借宿主位置",
+  "living_item.configuration.host_anchor.tnt.tooltip": "开启后炸在宿主处；关闭时引信走完熄灭，挪到别处也不会自爆。",
+  "living_item.configuration.host_anchor.water_wheel": "活水车借宿主位置",
+  "living_item.configuration.host_anchor.water_wheel.tooltip": "开启后向宿主位置输出应力。",
+  "living_item.configuration.host_anchor.tool_and_weapon": "活工具 / 活武器借宿主位置",
+  "living_item.configuration.host_anchor.tool_and_weapon.tooltip": "开启后用宿主位置干活。",
+  "living_item.configuration.host_anchor.beacon": "活信标借宿主位置",
+  "living_item.configuration.host_anchor.beacon.tooltip": "开启后用宿主位置开光。",
+  "living_item.configuration.host_anchor.portal": "活地狱门借宿主位置",
+  "living_item.configuration.host_anchor.portal.tooltip": "开启后借用宿主位置；关闭或宿主无位置时不能点燃，已有门熄灭。",
+  "living_item.configuration.battle": "大战僵尸调试",
+  "living_item.configuration.battle.tooltip": "【大战僵尸调试】活不祥之瓶驱动战场（spike）。",
+  "living_item.configuration.battle.near_arena_debug": "战场建在容器附近高空",
+  "living_item.configuration.battle.near_arena_debug.tooltip": "调试：瓶驱动战场建在容器附近高空（而非定案远场坐标），便于透过容器界面观察。"
 }

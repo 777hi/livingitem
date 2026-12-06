@@ -382,5 +382,21 @@
   "living_item.configuration.tool_visual.ring_radius_max": "Ring radius cap (blocks)",
   "living_item.configuration.tool_visual.ring_radius_max.tooltip": "Asymptotic radius shared by back / digging / attack rings. Default 1.77. Radius = cap * count / (count + half-saturation).",
   "living_item.configuration.tool_visual.ring_radius_half_saturation": "Ring radius half-saturation count",
-  "living_item.configuration.tool_visual.ring_radius_half_saturation.tooltip": "Item count at which the ring reaches half the cap. Default 21; larger = tighter start and longer spread."
+  "living_item.configuration.tool_visual.ring_radius_half_saturation.tooltip": "Item count at which the ring reaches half the cap. Default 21; larger = tighter start and longer spread.",
+  "living_item.configuration.host_anchor": "Host-anchor gameplay switches",
+  "living_item.configuration.host_anchor.tooltip": "Whether living items in a living backpack may borrow the host position. Host = where the backpack is (player / chest / entity container). All on by default; turn items off for conservative behavior.",
+  "living_item.configuration.host_anchor.tnt": "Living TNT borrows host position",
+  "living_item.configuration.host_anchor.tnt.tooltip": "When on, it explodes at the host; when off, the fuse burns out and the TNT will not detonate even if moved.",
+  "living_item.configuration.host_anchor.water_wheel": "Living water wheel borrows host position",
+  "living_item.configuration.host_anchor.water_wheel.tooltip": "When on, it outputs stress at the host position.",
+  "living_item.configuration.host_anchor.tool_and_weapon": "Living tools / weapons borrow host position",
+  "living_item.configuration.host_anchor.tool_and_weapon.tooltip": "When on, they work from the host position.",
+  "living_item.configuration.host_anchor.beacon": "Living beacon borrows host position",
+  "living_item.configuration.host_anchor.beacon.tooltip": "When on, it projects its aura from the host position.",
+  "living_item.configuration.host_anchor.portal": "Living portal borrows host position",
+  "living_item.configuration.host_anchor.portal.tooltip": "When on, it borrows the real host position; when off or without a usable position, the portal cannot ignite and existing portals go dark.",
+  "living_item.configuration.battle": "Battle-with-zombies debug",
+  "living_item.configuration.battle.tooltip": "Battle driven by a living ominous bottle (spike).",
+  "living_item.configuration.battle.near_arena_debug": "Arena above nearby container",
+  "living_item.configuration.battle.near_arena_debug.tooltip": "Debug: build the bottle-driven arena high above a nearby container instead of the fixed far-field coordinates, so it can be watched through the container screen."
 }

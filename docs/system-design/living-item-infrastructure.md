@@ -1120,7 +1120,7 @@ public static ContainerRule findOrGenerateRule(int containerSize) {
 
 | 文件 | 内容 | 格式 |
 |------|------|------|
-| `config/living_item/container_rules.json` | 玩家差异（`rules` + `removed`） | v2 |
+| `config/living_item/container_rules.json` | 玩家差异（`rules` + `removed` + `contentRetaining`） | v3 |
 | `config/living_item/exported_rules.json` | **全量生效规则快照**（不含 `removed`） | v1，与内置资源**逐字段一致** |
 
 ```

@@ -19,6 +19,9 @@ import javax.annotation.Nullable;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.annotations.SerializedName;
 import com.qiqi.li.living.api.LivingItemActivation.Via;
 
@@ -71,9 +74,16 @@ public final class ActivationRuleConfig {
     private static final String CONFIG_FILE = "activation_rules.json";
     private static final String BUNDLED_RESOURCE = "/assets/living_item/" + CONFIG_FILE;
     private static final int CONFIG_VERSION = 1;
+    private static final Set<String> TOP_LEVEL_KEYS = Set.of("version", "default", "rules", "options", "removed");
+    private static final Set<String> RULE_KEYS = Set.of("item", "tag", "namespace", "activate", "deactivate", "via");
+    private static final Set<String> OPTION_KEYS = Set.of("denyUnclaimed");
 
     /** 有效动作（低层：内置，高层：玩家覆盖 / 新增） */
     private static final List<RuleEntry> RULES = new ArrayList<>();
+    /** 玩家新增 / 覆盖的规则（保留文件内顺序）—— save() 只写这批，不回写内置。 */
+    private static final List<RuleEntry> USER_RULES = new ArrayList<>();
+    /** 内置规则的选择器：玩家规则只替换这批，同文件内重复仍保持先到先得。 */
+    private static final Set<String> BUNDLED_SELECTORS = new LinkedHashSet<>();
     private static Action defaultAction = Action.ALLOW;
     /**
      * ⚠️ 默认 {@code false}：<b>默认行为不可动</b> ——
@@ -101,6 +111,8 @@ public final class ActivationRuleConfig {
      */
     public static void load() {
         RULES.clear();
+        USER_RULES.clear();
+        BUNDLED_SELECTORS.clear();
         REMOVED.clear();
         defaultAction = Action.ALLOW;
         denyUnclaimed = false;
@@ -111,8 +123,19 @@ public final class ActivationRuleConfig {
         if (userFile != null && Files.exists(userFile)) {
             try (Reader reader = new InputStreamReader(
                     new FileInputStream(userFile.toFile()), StandardCharsets.UTF_8)) {
-                ConfigData data = GSON.fromJson(reader, ConfigData.class);
-                if (data != null) applyUserData(data);
+                ConfigData data = parseConfig(JsonParser.parseReader(reader).getAsJsonObject(), "user");
+                if (data == null) return;
+                if (data.version < 1 || data.version > CONFIG_VERSION) {
+                    LivingItemManager.LOGGER.warn(
+                        "[activation-rules/user] Unsupported version {} (expected 1..{}); ignoring user file",
+                        data.version, CONFIG_VERSION);
+                } else {
+                    if (data.version != CONFIG_VERSION) {
+                        LivingItemManager.LOGGER.warn(
+                            "[activation-rules/user] Older version {} loaded with current defaults", data.version);
+                    }
+                    applyUserData(data);
+                }
             } catch (Exception e) {
                 LivingItemManager.LOGGER.error("Failed to load user activation rule config", e);
             }
@@ -199,7 +222,7 @@ public final class ActivationRuleConfig {
                 return;
             }
             try (var reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
-                apply(GSON.fromJson(reader, ConfigData.class), source);
+                apply(parseConfig(JsonParser.parseReader(reader).getAsJsonObject(), source), source);
             }
         } catch (Exception e) {
             LivingItemManager.LOGGER.error("Failed to load activation rules from {}", source, e);
@@ -211,8 +234,8 @@ public final class ActivationRuleConfig {
         if (data.removed != null) {
             for (String sel : data.removed) {
                 if (sel == null || sel.isBlank()) continue;
-                RuleEntry r = findBySelector(sel);
-                if (r != null) RULES.remove(r);
+                RULES.removeIf(r -> sel.equals(r.selector));
+                USER_RULES.removeIf(r -> sel.equals(r.selector));
                 REMOVED.add(sel);
             }
         }
@@ -238,7 +261,7 @@ public final class ActivationRuleConfig {
             return false;                                  // 选择器不合法
         }
         Action action = allow ? Action.ALLOW : Action.DENY;
-        RuleEntry r = findBySelector(selector);
+        RuleEntry r = findUserRule(selector);
         boolean isNew = r == null;
         if (isNew) {
             r = new RuleEntry();
@@ -246,7 +269,10 @@ public final class ActivationRuleConfig {
         }
         if (activate) r.activate = action; else r.deactivate = action;
         if (via != null && !via.isEmpty()) r.viaSet = EnumSet.copyOf(via);
-        if (isNew) RULES.add(r);
+        if (isNew) {
+            USER_RULES.add(r);
+            if (BUNDLED_SELECTORS.contains(selector)) replaceBundled(r); else RULES.add(r);
+        }
         REMOVED.remove(selector);                          // 重新加回来 ⇒ 取消先前的删除记录
         return isNew;
     }
@@ -257,11 +283,25 @@ public final class ActivationRuleConfig {
      * @return 是否确有变化（删掉了已有规则，或新记录了一条删除）
      */
     public static boolean remove(String selector) {
-        RuleEntry r = findBySelector(selector);
-        boolean had = r != null;
-        if (r != null) RULES.remove(r);
+        boolean hadUser = USER_RULES.removeIf(r -> selector.equals(r.selector));
+        boolean hadEffective = RULES.removeIf(r -> selector.equals(r.selector));
         boolean recorded = REMOVED.add(selector);
-        return had || recorded;
+        return hadUser || hadEffective || recorded;
+    }
+
+    private static RuleEntry findUserRule(String selector) {
+        for (RuleEntry r : USER_RULES) {
+            if (selector.equals(r.selector)) return r;
+        }
+        return null;
+    }
+
+    /** 玩家规则只替换内置同名条目；同文件内的重复玩家规则保持先到先得。 */
+    private static void replaceBundled(RuleEntry r) {
+        if (!BUNDLED_SELECTORS.contains(r.selector)) return;
+        RuleEntry old = findBySelector(r.selector);
+        int index = old == null ? -1 : RULES.indexOf(old);
+        if (index >= 0) RULES.set(index, r); else RULES.add(r);
     }
 
     /** 逐条描述当前生效规则（供 {@code /livingitem activation list}）。 */
@@ -291,18 +331,8 @@ public final class ActivationRuleConfig {
         data.options = new Options();
         data.options.denyUnclaimed = denyUnclaimed;
         data.rules = new ArrayList<>();
-        for (RuleEntry r : RULES) {
-            RawRule raw = new RawRule();
-            if (r.itemId != null) raw.item = r.selector;
-            else if (r.itemTag != null) raw.tag = r.selector;
-            else raw.namespace = r.namespace;
-            raw.activate = r.activate == null ? null : r.activate.name().toLowerCase();
-            raw.deactivate = r.deactivate == null ? null : r.deactivate.name().toLowerCase();
-            if (r.viaSet != null) {
-                raw.via = new ArrayList<>();
-                for (Via v : r.viaSet) raw.via.add(v.name().toLowerCase());
-            }
-            data.rules.add(raw);
+        for (RuleEntry r : USER_RULES) {
+            data.rules.add(toRaw(r));
         }
         data.removed = new ArrayList<>(REMOVED);
         try {
@@ -315,6 +345,20 @@ public final class ActivationRuleConfig {
         } catch (IOException e) {
             LivingItemManager.LOGGER.error("Failed to save activation rule config", e);
         }
+    }
+
+    private static RawRule toRaw(RuleEntry r) {
+        RawRule raw = new RawRule();
+        if (r.itemId != null) raw.item = r.selector;
+        else if (r.itemTag != null) raw.tag = r.selector;
+        else raw.namespace = r.namespace;
+        raw.activate = r.activate == null ? null : r.activate.name().toLowerCase();
+        raw.deactivate = r.deactivate == null ? null : r.deactivate.name().toLowerCase();
+        if (r.viaSet != null) {
+            raw.via = new ArrayList<>();
+            for (Via v : r.viaSet) raw.via.add(v.name().toLowerCase());
+        }
+        return raw;
     }
 
     private static RuleEntry findBySelector(String selector) {
@@ -353,10 +397,35 @@ public final class ActivationRuleConfig {
      */
     static void loadFromString(String json) {
         RULES.clear();
+        USER_RULES.clear();
+        BUNDLED_SELECTORS.clear();
         REMOVED.clear();
         defaultAction = Action.ALLOW;
         denyUnclaimed = false;
-        apply(GSON.fromJson(json, ConfigData.class), "test");
+        apply(parseConfig(JsonParser.parseString(json).getAsJsonObject(), "test"), "test");
+    }
+
+    private static ConfigData parseConfig(JsonObject root, String source) {
+        warnUnknownKeys(root, TOP_LEVEL_KEYS, source, "activation-rules");
+        if (root.has("options") && root.get("options").isJsonObject()) {
+            warnUnknownKeys(root.getAsJsonObject("options"), OPTION_KEYS, source, "activation-rules.options");
+        }
+        if (root.has("rules") && root.get("rules").isJsonArray()) {
+            for (JsonElement e : root.getAsJsonArray("rules")) {
+                if (e.isJsonObject()) {
+                    warnUnknownKeys(e.getAsJsonObject(), RULE_KEYS, source, "activation-rules.rules[]");
+                }
+            }
+        }
+        return GSON.fromJson(root, ConfigData.class);
+    }
+
+    private static void warnUnknownKeys(JsonObject obj, Set<String> known, String source, String where) {
+        for (String key : obj.keySet()) {
+            if (!known.contains(key)) {
+                LivingItemManager.LOGGER.warn("[{}] Unknown {} key '{}' (ignored)", source, where, key);
+            }
+        }
     }
 
     private static void apply(ConfigData data, String source) {
@@ -370,6 +439,7 @@ public final class ActivationRuleConfig {
         }
         if (data.rules == null) return;
 
+        boolean userSource = "user".equals(source) || "test".equals(source);
         for (RawRule raw : data.rules) {
             RuleEntry r = new RuleEntry();
             // 选择器：三者最多一个，多于一个只认第一个并告警
@@ -413,7 +483,14 @@ public final class ActivationRuleConfig {
                 }
                 if (r.viaSet.isEmpty()) r.viaSet = null;
             }
-            RULES.add(r);
+            if (userSource) {
+                replaceBundled(r);
+                USER_RULES.add(r);
+                if (!BUNDLED_SELECTORS.contains(r.selector)) RULES.add(r);
+            } else {
+                BUNDLED_SELECTORS.add(r.selector);
+                RULES.add(r);
+            }
         }
     }
 

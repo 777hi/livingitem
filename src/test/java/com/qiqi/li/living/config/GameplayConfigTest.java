@@ -40,13 +40,13 @@ class GameplayConfigTest {
         GameplayConfig.attach(bus);
         bus.start();
         ownConfig = configFor(GameplayConfig.SPEC);
-        load(new Values(false, false, false, false, false));
+        load(new Values(true, true, true, true, true));
     }
 
     @AfterEach
     void restoreStaticState() {
-        // 静态缓存跨测试共享：每例恢复默认全关，再卸载 spec，避免后续测试误读前例状态。
-        install(new Values(false, false, false, false, false));
+        // 静态缓存跨测试共享：每例恢复默认全开，再卸载 spec，避免后续测试误读前例状态。
+        install(new Values(true, true, true, true, true));
         bus.post(new ModConfigEvent.Reloading(ownConfig));
         GameplayConfig.SPEC.acceptConfig(null);
     }
@@ -58,18 +58,29 @@ class GameplayConfigTest {
     }
 
     @Test
-    @DisplayName("活地狱门宿主位置项已注册且默认关闭")
-    void portalHostAnchorOptionIsRegisteredAndDefaultsOff() {
-        ModConfigSpec.BooleanValue portal = GameplayConfig.SPEC.getValues()
-            .getRaw(List.of("host_anchor", "portal"));
-        assertNotNull(portal, "host_anchor.portal 未注册");
-        assertFalse(portal.getDefault(), "活地狱门借位默认关闭");
+    @DisplayName("五个宿主位置项已注册且默认打开")
+    void hostAnchorOptionsAreRegisteredAndDefaultOn() {
+        for (String key : List.of("tnt", "water_wheel", "tool_and_weapon", "beacon", "portal")) {
+            ModConfigSpec.BooleanValue option = GameplayConfig.SPEC.getValues()
+                .getRaw(List.of("host_anchor", key));
+            assertNotNull(option, "host_anchor." + key + " 未注册");
+            assertTrue(option.getDefault(), "host_anchor." + key + " 默认打开");
+        }
     }
 
     @Test
-    @DisplayName("宿主位置开关基准状态全关")
-    void allHostAnchorSwitchesDefaultOff() {
-        assertAll(false, false, false, false, false);
+    @DisplayName("宿主位置开关基准状态全开")
+    void allHostAnchorSwitchesDefaultOn() {
+        assertAll(true, true, true, true, true);
+    }
+
+    @Test
+    @DisplayName("战场调试项在 battle 顶层，不嵌在 host_anchor 里")
+    void battleOptionIsTopLevel() {
+        ModConfigSpec.BooleanValue nearArena = GameplayConfig.SPEC.getValues()
+            .getRaw(List.of("battle", "near_arena_debug"));
+        assertNotNull(nearArena, "battle.near_arena_debug 未注册在顶层");
+        assertFalse(nearArena.getDefault(), "战场调试默认关闭");
     }
 
     @Test

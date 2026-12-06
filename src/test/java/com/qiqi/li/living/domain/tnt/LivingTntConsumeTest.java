@@ -196,7 +196,7 @@ class LivingTntConsumeTest {
 
         verify(entity).setItem(org.mockito.ArgumentMatchers.argThat(ItemStack::isEmpty));
     }
-    // ---------- 宿主锚点开关（GameplayConfig，默认关）----------
+    // ---------- 宿主锚点开关（GameplayConfig，默认开）----------
 
     /** 反射改配置静态字段 —— 生产代码不留测试 seam（配置值本来就该由 NeoForge 装载）。 */
     private static void setTntHostAnchor(boolean value) {
@@ -218,39 +218,49 @@ class LivingTntConsumeTest {
     }
 
     @Test
-    @DisplayName("宿主锚点默认关 ⇒ 背包里的活 TNT 熄灭（不留引信，挪走也不自爆）")
-    void hostAnchorOffByDefault_extinguishes() {
-        ItemStack lit = livingTnt(new ExplosionData(true, 0), 1);
-        Player player = mock(Player.class);
-        ItemFormContainerContext ctx = itemFormOnPlayer(lit, player);
+    @DisplayName("宿主锚点关闭 ⇒ 背包里的活 TNT 熄灭（不留引信，挪走也不自爆）")
+    void hostAnchorOff_extinguishes() {
+        setTntHostAnchor(false);
+        try {
+            ItemStack lit = livingTnt(new ExplosionData(true, 0), 1);
+            Player player = mock(Player.class);
+            ItemFormContainerContext ctx = itemFormOnPlayer(lit, player);
 
-        new LivingTntFunction().tick(List.of(new SlotEntry(0, lit)), ctx, new TickContext(ctx), ctx.getLevel());
+            new LivingTntFunction().tick(List.of(new SlotEntry(0, lit)), ctx, new TickContext(ctx), ctx.getLevel());
 
-        assertFalse(ctx.getItem(0).isEmpty(),
-            "配置关 ⇒ 没有可炸的位置 ⇒ 不消耗物品（只是熄灭）");
-        ExplosionData after = LivingTntData.of(ctx.getItem(0)).explosion();
-        assertFalse(after.ignited(), "无锚点引爆 ⇒ 必须熄灭，不许留待爆态");
-        assertEquals(0, after.fuseTimer(), "熄灭 = ignited / fuseTimer 都归零");
+            assertFalse(ctx.getItem(0).isEmpty(),
+                "配置关 ⇒ 没有可炸的位置 ⇒ 不消耗物品（只是熄灭）");
+            ExplosionData after = LivingTntData.of(ctx.getItem(0)).explosion();
+            assertFalse(after.ignited(), "无锚点引爆 ⇒ 必须熄灭，不许留待爆态");
+            assertEquals(0, after.fuseTimer(), "熄灭 = ignited / fuseTimer 都归零");
+        } finally {
+            setTntHostAnchor(true);
+        }
     }
 
     @Test
     @DisplayName("熄灭后挪进有锚点的箱子 ⇒ 不会不点自爆（旧「哑弹待爆」语义已撤销）")
     void extinguishedTnt_doesNotExplodeWhenMovedToAnchor() {
-        ItemStack lit = livingTnt(new ExplosionData(true, 1), 1);
-        Player player = mock(Player.class);
-        ItemFormContainerContext bag = itemFormOnPlayer(lit, player);
+        setTntHostAnchor(false);
+        try {
+            ItemStack lit = livingTnt(new ExplosionData(true, 1), 1);
+            Player player = mock(Player.class);
+            ItemFormContainerContext bag = itemFormOnPlayer(lit, player);
 
-        new LivingTntFunction().tick(List.of(new SlotEntry(0, lit)), bag, new TickContext(bag), bag.getLevel());
-        assertFalse(LivingTntData.of(bag.getItem(0)).explosion().ignited(), "前置：背包里已熄灭");
+            new LivingTntFunction().tick(List.of(new SlotEntry(0, lit)), bag, new TickContext(bag), bag.getLevel());
+            assertFalse(LivingTntData.of(bag.getItem(0)).explosion().ignited(), "前置：背包里已熄灭");
 
-        FakeContainerContext chest = new FakeContainerContext(27, 9).withBlockPos(POS);
-        chest.set(3, bag.getItem(0));
-        new LivingTntFunction().tick(
-            List.of(new SlotEntry(3, chest.getItem(3))), chest, new TickContext(chest), explodingLevel());
+            FakeContainerContext chest = new FakeContainerContext(27, 9).withBlockPos(POS);
+            chest.set(3, bag.getItem(0));
+            new LivingTntFunction().tick(
+                List.of(new SlotEntry(3, chest.getItem(3))), chest, new TickContext(chest), explodingLevel());
 
-        assertFalse(chest.getItem(3).isEmpty(),
-            "熄灭后挪到有锚点处必须保持原样：不点燃、不爆炸（否则又回到「挪走即爆」）");
-        assertFalse(LivingTntData.of(chest.getItem(3)).explosion().ignited(), "仍必须保持未点燃");
+            assertFalse(chest.getItem(3).isEmpty(),
+                "熄灭后挪到有锚点处必须保持原样：不点燃、不爆炸（否则又回到「挪走即爆」）");
+            assertFalse(LivingTntData.of(chest.getItem(3)).explosion().ignited(), "仍必须保持未点燃");
+        } finally {
+            setTntHostAnchor(true);
+        }
     }
 
     @Test
@@ -268,7 +278,7 @@ class LivingTntConsumeTest {
             assertTrue(ctx.getItem(0).isEmpty(),
                 "配置打开 ⇒ 有锚点 ⇒ 正常爆炸并消耗（消耗由 ignite 完成）");
         } finally {
-            setTntHostAnchor(false);
+            setTntHostAnchor(true);
         }
     }
 }

@@ -27,8 +27,10 @@ Verifies the invariants declared in docs/README.md §7 ("改完必查"):
                          archive 豁免）；字段不可复算必漂，负向检查防模仿回潮
  17. 版本字段禁入      - 活跃层 + buffer 不得含「文档版本」页眉字段（D-doc-10，零例外）；
                          红电 vN 引擎修订指针保留（语义见 glossary「修订历史块」）
+ 18. 配置路径          - JSON 配置的 init() 必须解析到 config/living_item，文档路径同口径
+ 19. 配置翻译          - ModConfigSpec 的 define/push 都有 .translation，键在中英文语言文件齐备
 
-Checks 1-3, 6-10 and 12-17 fail the run (exit 1).
+Checks 1-3, 6-10 and 12-19 fail the run (exit 1).
 Checks 5 and 11 only warn: both are maintenance signals that need a human decision,
 not correctness errors.
 
@@ -781,6 +783,81 @@ def check_no_version_fields():
         print("17. 版本字段禁入    : OK")
 
 
+# ---------------------------------------------------------------- 18. config paths
+
+CONFIG_LOADERS = {
+    "src/main/java/com/qiqi/li/living/api/ActivationRuleConfig.java": "activation_rules.json",
+    "src/main/java/com/qiqi/li/living/transfer/ContainerRuleConfig.java": "container_rules.json",
+    "src/main/java/com/qiqi/li/living/interaction/InteractionRuleConfig.java": "interaction_rules.json",
+    "src/main/java/com/qiqi/li/living/domain/water/FluidTransformTable.java": "fluid_transforms.json",
+    "src/main/java/com/qiqi/li/living/container/LearnedLayouts.java": "learned_layouts.json",
+}
+
+
+def check_config_paths():
+    """JSON 配置统一落在 config/living_item；文档路径与实际 init() 解析同源。
+
+    曾出现 docs 写 config/living_item/interaction_rules.json、代码却读 config/ 根目录，
+    玩家按文档放的文件被静默忽略（2026-12-06 审查）。
+    """
+    bad = []
+    active_docs = "\n".join(read(p) for p in doc_files())
+    for rel_path, filename in CONFIG_LOADERS.items():
+        p = os.path.join(ROOT, rel_path)
+        if not os.path.exists(p):
+            bad.append(f"{rel_path}: 文件不存在")
+            continue
+        if not re.search(r'resolve\s*\(\s*"living_item"\s*\)', read(p)):
+            bad.append(f"{rel_path}: init() 未解析 living_item 子目录")
+        if re.search(r'config/(?!living_item/)' + re.escape(filename), active_docs):
+            bad.append(f"活跃文档仍写 config/{filename}（应为 config/living_item/{filename}）")
+        expected = "config/living_item/" + filename
+        if expected not in active_docs:
+            bad.append(f"活跃文档未提及 {expected}")
+    if bad:
+        failures.append("[配置路径] " + "; ".join(bad))
+        print(f"18. 配置路径一致    : FAIL（{len(bad)} 处）")
+    else:
+        print("18. 配置路径一致    : OK")
+
+
+# ---------------------------------------------------------------- 19. config translations
+
+def check_config_translations():
+    """ModConfigSpec 的每项 define / push 都要有 .translation，且键在中英文语言文件齐备。
+
+    曾因 GameplayConfig 完全没写 .translation，配置界面直接显示 living_item.configuration.tnt
+    一类原始键名（2026-12-06 截图发现）。
+    """
+    bad = []
+    keys = set()
+    for p in glob.glob(os.path.join(ROOT, "src", "main", "java", "**", "*.java"), recursive=True):
+        src = read(p)
+        if "ModConfigSpec.Builder" not in src:
+            continue
+        defines = len(re.findall(r'\.define(?:InRange)?\s*\(', src))
+        pushes = len(re.findall(r'\.push\s*\(', src))
+        translations = len(re.findall(r'\.translation\s*\(', src))
+        if translations < defines + pushes:
+            bad.append(f"{rel(p)}: {translations} 个 .translation < {defines} define + {pushes} push")
+        keys.update(re.findall(r'\.translation\s*\(\s*"([^"]+)"\s*\)', src))
+
+    langs = {}
+    for name in ("zh_cn", "en_us"):
+        path = os.path.join(ROOT, "src", "main", "resources", "assets", "living_item",
+                            "lang", name + ".json")
+        langs[name] = json.loads(read(path))
+    for key in sorted(keys):
+        for name, data in langs.items():
+            if key not in data:
+                bad.append(f"{name}.json 缺配置翻译键 {key}")
+    if bad:
+        failures.append("[配置翻译] " + "; ".join(bad))
+        print(f"19. 配置翻译覆盖    : FAIL（{len(bad)} 处）")
+    else:
+        print(f"19. 配置翻译覆盖    : OK（{len(keys)} 键）")
+
+
 def main():
     print("=== 文档系统一致性检查（docs/README.md §7）===\n")
     check_paths()
@@ -799,6 +876,8 @@ def main():
     check_container_form_coverage()
     check_no_date_fields()
     check_no_version_fields()
+    check_config_paths()
+    check_config_translations()
 
     print()
     for w in warnings:

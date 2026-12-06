@@ -1,10 +1,6 @@
 模组开发版本：
 neoforge1.21.1
 
-英文名：
-Living Item
-可以在PCL等启动器直接搜索到哦
-
 下载地址
 Modrinth ：
 https://modrinth.com/mod/living-item
@@ -12,7 +8,7 @@ Curseforge ：
 https://www.curseforge.com/minecraft/mc-mods/living-item
 
 当前已实现活物品：
-活TNT，活熔炉，活漏斗，活箱子，活末影箱，活桶（流体），活地图，活耕地，活工具，活武器，活酿造台，活信标，活海绵，活活塞，活树苗
+活TNT，活熔炉，活漏斗，活箱子，活末影箱，活流体，活地图，活耕地，活工具，活武器，活酿造台，活信标，活海绵，活活塞，活树苗
 
 结构型：活地狱门
 
@@ -31,7 +27,7 @@ https://www.curseforge.com/minecraft/mc-mods/living-item
 精妙背包联动：活精妙背包
 车万女仆联动：活魂符，女仆背包兼容
 
-每个活物品都做了视频介绍，不懂的话可以看看视频哦
+每个活物品都做了视频介绍，不懂的话可以看看视频
 
 模组仍在开发阶段，可能会有超级多的特性。
 

@@ -63,7 +63,7 @@
 
 ## 2. 位置、保存与GUI身份
 
-自身 `getAnchor()` 优先；否则 `portalUsesHostAnchor()` 开启才读取 `getHostAnchor()`。方块取中心，实体/玩家取实际当前位置与世界；无有效 `ServerLevel+Vec3` 不允许点火/传送，权威维护清门。此开关默认false，只控制物品形态借位，不限制本来有位置的方块/实体。
+自身 `getAnchor()` 优先；否则 `portalUsesHostAnchor()` 开启才读取 `getHostAnchor()`。方块取中心，实体/玩家取实际当前位置与世界；无有效 `ServerLevel+Vec3` 不允许点火/传送，权威维护清门。此开关默认true，只控制物品形态借位，不限制本来有位置的方块/实体。
 
 玩家物品栏自身的玩家位置与“活背包内部借玩家位置”不同：后者需要配置。末影箱内容没有唯一世界位置，不使用其owner位置兜底。
 

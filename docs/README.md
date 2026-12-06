@@ -325,8 +325,10 @@ python tools/doc_check.py        # 退出码 0 = 通过
 | 15. 容器形态覆盖 | 每个具体 `*ContainerContext` 必须出现在 [container-data-lifecycle.md](reference/container-data-lifecycle.md)（**仍是存在性判据** —— 那张矩阵是跨 6 个类的横切，无法从单个文件生成，只能人写 + 带判据） |
 | 16. 日期字段禁入 | 活跃层（AGENTS.md / tech / system-design / guides / reference）+ buffer 的 md **不得含「最后更新」页眉字段**（archive 豁免）。2026-11-12 新增（D-doc-09）：字段不可复算必漂、已整体退出，负向检查防从 git 历史 / archive 模仿回潮 |
 | 17. 版本字段禁入 | 活跃层 + buffer 的 md **不得含「文档版本」页眉字段**（**零例外**——红电系统.md 锚点行用「修订基线」标签）。2026-11-12 新增（D-doc-10）：字段曾混装四种语义（文档版本 / 引擎修订指针 / 升格摘要 / 装饰递增），与红电 vN 同形引歧义，不可复算必漂 |
+| 18. 配置路径 | JSON 配置的 `init()` 必须解析到 `config/living_item`，活跃文档写的玩家配置路径同口径（2026-12-06 新增：曾出现文档写 `config/living_item/interaction_rules.json`、代码却读 `config/` 根目录，玩家按文档放的文件被静默忽略） |
+| 19. 配置翻译 | 每个 `ModConfigSpec` 的 `define` / `defineInRange` / `push` 都要有 `.translation(...)`，键在中英文语言文件齐备（2026-12-06 新增：曾因缺翻译在设置界面显示 `living_item.configuration.tnt` 一类原始键名） |
 
-第 1~3、6~10、12~17 项失败即退出码 1；**第 5、11 项只警告** —— 两者都是**需要人判断的维护信号**，不是正确性错误。
+第 1~3、6~10、12~19 项失败即退出码 1；**第 5、11 项只警告** —— 两者都是**需要人判断的维护信号**，不是正确性错误。
 编号 4 留空（2026-11-09 退役），不重排以免牵动其它引用。
 
 > 🔴 **存在性判据 vs 事实判据（2026-11-01）**：第 13 / 14 项**原先**只校验「名字在文档里出现过」——

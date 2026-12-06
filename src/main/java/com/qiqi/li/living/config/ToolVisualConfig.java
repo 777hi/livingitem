@@ -209,15 +209,18 @@ public final class ToolVisualConfig {
     public static void applyForTest(int pulseTicks, int attackRingTicks, float pulseScale,
                                     int spinPeriodMin, int spinPeriodMax, float spinPeriodDivisor,
                                     int returnTicks, float ringRadiusMax, float ringRadiusHalfSat) {
-        ToolVisualConfig.pulseTicks = pulseTicks;
-        ToolVisualConfig.attackRingTicks = attackRingTicks;
-        ToolVisualConfig.pulseScale = pulseScale;
-        ToolVisualConfig.spinPeriodMin = spinPeriodMin;
-        ToolVisualConfig.spinPeriodMax = spinPeriodMax;
-        ToolVisualConfig.spinPeriodDivisor = spinPeriodDivisor;
-        ToolVisualConfig.returnTicks = returnTicks;
-        ToolVisualConfig.ringRadiusMax = ringRadiusMax;
-        ToolVisualConfig.ringRadiusHalfSaturation = ringRadiusHalfSat;
+        ToolVisualConfig.pulseTicks = Math.clamp(pulseTicks, MIN_PULSE_TICKS, MAX_PULSE_TICKS);
+        ToolVisualConfig.attackRingTicks = Math.clamp(attackRingTicks, MIN_ATTACK_RING_TICKS, MAX_ATTACK_RING_TICKS);
+        ToolVisualConfig.pulseScale = sanitizeDouble(pulseScale, DEFAULT_PULSE_SCALE, MIN_PULSE_SCALE, MAX_PULSE_SCALE);
+        ToolVisualConfig.spinPeriodMin = Math.clamp(spinPeriodMin, MIN_SPIN_PERIOD, MAX_SPIN_PERIOD);
+        ToolVisualConfig.spinPeriodMax = Math.clamp(spinPeriodMax, MIN_SPIN_PERIOD, MAX_SPIN_PERIOD_MAX);
+        ToolVisualConfig.spinPeriodDivisor = sanitizeDouble(spinPeriodDivisor, DEFAULT_SPIN_PERIOD_DIVISOR,
+            MIN_SPIN_PERIOD_DIVISOR, MAX_SPIN_PERIOD_DIVISOR);
+        ToolVisualConfig.returnTicks = Math.clamp(returnTicks, MIN_RETURN_TICKS, MAX_RETURN_TICKS);
+        ToolVisualConfig.ringRadiusMax = sanitizeDouble(ringRadiusMax, DEFAULT_RING_RADIUS_MAX,
+            MIN_RING_RADIUS_MAX, MAX_RING_RADIUS_MAX);
+        ToolVisualConfig.ringRadiusHalfSaturation = sanitizeDouble(ringRadiusHalfSat,
+            DEFAULT_RING_RADIUS_HALF_SATURATION, MIN_RING_RADIUS_HALF_SATURATION, MAX_RING_RADIUS_HALF_SATURATION);
     }
 
     /** 测试钩子（跨包可见）：恢复全部默认值。 */

@@ -15,6 +15,12 @@
 
 ---
 
+## 2026-12-06
+
+- 🎚️ **宿主锚点玩法开关默认全开** —— `host_anchor` 下 TNT / 水车 / 工具武器 / 信标 / 地狱门五项由 `false` 改 `true`，静态缓存默认值同步翻转（配置未加载窗口也按开处理）；`battle.near_arena_debug` 不属宿主锚点，保持关闭。活跃文档同步默认值，守卫测试改钉「默认全开」，TNT 关闭路径测试改为显式关（不再依赖旧默认）。
+- 🏷️ **服务端配置补齐翻译键并修正分组** —— `GameplayConfig` 原先未注册 `.translation(...)`，设置界面直接显示 `living_item.configuration.tnt` 一类原始键名，悬浮提示把长键拆成 `batt` / `le`；中英文语言文件补齐 `host_anchor` 五项与 `battle` 两项的名称 / tooltip。`battle` 因少一次 `builder.pop()` 被嵌进 `host_anchor`，现移到顶层，与文档写的 `battle.near_arena_debug` 路径一致；补守卫测试钉住顶层注册与默认关闭。
+- 🧰 **配置系统审查整改（六项）** —— ① `InteractionRuleConfig` / `FluidTransformTable` 的 `init()` 补 `resolve("living_item")`，玩家文件路径与文档一致；② `ActivationRuleConfig` 拆出 `USER_RULES` / `BUNDLED_SELECTORS`，`save()` 只写玩家差异，玩家规则按选择器替换内置，同文件内重复仍先到先得；③ `ContainerRuleConfig` 版本升 v3（`contentRetaining` 已是 v3 字段），两份 JSON 加载器校验版本并对未知字段 WARN；④ `ToolVisualConfig.applyForTest` 与生产共用限幅；⑤ `doc_check` 新增第 18 / 19 项守配置路径与翻译覆盖；⑥ 同步文档 v2 → v3。补交互 / 流体路径、活化差异持久化、测试钩子限幅单测。
+
 ## 2026-12-05
 
 - 🔁 **活树苗临时类拒绝不写缓存，存档内可重试采样** —— 原先所有试种拒绝都按种子写服务端内存缓存，一次采样失败（代理缺口 / 场地不成立）会把种子标死到退出存档；现在按 `SaplingRejection.isTemporary()` 分流：队列忙 / 采样为空 / 代理缺口属临时 / 环境类，不写缓存，下次种植重新采样，不必退出存档；原理类（无分支 / 读不到配置 / 缺 feature）仍长期记缓存。客户端提示按同一分类分流：临时类走 4 秒短过期 `TRANSIENT`（条目顺带存下实际临时理由，原先只硬编码队列忙），原理类进长期黑名单。补服务端重采 / 缓存命中、客户端分流单测。

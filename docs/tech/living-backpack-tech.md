@@ -183,16 +183,16 @@ ContainerFluidWriteback → ctx.persist(key, value) → ContainerDataSavedData�
 
 活背包**没有自己的世界位置**，它借宿主的位置（`ContainerContext#getHostAnchor()`）。
 借来干什么属于**玩法**，所以全部做成了 `SERVER` 型配置（自动同步客户端、可按存档覆盖），
-**默认全关**：装了模组但没动配置的玩家，行为与之前完全一致。
+**默认全开**：新配置直接借用宿主位置；要回到保守行为，在配置里逐项关掉。
 
 ```toml
 # config/living_item-server.toml（或存档的 serverconfig/）
 [host_anchor]
-    tnt = false              # 背包里的炸弹炸在宿主处（背在身上 = 炸脚下）
-    water_wheel = false      # 水车向宿主位置注入应力（随身动力）
-    tool_and_weapon = false  # 工具/武器用宿主位置作射线起点（背包里也能按记忆挖矿）
-    beacon = false           # 信标用宿主位置开光（随身光环）
-    portal = false           # 地狱门借真实宿主位置（无可用位置熄灭）
+    tnt = true               # 背包里的炸弹炸在宿主处（背在身上 = 炸脚下）
+    water_wheel = true       # 水车向宿主位置注入应力（随身动力）
+    tool_and_weapon = true   # 工具/武器用宿主位置作射线起点（背包里也能按记忆挖矿）
+    beacon = true            # 信标用宿主位置开光（随身光环）
+    portal = true            # 地狱门借真实宿主位置（无可用位置熄灭）
 ```
 
 | 开关 | 关掉时的表现 |
@@ -213,7 +213,7 @@ ContainerFluidWriteback → ctx.persist(key, value) → ContainerDataSavedData�
 也就是说：**开关打开 = 逻辑通了，视觉还没通**。
 
 ⚠️ **配置值缓存在静态字段**（加载/重载事件刷新）：`ConfigValue#get()` 在配置未加载时会抛异常，
-而这些值在 tick 路径上每容器每 tick 都读。读路径只读字段，未加载时是默认值 `false`。
+而这些值在 tick 路径上每容器每 tick 都读。读路径只读字段，未加载时是默认值 `true`。
 
 ---
 

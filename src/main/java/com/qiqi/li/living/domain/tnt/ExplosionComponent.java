@@ -170,7 +170,7 @@ public class ExplosionComponent {
         // 为什么只有它：「物品在箱子里，就在箱子那里」是物理事实，而**爆炸点**用它是
         // 修复（本来就该炸）；工具/水车/信标用它会变成加强玩法（自动挖矿 / 随身发电 / 随身光环），
         // 那些必须逐个拍板，所以框架默认不把宿主锚点当自己的（见 ContainerContext#getHostAnchor）。
-        // 自己的锚点优先；物品形态（活背包）借宿主锚点 —— **玩法开关，默认关**。
+        // 自己的锚点优先；物品形态（活背包）借宿主锚点 —— **玩法开关，默认开**。
         // 关掉时没有可炸的位置 ⇒ 返回 false ⇒ 由调用方熄灭引信（见 LivingTntFunction）。
         com.qiqi.li.living.container.ContainerAnchor anchor = containerCtx.getAnchor();
         if (anchor == null && com.qiqi.li.living.config.GameplayConfig.tntUsesHostAnchor()) {

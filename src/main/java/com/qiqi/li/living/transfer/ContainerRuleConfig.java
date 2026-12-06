@@ -2,6 +2,9 @@ package com.qiqi.li.living.transfer;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.qiqi.li.living.model.Pos2D;
 import com.qiqi.li.living.transfer.ContainerCompatibilityConfig.ContainerRule;
 import com.qiqi.li.living.transfer.ContainerCompatibilityConfig.EdgeBehavior;
@@ -45,7 +48,7 @@ import java.util.*;
  * <h2>JSON 格式</h2>
  * <pre>{@code
  * {
- *   "version": 2,
+ *   "version": 3,
  *   "rules": [
  *     {
  *       "containerId": "modid:container_type",
@@ -72,8 +75,10 @@ public final class ContainerRuleConfig {
     /** 模组内置规则资源路径（随 jar 发布） */
     private static final String BUNDLED_RESOURCE = "/assets/living_item/" + CONFIG_FILE;
 
-    /** 当前配置结构版本（v2 起支持 removed 字段） */
-    private static final int CONFIG_VERSION = 2;
+    /** 当前配置结构版本（v2 起支持 removed，v3 起支持 contentRetaining） */
+    private static final int CONFIG_VERSION = 3;
+    private static final Set<String> TOP_LEVEL_KEYS = Set.of("version", "rules", "removed", "contentRetaining");
+    private static final Set<String> RULE_KEYS = Set.of("containerId", "containerSize", "columns", "description");
 
     /** 模组内置规则的 ID 集合，用于判断某条规则是否属于「内置」 */
     private static final Set<ResourceLocation> BUNDLED_IDS = new HashSet<>();
@@ -165,9 +170,20 @@ public final class ContainerRuleConfig {
             // 显式 UTF-8：配置文件可能来自不同平台的玩家（跨平台交换不得依赖默认编码）
             try (Reader reader = new InputStreamReader(
                     new FileInputStream(userFile.toFile()), StandardCharsets.UTF_8)) {
-                ConfigData data = GSON.fromJson(reader, ConfigData.class);
+                JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
+                warnUnknownKeys(root, TOP_LEVEL_KEYS, "user", "container-rules");
+                warnRuleKeys(root, "user");
+                ConfigData data = GSON.fromJson(root, ConfigData.class);
                 if (data != null) {
-                    applyUserData(data);
+                    if (data.version < 1 || data.version > CONFIG_VERSION) {
+                        LOGGER.warn("[container-rules/user] Unsupported version {} (expected 1..{}); ignoring user file",
+                            data.version, CONFIG_VERSION);
+                    } else {
+                        if (data.version != CONFIG_VERSION) {
+                            LOGGER.warn("[container-rules/user] Older version {} loaded with current defaults", data.version);
+                        }
+                        applyUserData(data);
+                    }
                 }
             } catch (Exception e) {
                 LOGGER.error("Failed to load user container rule config", e);
@@ -335,7 +351,10 @@ public final class ContainerRuleConfig {
     }
 
     static int loadRules(Reader reader, String source, String label) {
-        ConfigData data = GSON.fromJson(reader, ConfigData.class);
+        JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
+        warnUnknownKeys(root, TOP_LEVEL_KEYS, source, "container-rules");
+        warnRuleKeys(root, source);
+        ConfigData data = GSON.fromJson(root, ConfigData.class);
         if (data == null) return 0;
 
         // 先处理「保留内容」声明 —— 允许一个只声明它、不带规则的文件
@@ -382,6 +401,23 @@ public final class ContainerRuleConfig {
         }
         LOGGER.info("Loaded {} container rules from {} ({})", loaded, source, label);
         return loaded;
+    }
+
+    private static void warnRuleKeys(JsonObject root, String source) {
+        if (!root.has("rules") || !root.get("rules").isJsonArray()) return;
+        for (JsonElement e : root.getAsJsonArray("rules")) {
+            if (e.isJsonObject()) {
+                warnUnknownKeys(e.getAsJsonObject(), RULE_KEYS, source, "container-rules.rules[]");
+            }
+        }
+    }
+
+    private static void warnUnknownKeys(JsonObject obj, Set<String> known, String source, String where) {
+        for (String key : obj.keySet()) {
+            if (!known.contains(key)) {
+                LOGGER.warn("[{}] Unknown {} key '{}' (ignored)", source, where, key);
+            }
+        }
     }
 
     /**

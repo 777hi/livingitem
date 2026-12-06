@@ -66,7 +66,7 @@ class InteractionRuleConfigTest {
     }
 
     private void writeUserFile(String json) throws Exception {
-        Files.writeString(tempDir.resolve("interaction_rules.json"), json);
+        Files.writeString(tempDir.resolve("living_item").resolve("interaction_rules.json"), json);
     }
 
     // ── 1. 内置规则有效性（Q-D2-1 的保险：把编译期检查平移成测试期检查） ──

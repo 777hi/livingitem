@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.google.gson.JsonParser;
 import com.qiqi.li.living.api.ActivationRuleConfig.Action;
 import com.qiqi.li.living.api.LivingItemActivation.Via;
 
@@ -212,6 +214,36 @@ class ActivationRuleConfigTest {
         assertEquals(Action.DENY,
             ActivationRuleConfig.evaluate(item("minecraft:chest"), true, Via.PLAYER),
             "save 的内容应能被 load 读回");
+    }
+
+    @Test
+    @DisplayName("⑭ save 只写玩家规则：内置规则不回写成副本")
+    void saveWritesOnlyUserRules(@TempDir Path dir) throws Exception {
+        ActivationRuleConfig.init(dir);
+        ActivationRuleConfig.load();
+        ActivationRuleConfig.put("minecraft:chest", true, false, null);
+        ActivationRuleConfig.save();
+
+        String json = Files.readString(dir.resolve("living_item").resolve("activation_rules.json"));
+        var rules = JsonParser.parseString(json).getAsJsonObject().getAsJsonArray("rules");
+        assertEquals(1, rules.size(), "玩家文件只应含玩家新增 / 覆盖的规则");
+    }
+
+    @Test
+    @DisplayName("⑮ 覆盖同一选择器后 save/load 不重复，新值生效")
+    void overrideSurvivesReload(@TempDir Path dir) {
+        ActivationRuleConfig.init(dir);
+        ActivationRuleConfig.load();
+        ActivationRuleConfig.put("minecraft:chest", true, false, null);
+        ActivationRuleConfig.save();
+        ActivationRuleConfig.put("minecraft:chest", true, true, null);
+        ActivationRuleConfig.save();
+        ActivationRuleConfig.load();
+
+        assertEquals(1, ActivationRuleConfig.ruleCount(), "同选择器不应产生重复条目");
+        assertEquals(Action.ALLOW,
+            ActivationRuleConfig.evaluate(item("minecraft:chest"), true, Via.PLAYER),
+            "覆盖后的值应在 reload 后仍然生效");
     }
 
     /**
