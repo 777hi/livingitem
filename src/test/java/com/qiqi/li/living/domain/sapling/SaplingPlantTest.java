@@ -62,6 +62,41 @@ class SaplingPlantTest {
     }
 
     @Test
+    void outputSlotSmallerThanBaseCountDoesNotShipUnaccountedRemainder() {
+        // 基底堆 8、上槽单槽只放得下 5：不足每株一份，零头进槽就记不了账，一分都不该发。
+        var data = mature().freeze(List.of(new SaplingPlant.Portion(new ItemStack(Items.SPRUCE_LOG), 1)));
+        ItemStack eight = new ItemStack(Items.DIRT, 8);
+        LivingSaplingFunction.setPlant(eight, data);
+        var slots = new Slots(eight, 5, 5);
+        LivingSaplingFunction.deliver(slots.context, 0, eight, data, 1);
+        assertTrue(slots.output.isEmpty());
+        assertEquals(data, LivingSaplingFunction.plant(slots.base));
+    }
+
+    @Test
+    void remainderRoomOrdersWholeGroupsOnly() {
+        // room=9、copies=8：只订 8（1 整组），第 9 个是零头，不能实发却不记账。
+        var data = mature().freeze(List.of(new SaplingPlant.Portion(new ItemStack(Items.SPRUCE_LOG), 3)));
+        ItemStack eight = new ItemStack(Items.DIRT, 8);
+        LivingSaplingFunction.setPlant(eight, data);
+        var slots = new Slots(eight, 9, 9);
+        LivingSaplingFunction.deliver(slots.context, 0, eight, data, 1);
+        assertEquals(8, slots.output.getCount());
+        assertEquals(2, LivingSaplingFunction.plant(slots.base).pending().getFirst().count());
+    }
+
+    @Test
+    void exactlyOnePerPlantFitsAndIsAccounted() {
+        var data = mature().freeze(List.of(new SaplingPlant.Portion(new ItemStack(Items.SPRUCE_LOG), 3)));
+        ItemStack eight = new ItemStack(Items.DIRT, 8);
+        LivingSaplingFunction.setPlant(eight, data);
+        var slots = new Slots(eight, 8, 8);
+        LivingSaplingFunction.deliver(slots.context, 0, eight, data, 1);
+        assertEquals(8, slots.output.getCount());
+        assertEquals(2, LivingSaplingFunction.plant(slots.base).pending().getFirst().count());
+    }
+
+    @Test
     void emptyHarvestAndMissingSampleHaveDifferentSettlement() {
         var mature = mature();
         assertEquals(SaplingPlant.Phase.PLANTED, mature.freeze(List.of()).phase());
@@ -123,7 +158,8 @@ class SaplingPlantTest {
             });
             when(context.produce(eq(1), any(), anyInt())).thenAnswer(call -> {
                 ItemStack prototype = call.getArgument(1);
-                int actual = Math.min(written, capacity);
+                // 真实容器按订货量写入，written / capacity 是它愿意收的上限。
+                int actual = Math.min(call.<Integer>getArgument(2), Math.min(written, capacity));
                 output = prototype.copyWithCount(actual);
                 return actual;
             });

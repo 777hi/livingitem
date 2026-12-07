@@ -16,17 +16,12 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 /**
  * 服务端 → 客户端：这颗种子「种不出来」，附带理由。
  *
- * <p><b>为什么要有这个包</b>：拒绝发生在服务端（试种闸门），而反馈必须画在**容器界面里** ——
- * 动作栏（{@code displayClientMessage(..., true)}）属于 HUD，开着界面时整块被挡住，玩家看不到；
- * 而且原先只在首次判定时发一条，等于没有反馈。客户端收到后交给
- * {@code SaplingHint}：原理类记长期黑名单，临时类走短过期提示，光标拿着它悬停活基底时显示对应红字。</p>
+ * <p>反馈画在容器界面内 —— 动作栏属于 HUD，开界面时被整块挡住。
+ * 客户端交给 {@code SaplingHint}：原理类记长期黑名单，临时类走短过期提示。
+ * 理由按物品合并、不区分巨树模式：客户端不知道某颗种子有没有巨树分支。</p>
  *
- * <p><b>为什么带上理由</b>：结构树是「原理上不支持」、代理缺口是「暂时不支持」、
- * 缺配置是「数据包问题」—— 玩家能做的事完全不同，混成一句只会让人觉得功能坏了。</p>
- *
- * <p><b>为什么只发物品、不分巨树模式</b>：提示只回答「这颗种子能不能虚拟种植」；分开记会让
- * 1 株和 4 株各判一次，而客户端并不知道这颗种子有没有巨树分支。同一颗种子的失败通常来自
- * 同一处缺口，合并成一条结论既简单也不会漏报。</p>
+ * <p>理由用枚举名编解码，不用 ordinal —— 增删或重排理由不会让两端错位。
+ * ⚠️ 这是线格式变更（ordinal → UTF 名）：客户端与服务端必须同步升级，混版会解析错乱。</p>
  */
 public record SaplingUnsupportedPacket(Item seed, SaplingRejection rejection) implements CustomPacketPayload {
 
@@ -39,12 +34,12 @@ public record SaplingUnsupportedPacket(Item seed, SaplingRejection rejection) im
 
     private static void encode(FriendlyByteBuf buf, SaplingUnsupportedPacket packet) {
         buf.writeVarInt(BuiltInRegistries.ITEM.getId(packet.seed()));
-        buf.writeByte(packet.rejection().ordinal());
+        buf.writeUtf(packet.rejection().name());
     }
 
     private static SaplingUnsupportedPacket decode(FriendlyByteBuf buf) {
         Item item = BuiltInRegistries.ITEM.byId(buf.readVarInt());
-        SaplingRejection rejection = SaplingRejection.byOrdinal(buf.readByte() & 0xFF);
+        SaplingRejection rejection = SaplingRejection.byName(buf.readUtf());
         return new SaplingUnsupportedPacket(
             item == null ? net.minecraft.world.item.Items.AIR : item,
             rejection == null ? SaplingRejection.SAMPLE_EMPTY : rejection);

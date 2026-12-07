@@ -15,6 +15,10 @@
 
 ---
 
+## 2026-12-07
+
+- 🧾 **活树苗审查整改（交付 / 协议 / 注释）** —— ① 交付记账对齐实发：空槽补「至少放得下每株一份」门槛，订货量按基底堆叠数整数倍向下取整（`groups × copies`），避免 room=9 / copies=8 时实发 9、只扣 8 的零头超发；非空同类槽仍要求放得下整份，口径不变。容器撒谎少写时 `produce` 有 WARN、按实收记账，属既有容错。② 拒绝理由上线改按枚举名编解码（`SaplingUnsupportedPacket` / `SaplingRejection.byName`），增删或重排理由不再让两端错位；未知名回落 `SAMPLE_EMPTY`。⚠️ 线格式由 ordinal 改 UTF 名，客户端与服务端须同步升级（混版解析错乱）。③ 精简 `GrowerAccess` / `SoilProbe` / `SaplingUnsupportedPacket` / `SaplingCapture#abort` 的类注释，只留「是什么 + 约束」。补交付零头 / 等值边界、byName 重排与未知值、网络包全理由往返单测。
+
 ## 2026-12-06
 
 - 🎚️ **宿主锚点玩法开关默认全开** —— `host_anchor` 下 TNT / 水车 / 工具武器 / 信标 / 地狱门五项由 `false` 改 `true`，静态缓存默认值同步翻转（配置未加载窗口也按开处理）；`battle.near_arena_debug` 不属宿主锚点，保持关闭。活跃文档同步默认值，守卫测试改钉「默认全开」，TNT 关闭路径测试改为显式关（不再依赖旧默认）。

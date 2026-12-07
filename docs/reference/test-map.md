@@ -367,6 +367,7 @@ src/test/java/com/qiqi/li/
 │   ├── LivingItemRuntimeSyncTest.java  # 运行时数据发包的守卫（2026-10-18 起；门控判定 2026-10-23 迁至 ContainerViewersTest）。
 │   ├── LivingItemSyncPacketTest.java  # LivingItemSyncPacket 编解码往返测试（2026-10-08，档 2 步骤 B）。
 │   ├── LivingTagPacketTest.java  # ⚠️ 源码无类注释
+│   ├── SaplingUnsupportedPacketTest.java  # ⚠️ 源码无类注释
 │   └── ServerPacketHandlerInventorySafetyTest.java  # 「满背包不丢物」守卫(2026-10-27 审查 P0)。
 └── testutil/
     ├── FakeContainerContext.java  # 【辅助类·非测试】内存容器上下文 —— 单元测试用的 ContainerContext 替身。

@@ -281,20 +281,25 @@ public final class LivingSaplingFunction implements LivingItemFunction {
         for (int index = 0; index < data.pending().size(); index++) {
             var portion = data.pending().get(index);
             ItemStack prototype = portion.prototype();
-            int amount = (int) Math.min(Integer.MAX_VALUE, (long) copies * portion.count());
-            if (amount <= 0) continue;
-
+            int whole = (int) Math.min(Integer.MAX_VALUE, (long) copies * portion.count());
             ItemStack grown = context.getItem(above);
+            int room = context.insertableSpace(above, prototype);
+            // 空槽也要放得下每株一份：基底堆叠超过单槽容量时，零头进槽却记不了账。
+            // 非空同类仍要求放得下整份，与原口径一致。
             boolean fullFit = grown.isEmpty()
-                || (ItemStack.isSameItemSameComponents(grown, prototype)
-                    && context.insertableSpace(above, prototype) >= amount);
+                ? room >= copies
+                : (ItemStack.isSameItemSameComponents(grown, prototype) && room >= whole);
             if (!fullFit) continue;
 
-            int shipped = context.produce(above, prototype, amount);
-            if (shipped <= 0) continue;
-            int groups = shipped / copies;
+            // 订货量按 copies 整数倍向下取整，实发才与按份扣账对齐；
+            // 容器撒谎少写时 produce 已 WARN，这里按实收记账。
+            int groups = Math.min(whole, room) / copies;
             if (groups <= 0) continue;
-            commit(context, slot, before, data.delivered(index, Math.min(groups, portion.count())));
+            int shipped = context.produce(above, prototype, groups * copies);
+            if (shipped <= 0) continue;
+            int delivered = shipped / copies;
+            if (delivered <= 0) continue;
+            commit(context, slot, before, data.delivered(index, Math.min(delivered, portion.count())));
             return;
         }
     }

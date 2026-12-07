@@ -12,23 +12,11 @@ import net.minecraft.world.level.material.Fluids;
 
 /**
  * 纯内存的 {@link LevelReader} 探针：世界里只有一块土壤，位置固定在 {@link #SOIL}。
+ * 用于回答原版 {@code BlockState#canSurvive} —— 只提供脚下格状态与光照，不提供真世界。
  *
- * <p><b>为什么需要它</b>：接管活物品之前，「树苗能种在哪」只能看一张手抄表，而权威答案是
- * {@code BlockState#canSurvive(LevelReader, BlockPos)} —— 它有 {@code LevelReader} 参数，
- * 看起来非要真世界不可。实测（2026-12-01，16 基底 × 9 种子）证明它只读两样东西：
- * 脚下那一格的 {@code BlockState}，和 {@code getRawBrightness}。给它一块「虚拟土壤」
- * 就够了，不需要 {@code ServerLevel}。</p>
- *
- * <p><b>为什么返回默认值而不是抛异常</b>：这条路径在<b>客户端每帧</b>都会被交互谓词调用
- * （槽位高亮），抛异常会直接打崩渲染。因此未知方法一律按返回类型给零值/null，
- * 让调用方自然地判定失败；最外层再兜一次 {@link RuntimeException} ⇒ 一律 {@code false}。</p>
- *
- * <p><b>光照常数取 0</b>：原版蘑菇要求 {@code getRawBrightness < 13}（{@code #mushroom_grow_block}
- * 豁免）。探针没有世界，取 0 等于「假定在暗处」，与改造前的宽松口径一致；取 15 则会
- * 反过来把石类基底全拒掉，属于新增收窄。</p>
- *
- * <p><b>不用建新实例</b>：{@link ThreadLocal} 每线程复用一份，调用前只改土壤字段 ——
- * 否则每帧 {@code Proxy.newProxyInstance} 会成为可观测的分配压力。</p>
+ * <p>约束：这条路径在客户端每帧被交互谓词调用，未知方法一律按返回类型给零值/null，
+ * 不抛异常；调用方再兜 {@link RuntimeException} ⇒ 一律 {@code false}。
+ * 光照恒 {@link #LIGHT}（假定暗处）。探针按 {@link ThreadLocal} 复用，不在每帧建代理。</p>
  */
 final class SoilProbe implements InvocationHandler {
 
@@ -61,13 +49,10 @@ final class SoilProbe implements InvocationHandler {
     }
 
     /**
-     * 同上，但可以要求把「基底下方的格子」当成水。
+     * 同上，但把「基底下方的格子」当成水。
      *
-     * <p><b>为什么需要这一档</b>：有些树苗的 {@code canSurvive} 会检查世界上下文 ——
-     * 要求周围有水、上方有净空之类。活基底是**堆叠物品**、没有真实世界位置，
-     * 这类检查在纯内存探针里必然为假。
-     * 于是取**并集语义**：干燥世界站不住时，再问一次「泡在水里的基底上方」——
-     * 只要存在一个我们能建模的世界让它立住，就算这块土壤能承载它。</p>
+     * <p>并集语义：干燥世界站不住时再问一次泡水口径，
+     * 只要有一个能建模的世界让它立住，就算这块土壤承载得住。</p>
      */
     static boolean canSurvive(BlockState plant, BlockState soil, boolean wet) {
         SoilProbe probe = PROBES.get();

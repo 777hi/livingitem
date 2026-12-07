@@ -221,8 +221,7 @@ final class SaplingCapture implements InvocationHandler {
         }
     }
 
-    /** 中止采样并记下原因 —— 没有原因的话，「模组树苗种不出来」在日志里永远是空的，
-     *  扩代理白名单就只能靠猜（2026-12-01 试种闸门落地时补）。 */
+    /** 中止采样并记下原因（方法名 / 预算名），供诊断与拒绝理由分流。 */
     private Abort abort(String reason) {
         failed = true;
         if (abortReason == null) abortReason = reason;

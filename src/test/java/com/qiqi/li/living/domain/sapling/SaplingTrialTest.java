@@ -119,6 +119,15 @@ class SaplingTrialTest {
     }
 
     @Test
+    void rejectionByNameSurvivesReorderingAndRejectsUnknown() {
+        // 上线按名字而非 ordinal：枚举重排后旧名仍解析到同一个理由。
+        for (SaplingRejection rejection : SaplingRejection.values()) {
+            assertEquals(rejection, SaplingRejection.byName(rejection.name()));
+        }
+        assertNull(SaplingRejection.byName("NO_SUCH_REJECTION"));
+    }
+
+    @Test
     void missingRegistryFailsOpen() {
         MinecraftServer server = mock(MinecraftServer.class);
         when(server.registryAccess()).thenReturn(RegistryAccess.EMPTY);

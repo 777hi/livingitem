@@ -5,9 +5,8 @@ import javax.annotation.Nullable;
 /**
  * 「这颗种子为什么种不出来」—— 拒绝理由，供界面提示与日志分流。
  *
- * <p>以前所有拒绝都是一句「长不出来」，但玩家能做的事完全不同：结构树是**原理上**不支持，
- * 代理缺口是**暂时**不支持（值得反馈），数据包缺配置是**环境**问题。混成一句话，
- * 玩家只会以为功能坏了。</p>
+ * <p>五类理由按可处置性分为原理类（写缓存、长期黑名单）与临时类（不缓存、短过期），
+ * 见 {@link #isTemporary()}。</p>
  */
 public enum SaplingRejection {
 
@@ -48,9 +47,12 @@ public enum SaplingRejection {
         return this == QUEUE_BUSY || this == SAMPLE_EMPTY || this == SAMPLE_GAP;
     }
 
+    /** 按枚举名查拒绝理由；上线用名字而非 ordinal，增删/重排理由不会让旧包错位。 */
     @Nullable
-    public static SaplingRejection byOrdinal(int ordinal) {
-        SaplingRejection[] values = values();
-        return ordinal < 0 || ordinal >= values.length ? null : values[ordinal];
+    public static SaplingRejection byName(String name) {
+        for (SaplingRejection value : values()) {
+            if (value.name().equals(name)) return value;
+        }
+        return null;
     }
 }
