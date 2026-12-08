@@ -15,6 +15,9 @@ import net.minecraft.world.level.Level;
 /**
  * 战局编排（HasContainerData，prio 5）—— 自维持、唯一驱动点。
  *
+ * <p>⚠️ 当前<b>未接线</b>：注册挂点已从启动链路摘除，本功能不参与 tick，发版不生效；
+ * 保留作纯数据骨架，启用时在 {@code BattleRegistration} 恢复注册。</p>
+ *
  * <p>纯数据路线：战局状态挂容器级数据，不生成世界实体、不建场地。
  * tick 链：廉价 no-op 门（无战局数据立即 return）→ 瓶在场判定 → 伤害账本结算。
  * 波次机、单位记录与近战原型在 M0/M1 补入。</p>
