@@ -32,7 +32,6 @@ public final class GameplayConfig {
     private static final ModConfigSpec.BooleanValue TOOL_AND_WEAPON;
     private static final ModConfigSpec.BooleanValue BEACON;
     private static final ModConfigSpec.BooleanValue PORTAL;
-    private static final ModConfigSpec.BooleanValue NEAR_ARENA_DEBUG;
 
     /** 读路径只看这些字段（见类注释：未加载时保持默认 true）。 */
     private static volatile boolean tnt = true;
@@ -40,7 +39,6 @@ public final class GameplayConfig {
     private static volatile boolean toolAndWeapon = true;
     private static volatile boolean beacon = true;
     private static volatile boolean portal = true;
-    private static volatile boolean nearArenaDebug;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -79,18 +77,6 @@ public final class GameplayConfig {
             .define("portal", true);
 
         builder.pop();
-
-        builder.comment(
-                "【大战僵尸调试】活不祥之瓶驱动战场（spike）。")
-            .translation("living_item.configuration.battle")
-            .push("battle");
-
-        NEAR_ARENA_DEBUG = builder.comment(
-                "调试：瓶驱动战场建在容器附近高空（而非定案远场坐标），便于透过容器界面观察。")
-            .translation("living_item.configuration.battle.near_arena_debug")
-            .define("near_arena_debug", false);
-
-        builder.pop();
         SPEC = builder.build();
     }
 
@@ -123,7 +109,6 @@ public final class GameplayConfig {
         toolAndWeapon = TOOL_AND_WEAPON.get();
         beacon = BEACON.get();
         portal = PORTAL.get();
-        nearArenaDebug = NEAR_ARENA_DEBUG.get();
     }
 
     // ── 读路径（tick 里调用，只读静态字段）──
@@ -146,9 +131,5 @@ public final class GameplayConfig {
 
     public static boolean portalUsesHostAnchor() {
         return portal;
-    }
-
-    public static boolean battleNearDebug() {
-        return nearArenaDebug;
     }
 }

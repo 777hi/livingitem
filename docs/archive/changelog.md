@@ -15,6 +15,10 @@
 
 ---
 
+## 2026-12-08
+
+- 🧹 **大战僵尸路线翻转：摘除世界侧 spike 代码** —— 战局改为容器的纯数据伴生状态（对标活流体 / 红电），后端不建世界竞技场、不生成敌军实体。删除实体 / 竞技场 / 票据 / 对账 / 观战 / 世界 renderer / 旧重演协议等 16 个主域文件、2 个客户端文件、1 个命令类与 3 个测试；`LivingItem` / `LivingItemClient` / 交互规则 / 网络包注册摘挂点。保留并重写为纯数据骨架：战局数据、战局 Function、快照事件边车、伤害账本、战损 / 进度组件与数学。语言文件退役命令 / 战败横幅 / 调试配置翻译键，`GameplayConfig` 摘除 `near_arena_debug` 开关。旧 spike 实现留档于设计稿 §11。
+
 ## 2026-12-07
 
 - 🧾 **活树苗审查整改（交付 / 协议 / 注释）** —— ① 交付记账对齐实发：空槽补「至少放得下每株一份」门槛，订货量按基底堆叠数整数倍向下取整（`groups × copies`），避免 room=9 / copies=8 时实发 9、只扣 8 的零头超发；非空同类槽仍要求放得下整份，口径不变。容器撒谎少写时 `produce` 有 WARN、按实收记账，属既有容错。② 拒绝理由上线改按枚举名编解码（`SaplingUnsupportedPacket` / `SaplingRejection.byName`），增删或重排理由不再让两端错位；未知名回落 `SAMPLE_EMPTY`。⚠️ 线格式由 ordinal 改 UTF 名，客户端与服务端须同步升级（混版解析错乱）。③ 精简 `GrowerAccess` / `SoilProbe` / `SaplingUnsupportedPacket` / `SaplingCapture#abort` 的类注释，只留「是什么 + 约束」。补交付零头 / 等值边界、byName 重排与未知值、网络包全理由往返单测。

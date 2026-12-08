@@ -156,10 +156,7 @@ src/test/java/com/qiqi/li/
 │   │   │   └── LivingBackpackTooltipTest.java  # 活背包 tooltip 的 容器 ID 行 （2026-10-26，用户定）。
 │   │   ├── battle/
 │   │   │   ├── BattleEventFeedTest.java  # ⚠️ 源码无类注释
-│   │   │   ├── BattleMathTest.java  # ⚠️ 源码无类注释
-│   │   │   ├── BattlePlotTest.java  # ⚠️ 源码无类注释
-│   │   │   ├── LivingBattleFunctionTest.java  # ⚠️ 源码无类注释
-│   │   │   └── ReconcilePlanTest.java  # ⚠️ 源码无类注释
+│   │   │   └── BattleMathTest.java  # ⚠️ 源码无类注释
 │   │   ├── beacon/
 │   │   │   ├── BeaconChestHostDimensionTest.java  # BeaconChestHost 的 跨维度隔离 回归（2026-11 审查修复）。
 │   │   │   ├── BeaconChestHostTest.java  # BeaconChestHost 测试 —— 2026-10-18 「同容器多枚信标每枚一条光束」的回归守卫。

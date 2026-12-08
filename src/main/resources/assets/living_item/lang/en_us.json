@@ -270,12 +270,6 @@
   "command.livingitem.export_done": "§aExported %d effective rule(s)§7 (bundled %d + community %d)§r §7→ §f%s§r\n§7This is a complete snapshot — send it to the mod author to merge into the bundled resource§r",
   "command.livingitem.export_empty": "§7No rules to export (registry is empty)§r",
   "command.livingitem.export_failed": "§cExport failed, see log for details§r",
-  "command.livingitem.battle.no_battle": "§cNo active battle for this container (run §f/livingitem battle build§c while looking at it first)§r",
-  "command.livingitem.battle.built": "§aBattle arena built at §e(%s, %s, %s)§a: %d lanes × %d depth %s§r",
-  "command.livingitem.battle.arena": "§aTeleported to the arena spectator spot§r",
-  "command.livingitem.battle.wave": "§aSummoned %d invader(s) (%d per lane)§r",
-  "command.livingitem.battle.cleared": "§aBattle cleared (%d battlefield entities removed)§r",
-  "livingitem.battle.defeat": "DEFENSE BREACHED",
   "livingitem.activation.deny_unclaimed": "§cThis item has no living-item function behind it; activating it would only make it untransportable/unsmeltable, so it was blocked§r",
   "livingitem.activation.deny_rule": "§cThis item cannot be activated§r",
   "livingitem.activation.verdict.allow": "§aAllowed§r",
@@ -394,9 +388,5 @@
   "living_item.configuration.host_anchor.beacon": "Living beacon borrows host position",
   "living_item.configuration.host_anchor.beacon.tooltip": "When on, it projects its aura from the host position.",
   "living_item.configuration.host_anchor.portal": "Living portal borrows host position",
-  "living_item.configuration.host_anchor.portal.tooltip": "When on, it borrows the real host position; when off or without a usable position, the portal cannot ignite and existing portals go dark.",
-  "living_item.configuration.battle": "Battle-with-zombies debug",
-  "living_item.configuration.battle.tooltip": "Battle driven by a living ominous bottle (spike).",
-  "living_item.configuration.battle.near_arena_debug": "Arena above nearby container",
-  "living_item.configuration.battle.near_arena_debug.tooltip": "Debug: build the bottle-driven arena high above a nearby container instead of the fixed far-field coordinates, so it can be watched through the container screen."
+  "living_item.configuration.host_anchor.portal.tooltip": "When on, it borrows the real host position; when off or without a usable position, the portal cannot ignite and existing portals go dark."
 }

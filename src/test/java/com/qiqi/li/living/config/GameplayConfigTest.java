@@ -75,15 +75,6 @@ class GameplayConfigTest {
     }
 
     @Test
-    @DisplayName("战场调试项在 battle 顶层，不嵌在 host_anchor 里")
-    void battleOptionIsTopLevel() {
-        ModConfigSpec.BooleanValue nearArena = GameplayConfig.SPEC.getValues()
-            .getRaw(List.of("battle", "near_arena_debug"));
-        assertNotNull(nearArena, "battle.near_arena_debug 未注册在顶层");
-        assertFalse(nearArena.getDefault(), "战场调试默认关闭");
-    }
-
-    @Test
     @DisplayName("Loading：attach 注册的加载监听把自己的 spec 写入全部静态缓存")
     void loading_refreshesAllCachedValues() {
         load(new Values(true, false, true, false, true));
