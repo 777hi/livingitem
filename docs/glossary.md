@@ -26,8 +26,8 @@
 
 | 术语 | 定义 | 出处 |
 |---|---|---|
-| **活物品**（Living Item） | 被「活化」的方块功能物品：放在容器里**自动 tick**，状态存 DataComponent，跟随物品跨容器迁移 | `../AGENTS.md` 项目概述 |
-| **活化 / 取消活化** | 把普通方块物品变成活物品（写 `IS_LIVING` 组件）／反向清除全部活物品数据 | `LivingItemManager.setLiving` / `clearLivingData` |
+| **活物品**（Living Item） | **可携带的玩法载体**：任意玩法（不按功能来源限定）活化成的物品，放在容器里**自动 tick**，状态存 DataComponent，跟随物品跨容器迁移 | `../AGENTS.md` 项目定位 |
+| **活化 / 取消活化** | 把普通物品变成活物品（写 `IS_LIVING` 组件）／反向清除全部活物品数据。**配置驱动、默认全放行**：内置规则 `default: allow` 且无规则，任何物品（含无功能认领的）都能活化，不需专属功能类；`apply` 无条件打标记后逐个通知 applicable function | `LivingItemActivation.apply` / `assets/living_item/activation_rules.json` |
 | **活物品隔离** | 活物品**不被其它活物品**当普通物品处理（不传输、不熔炼、不作燃料）；唯一定义点 `SlotInteractions.isEligibleCargo` | `system-design/living-item-invariants.md` §1 |
 | **数据组件**（DataComponent） | 1.21 的物品数据载体；活物品的一切状态都存这里（`networkSynchronized` 的会随物品同步到客户端） | `system-design/living-item-infrastructure.md` |
 | **功能**（`LivingItemFunction`） | 活物品行为的实现：`canApply` + `tick(entries, ctx, tick, level)` + tooltip | 同上 |

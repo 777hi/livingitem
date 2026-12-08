@@ -158,6 +158,7 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── BattleEventFeedTest.java  # ⚠️ 源码无类注释
 │   │   │   └── BattleMathTest.java  # ⚠️ 源码无类注释
 │   │   ├── beacon/
+│   │   │   ├── BeaconBaseBlocksTest.java  # 底座判定的可测部分：isBase 真值表 + 非方块 / 空栈拒绝。
 │   │   │   ├── BeaconChestHostDimensionTest.java  # BeaconChestHost 的 跨维度隔离 回归（2026-11 审查修复）。
 │   │   │   ├── BeaconChestHostTest.java  # BeaconChestHost 测试 —— 2026-10-18 「同容器多枚信标每枚一条光束」的回归守卫。
 │   │   │   ├── BeaconColumnSlotsTest.java  # 下方 9 列槽位解析（纯槽位数学）测试 —— 与 BeaconPyramidTest（柱高判定）互补。
