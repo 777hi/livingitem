@@ -6,6 +6,8 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import com.qiqi.li.living.api.LivingItemManager;
+import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.ContainerContexts;
 import com.qiqi.li.living.interaction.InteractionHandler;
 
 /**
@@ -39,7 +41,16 @@ public class IgniteHandler implements InteractionHandler {
             carried.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
         }
 
-        ExplosionComponent.startFuseOnStack(targetSlot.getItem());
+        // 引信按「点火瞬间的容器当量」算（与红石路径、tooltip 同一算法）。
+        // 反查拿不到容器（不支持的菜单形态）⇒ 退回原版 80 tick，不编造当量。
+        ItemStack target = targetSlot.getItem();
+        int fuseTicks = ExplosionComponent.BASE_FUSE_TICKS;
+        ContainerContext containerCtx = ContainerContexts.resolve(player, targetSlot);
+        if (containerCtx != null) {
+            long total = ExplosionComponent.countLivingTnt(containerCtx);
+            if (total > 0) fuseTicks = ExplosionComponent.fuseTicksFor(total);
+        }
+        ExplosionComponent.startFuseOnStack(target, fuseTicks);
         // ⚠️ 就地改写组件必须经槽位标脏（2026-10-27 审查 P3-4）：NBT 背书 handler 的
         //    就地改不触发保存钩子，点燃与下一 tick 写回之间若恰好落盘会丢引信状态。
         targetSlot.setChanged();

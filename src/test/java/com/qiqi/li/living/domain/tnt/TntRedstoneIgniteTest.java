@@ -1,5 +1,6 @@
 package com.qiqi.li.living.domain.tnt;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -79,5 +80,49 @@ class TntRedstoneIgniteTest {
         tickTnt(ctx, tickWithSignal(0));
 
         assertFalse(ignited(ctx.getItem(TNT_SLOT)));
+    }
+
+    @Test
+    @DisplayName("点火引信按容器当量算，不是固定 80")
+    void signal_ignitesWithAmountBasedFuse() {
+        FakeContainerContext ctx = new FakeContainerContext(SIZE, WIDTH);
+        // 三堆各 64 颗 = 192 颗当量 ⇒ 引信 = 80 + 20(√192 − 1) = 337.13 → 337 tick
+        ItemStack first = livingTnt();
+        first.setCount(64);
+        ItemStack second = livingTnt();
+        second.setCount(64);
+        ItemStack third = livingTnt();
+        third.setCount(64);
+        ctx.set(0, first);
+        ctx.set(1, second);
+        ctx.set(TNT_SLOT, third);
+
+        tickTnt(ctx, tickWithSignal(15));
+
+        int expected = ExplosionComponent.fuseTicksFor(192);
+        assertEquals(expected, LivingTntData.of(ctx.getItem(TNT_SLOT)).explosion().fuseTimer(),
+            "引信必须按点火瞬间的整锅当量算（与 tooltip 预计引信同源）");
+        assertTrue(expected > 80, "192 颗当量的引信应明显长于原版 80 tick");
+    }
+
+    @Test
+    @DisplayName("已点燃不重置引信（补料也不延长）")
+    void alreadyIgnited_keepsOriginalFuse() {
+        FakeContainerContext ctx = new FakeContainerContext(SIZE, WIDTH);
+        ItemStack lit = livingTnt();
+        lit.setCount(1);
+        ExplosionData ignited1 = LivingTntData.of(lit).explosion().ignite(80);
+        LivingTntData.set(lit, LivingTntData.of(lit).withExplosion(ignited1));
+        ctx.set(TNT_SLOT, lit);
+
+        // 点燃后补料：当量涨到 192，但引信必须还是 80
+        ItemStack extra = livingTnt();
+        extra.setCount(191);
+        ctx.set(0, extra);
+
+        tickTnt(ctx, tickWithSignal(15));
+
+        assertEquals(79, LivingTntData.of(ctx.getItem(TNT_SLOT)).explosion().fuseTimer(),
+            "已点燃只递减，绝不按新当量重算（否则补料可延长倒计时）");
     }
 }

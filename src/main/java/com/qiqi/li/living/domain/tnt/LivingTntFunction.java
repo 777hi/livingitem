@@ -1,5 +1,4 @@
 package com.qiqi.li.living.domain.tnt;
-import com.qiqi.li.living.components.LivingComponents;
 
 import java.util.List;
 import java.util.Set;
@@ -17,6 +16,9 @@ import com.qiqi.li.living.container.ContainerContext;
 import com.qiqi.li.living.container.TickContext;
 import com.qiqi.li.living.domain.tnt.ExplosionData;
 import com.qiqi.li.living.domain.tnt.LivingTntData;
+import com.qiqi.li.living.runtime.ContainerRuntimeCache;
+import com.qiqi.li.living.runtime.LivingItemClientCache;
+import com.qiqi.li.living.runtime.RuntimeSegments;
 
 /**
  * 活 TNT 的功能实现。
@@ -55,18 +57,36 @@ public class LivingTntFunction implements LivingItemFunction {
         tick.getSensor(context);
         int size = context.getSize();
 
+        // 容器级当量：tooltip 的本槽读数与 ignite 的威力共用同一份算法（countLivingTnt）。
+        // 每 tick 算一次，下面给每个活 TNT 槽写同一份快照。
+        long totalTnt = ExplosionComponent.countLivingTnt(context);
+        TntSegment.TntRuntime tntRuntime = totalTnt <= 0 ? null
+            : new TntSegment.TntRuntime(totalTnt,
+                ExplosionComponent.modeFor(totalTnt).ordinal(),
+                ExplosionComponent.fuseTicksFor(totalTnt));
+
         for (SlotEntry entry : entries) {
             int slot = entry.slotIndex();
             if (slot < 0 || slot >= size) continue;
 
             ItemStack stack = entry.stack();
+
+            // 遥测：容器里有活 TNT 时，每个活 TNT 槽都写同一份聚合快照 ⇒
+            // hover 任意一块都能看到同一个容器总量（客户端按物理槽查，见 ContainerRuntimeCache）。
+            if (tntRuntime != null) {
+                ContainerRuntimeCache.update(context, slot,
+                    RuntimeSegments.EMPTY.with(TntSegment.INSTANCE, tntRuntime));
+            }
+
             LivingTntData data = LivingTntData.of(stack);
             ExplosionData explosion = data.explosion();
 
             if (!explosion.ignited()) {
                 int signal = tick.getSensor(context).maxSensedSignal(slot);
                 if (signal > 0) {
-                    explosion = explosion.ignite();
+                    // 引信按「点火瞬间的容器当量」锁定（与 tooltip 的预计引信同源同算法）。
+                    // 之后补料不回算 —— 由 !ignited 守卫保证。
+                    explosion = explosion.ignite(ExplosionComponent.fuseTicksFor(totalTnt));
                     LivingTntData.set(stack, data.withExplosion(explosion));
                     // 与引信递减走同一条「改了就写回」规则（见下方长注释）
                     context.setItem(slot, stack);
@@ -123,13 +143,57 @@ public class LivingTntFunction implements LivingItemFunction {
         tooltipAdder.accept(Component.nullToEmpty(""));
         tooltipAdder.accept(Component.translatable("tooltip.livingitem.tnt.status"));
 
+        // 容器当量 / 模式 / 预计引信：服务端遥测（客户端不自算，见 TNT tech §2「同源」）。
+        TntSegment.TntRuntime runtime =
+            LivingItemClientCache.getCurrentTooltipData().get(TntSegment.INSTANCE);
+
+        // 当量 + 模式：两个状态都显示（当量按爆炸瞬间的实时值，见 §0 规则 4）。
+        boolean hasRuntime = runtime != null && runtime.totalTnt() > 0;
+        if (hasRuntime) {
+            tooltipAdder.accept(Component.translatable("tooltip.livingitem.tnt.amount",
+                runtime.totalTnt()));
+            tooltipAdder.accept(Component.translatable("tooltip.livingitem.tnt.mode",
+                Component.translatable(modeKey(runtime.mode()))));
+        }
+
         if (explosion.ignited()) {
-            tooltipAdder.accept(Component.literal("TNT [Fuse: " + explosion.fuseTimer() + " ticks]")
+            // 已点燃：引信是「点燃瞬间锁定」的 ⇒ 只显示剩余，绝不显示「预计」
+            //（点燃后补料会让当量涨，但引信不会变长，显示预计就是假话）。
+            tooltipAdder.accept(Component.translatable("tooltip.livingitem.tnt.fuse_remaining",
+                    formatFuse(explosion.fuseTimer()))
                 .withStyle(net.minecraft.ChatFormatting.RED, net.minecraft.ChatFormatting.BOLD));
+        } else if (hasRuntime) {
+            tooltipAdder.accept(Component.translatable("tooltip.livingitem.tnt.fuse_expected",
+                formatFuse(runtime.expectedFuse())));
         } else {
+            // 无遥测（未被 tick 的容器 / 掉落物）：退回静态文本，不编造数值。
             tooltipAdder.accept(Component.literal("TNT")
                 .withStyle(net.minecraft.ChatFormatting.RED));
         }
+    }
+
+    /** 模式序数 → i18n 键。序数来自 {@link ExplosionParams.Mode}（NORMAL / HIGH_YIELD / SUPER）。 */
+    private static String modeKey(int ordinal) {
+        return switch (ordinal) {
+            case 0 -> "tooltip.livingitem.tnt.mode.normal";
+            case 1 -> "tooltip.livingitem.tnt.mode.high_yield";
+            default -> "tooltip.livingitem.tnt.mode.super";
+        };
+    }
+
+    /**
+     * 引信 tick → 可读时长。长引信需要「分 / 小时 / 天」，不能只显示裸 tick 数。
+     *
+     * <p>取 1 位小数：{@code 80 → "4.0 秒"}、{@code 1235 → "61.8 秒"}（3456 颗的落点）。</p>
+     */
+    private static String formatFuse(int ticks) {
+        double seconds = ticks / 20.0;
+        if (seconds < 60.0) return String.format(java.util.Locale.ROOT, "%.1f 秒", seconds);
+        double minutes = seconds / 60.0;
+        if (minutes < 60.0) return String.format(java.util.Locale.ROOT, "%.1f 分", minutes);
+        double hours = minutes / 60.0;
+        if (hours < 24.0) return String.format(java.util.Locale.ROOT, "%.1f 小时", hours);
+        return String.format(java.util.Locale.ROOT, "%.1f 天", hours / 24.0);
     }
 
     @Override

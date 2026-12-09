@@ -305,6 +305,7 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── ExplosionSuperLedgerTest.java  # SUPER 参数账本、区块纪元水印与仅已加载降级队列的守卫。
 │   │   │   ├── IgniteCarriedHandlerTest.java  # 光标持活 TNT → 右键槽内活打火石（IgniteCarriedHandler，此前零测试）。
 │   │   │   ├── LivingTntConsumeTest.java  # 爆炸后必须消耗活 TNT（2026-10-23 真机实录）。
+│   │   │   ├── TntFuseFormulaTest.java  # 引信公式与当量→模式判定（`TNT tech §2`「引信公式」与「必须守住的语义」的守卫）。
 │   │   │   ├── TntIgniteHandlerTest.java  # 活打火石 → 活 TNT 的点燃交互（IgniteHandler，此前零测试）。
 │   │   │   └── TntRedstoneIgniteTest.java  # 红石信号 → 活 TNT 点燃（LivingTntFunction 的「未点燃 + 信号 > 0」分支，此前零测试）。
 │   │   ├── tools/

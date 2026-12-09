@@ -76,11 +76,12 @@
 | 4 | **威力 ∝ 容器内活TNT总堆叠数** | 堆叠 = 当量 |
 | 5 | 爆炸**唯一破坏入口** = `ExplosionComponent.applyToChunk`；不为补炸主动加载或生成区块 | 未观测处的破坏交给持久账本，受容量降级边界约束（见 §4.3 / §4.6）；不能将 FULL 尚未就绪误当卸载 |
 
-**能力清单**：✅ 两种点火 · ✅ 引信（默认 80 tick）· ✅ 爆炸（三档破坏策略）
-· ✅ 光照补偿 · ✅ 待炸账本（按区块分帧推进）· ✅ Tooltip
+**能力清单**：✅ 两种点火 · ✅ 引信（随当量增长，`80 + 20(√N − 1)`，见 §3.5）· ✅ 爆炸（三档破坏策略）
+· ✅ 光照补偿 · ✅ 待炸账本（按区块分帧推进）· ✅ Tooltip（当量 / 模式 / 引信，走运行时遥测）
 
 **验证入口**：`ExplosionParamsTest`（参数）· `ExplosionLedgerTest`（待炸账本）·
-`ExplosionComponentLightTest`（光照补偿）· `ExplosionComponentCountTest`（堆叠求和与计数守卫）
+`ExplosionComponentLightTest`（光照补偿）· `ExplosionComponentCountTest`（堆叠求和与计数守卫）·
+`TntFuseFormulaTest`（引信公式 / 模式边界 / int 钳位）· `TntRedstoneIgniteTest`（点火引信按当量、已点燃不重算）
 
 ---
 
@@ -145,7 +146,7 @@ public record ExplosionData(boolean ignited, int fuseTimer) {
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `ignited` | boolean | 是否已点燃 |
-| `fuseTimer` | int | 剩余引信时间（ticks），默认 80 ticks（4秒） |
+| `fuseTimer` | int | 剩余引信时间（ticks）；点火时按当量锁定，`N=1` 时 80 ticks（4 秒），见 §3.5 |
 
 ### 2.2 存储结构
 
@@ -180,6 +181,8 @@ GUI 点火规则在 `assets/living_item/interaction_rules.json`，处理器由 `
 - 光标活打火石右键槽位活TNT → `IgniteHandler` 点燃槽位中的 TNT。
 - 光标活TNT右键槽位活打火石 → `IgniteCarriedHandler` 点燃光标上的 TNT。
 - 两者均调用 `ExplosionComponent.startFuseOnStack()`；已点燃不重置引信。
+  引信按点火瞬间的容器当量算（§3.5）；`IgniteHandler` 经 `ContainerContexts.resolve` 反查当量，
+  反查不到或光标路径（`IgniteCarriedHandler`）取原版 80 ticks。
 - 生存模式每次交互扣打火石 1 点耐久，创造模式不扣；不触发活漏斗传输或冷却。
 
 ### 3.3 红石信号点火
@@ -232,12 +235,24 @@ public class LivingTntFunction implements LivingItemFunction {   // ← 不再�
 ### 3.4 Tick 倒计时
 
 ```java
+// 容器级当量：tooltip 与 ignite 共用 countLivingTnt（每 tick 算一次）
+long totalTnt = ExplosionComponent.countLivingTnt(context);
+TntRuntime tntRuntime = totalTnt <= 0 ? null
+    : new TntRuntime(totalTnt, modeFor(totalTnt).ordinal(), fuseTicksFor(totalTnt));
+
 for (SlotEntry entry : entries) {
     ItemStack stack = entry.stack();
     ExplosionData explosion = LivingTntData.of(stack).explosion();
 
+    // 遥测：每个活 TNT 槽写同一份聚合快照 ⇒ hover 任意一块看到同一容器总量
+    if (tntRuntime != null) {
+        ContainerRuntimeCache.update(context, slot,
+            RuntimeSegments.EMPTY.with(TntSegment.INSTANCE, tntRuntime));
+    }
+
     if (!explosion.ignited()) {
         if (tick.getSensor(context).maxSensedSignal(slot) > 0) {
+            explosion = explosion.ignite(ExplosionComponent.fuseTicksFor(totalTnt));  // 按当量锁定
             // 点燃 + 写回 + 同步
         }
         continue;
@@ -277,10 +292,40 @@ for (SlotEntry entry : entries) {
 
 ### 3.5 引信参数
 
-| 参数 | 默认值 | 说明 |
+**引信随当量增长**（2026-12-10）：
+
+```
+fuseTicks = 80 + 20·(√N − 1)        // N = 点火瞬间容器内活 TNT 总堆叠数
+```
+
+| 参数 | 值 | 说明 |
 |------|--------|------|
-| `fuseDuration` | 80 ticks | 从点燃到爆炸的时间（4秒） |
+| 公式基数 | 80 ticks | = 原版 `PrimedTnt.DEFAULT_FUSE_TIME`；`N=1` 时增量归零 ⇒ 严格 4 秒 |
+| 增长系数 | 20 | 与爆炸半径 `4√N` 同阶 ⇒ 等待时长与破坏范围同步增长 |
+| 玩法上限 | 无 | 唯一边界是 int 装得下（`N ≤ 1.15×10¹⁶`），超出钳位 `Integer.MAX_VALUE` |
 | 每 tick 递减 | 1 | 每次 tick 引信减 1 |
+
+| 当量 N | 1 | 64 | 1728（满箱）| 3456（双箱 / 大箱）|
+|---|---|---|---|---|
+| `fuseTicks` | 80 | 220 | 891 | 1235 |
+| 秒 | 4s | 11s | 44.6s | 61.75s |
+
+**口径（违反即 bug）**：
+
+1. **点燃时快照**：引信在点火瞬间按当量锁定，之后补料**不重算**（`!ignited` 守卫）；
+   否则点燃后继续塞 TNT 能延长倒计时。
+2. **整锅口径**：按 `countLivingTnt`（全容器）算，与 §0 规则 4「威力 ∝ 容器总堆叠数」一致。
+3. **同源**：`ExplosionComponent.fuseTicksFor` / `modeFor` 是点火与 tooltip 的**共用的唯一算法**，
+   禁止另写一份判定。客户端不自己数 TNT、不自己套公式。
+4. **光标路径**：光标上的活 TNT 不被 tick（不在容器里）⇒ 取 80 tick（`N=1`）。
+   放进容器后由红石路径按容器当量重新点火。
+5. **计算安全**：在 `double` 里算再钳位，**不能**写 `20 * (int) Math.sqrt(N)`（会先溢出）。
+   `n ≤ 1` 一律返回 80（`√0 − 1` 会外推出 60，比原版还短）。
+
+**Tooltip 遥测**：当量 / 模式 / 预计引信走既有 `RuntimeSegments` 通道
+（`TntSegment`，在 `TntRegistration` 登记），由 `ContainerRuntimeCache.update` 写入、
+L4 `LivingItemRuntimeSync.flush` 发包。容器级聚合量按 slot 存 ⇒ 每个活 TNT 槽写同一份快照。
+**剩余引信不进遥测**：`fuseTimer` 在同一物品的 `LIVING_TNT_DATA` 组件里，客户端直读。
 
 ---
 
@@ -718,10 +763,21 @@ epoch 空账本后仍递增、FIFO 三态 / 32 坐标预算、混合原始登记
 
 | 状态 | 显示内容 |
 |------|---------|
-| 未点燃 | "TNT"（红色） |
-| 已点燃 | "TNT [Fuse: N ticks]"（红色加粗） |
+| 未点燃（有遥测）| 当量 `N` 颗 · 模式（常规 / 高当量 / 超级）· **预计引信** |
+| 未点燃（无遥测）| "TNT"（红色）—— 未被 tick 的容器 / 掉落物，不编造数值 |
+| 已点燃 | 当量 `N` 颗 · 模式 · **引信剩余**（红色加粗） |
 
-### 5.2 实现
+⚠️ **已点燃只显示「剩余」不显示「预计」**：当量按爆炸瞬间实时变（§0 规则 4），
+引信在点燃瞬间锁定（§3.5）⇒ 点燃后补料会让当量涨、引信不变；此时显示「预计」就是假话。
+
+### 5.2 数据来源
+
+- 当量 / 模式 / 预计引信 = **服务端遥测**（`TntSegment`），客户端只读、不自算（§3.5「同源」）；
+- 剩余引信 = 物品自己的 `LIVING_TNT_DATA` 组件，直读；
+- 文本层读法：`LivingItemClientCache.getCurrentTooltipData().get(TntSegment.INSTANCE)`
+  （悬停定位由 `LivingItemTooltip.onItemTooltip` 预先设置）。
+
+### 5.3 实现
 
 ```java
 @Override
@@ -735,15 +791,28 @@ public void addToTooltip(Item.TooltipContext context,
     tooltipAdder.accept(Component.nullToEmpty(""));
     tooltipAdder.accept(Component.translatable("tooltip.livingitem.tnt.status"));
 
+    TntRuntime runtime = LivingItemClientCache.getCurrentTooltipData().get(TntSegment.INSTANCE);
+    boolean hasRuntime = runtime != null && runtime.totalTnt() > 0;
+    if (hasRuntime) {
+        tooltipAdder.accept(translatable("tooltip.livingitem.tnt.amount", runtime.totalTnt()));
+        tooltipAdder.accept(translatable("tooltip.livingitem.tnt.mode",
+            translatable(modeKey(runtime.mode()))));
+    }
+
     if (explosion.ignited()) {
-        tooltipAdder.accept(Component.literal("TNT [Fuse: " + explosion.fuseTimer() + " ticks]")
-            .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+        // 已点燃：只显示剩余，绝不显示「预计」
+        tooltipAdder.accept(translatable("tooltip.livingitem.tnt.fuse_remaining",
+            formatFuse(explosion.fuseTimer())).withStyle(RED, BOLD));
+    } else if (hasRuntime) {
+        tooltipAdder.accept(translatable("tooltip.livingitem.tnt.fuse_expected",
+            formatFuse(runtime.expectedFuse())));
     } else {
-        tooltipAdder.accept(Component.literal("TNT")
-            .withStyle(ChatFormatting.RED));
+        tooltipAdder.accept(Component.literal("TNT").withStyle(RED));
     }
 }
 ```
+
+`formatFuse` 按量级给「秒 / 分 / 小时 / 天」，不显示裸 tick 数（长引信需要可读格式）。
 
 ---
 
@@ -753,7 +822,7 @@ public void addToTooltip(Item.TooltipContext context,
 光标持有活打火石 → 右键容器槽位中的活TNT
 （或光标持有活TNT → 右键槽位中的活打火石）
 → GUI 交互处理器点燃 TNT；生存模式扣打火石 1 点耐久
-→ 引信从 80 ticks (4秒) 开始倒计时
+→ 引信按容器当量锁定：80 + 20(√N − 1) tick（1 颗 = 原版 80 tick / 4 秒）
 → 引信归零且有可用锚点时爆炸
 → 容器中所有活TNT被清空
 → 爆炸半径 = 4.0 × √(TNT堆叠总数)

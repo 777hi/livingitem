@@ -17,6 +17,8 @@
 
 ## 2026-12-10
 
+- **TNT tech 口径同步 + 审查整改** —— [living-tnt-tech](../tech/living-tnt-tech.md) §3.5 重写为当量引信公式（含落点表、5 条口径）、§2.1/能力清单/§3.2 补 `TntSegment` 与同源说明、§5 Tooltip 从「只显示 TNT/Fuse」改为当量/模式/引信三态表 + 数据来源（遥测 vs 组件）。连带修：`TntRedstoneIgniteTest` 注释数值 237→337、`formatFuse` 举例 1236→1235、`fuseTicksFor(n ≤ 1)` 钳回 80（`√0−1` 会外推成 60）、删未用的 `TntRuntime.EMPTY` 与死 import、`en_us` 去掉硬编码复数、`IgniteCarriedHandler` 指针改指 §3.5。`docs/idea.md` 误清空已恢复。
+- **活TNT tooltip 显示当量/模式、引信随当量增长** —— 新增 `TntSegment`（载荷 `totalTnt` / `mode` / `expectedFuse`，在 `TntRegistration` 登记）走既有 `ContainerRuntimeCache` 遥测通道；`LivingTntFunction.tick` 每 tick 算一次容器当量，给每个活 TNT 槽写同一份快照，hover 任意一块看到同一容器总量。引信改为 `80 + 20(√N − 1)`（`N=1` 严格等于原版 80 tick，无玩法上限，仅 int 钳位），红石与打火石槽位两条路径都按「点火瞬间的整锅当量」锁定，光标路径因不被 tick 退回 80。`ExplosionComponent` 新出 `modeFor` / `fuseTicksFor` 两个共用纯函数，`ignite` 与 tooltip 不再各写一份判定；剩余引信直读 `LIVING_TNT_DATA` 组件、不进遥测。已点燃只显示「剩余引信」不显示「预计」（当量实时涨而引信已锁定，显示预计即假话）。新增 `TntFuseFormulaTest`（公式 / 单调 / 次线性 / int 钳位 / 模式边界）与红石路径两条当量引信断言。口径见 [设计稿 §2](../buffer/living-tnt-adjacent-design.md)。
 - **统一方块容器主动扫描开关** —— 服务端性能分类下的主动扫描默认开启；全局关闭后，可在活按钮给当前容器单独开启主动扫描，运行规则不变。
 
 ## 2026-12-09

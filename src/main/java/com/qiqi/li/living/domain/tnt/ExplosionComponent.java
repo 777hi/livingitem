@@ -112,6 +112,41 @@ public class ExplosionComponent {
     /** > 此数量走超级爆炸模式（整区块清空）。 */
     private static final int SUPER_EXPLOSION_THRESHOLD = 54 * 64;
 
+    /** 引信公式基数 = 原版 TNT 引信（{@code PrimedTnt.DEFAULT_FUSE_TIME}）。 */
+    static final int BASE_FUSE_TICKS = 80;
+
+    /** 引信公式系数：{@code fuse = 80 + 20·(√N − 1)}，N=1 时严格等于原版 80 tick。 */
+    private static final double FUSE_SQRT_COEFFICIENT = 20.0;
+
+    /**
+     * 当量 → 破坏模式。**ignite 与 tooltip 遥测共用**，禁止另写一份判定。
+     *
+     * @param totalTntCount 容器内活 TNT 总堆叠数
+     */
+    static ExplosionParams.Mode modeFor(long totalTntCount) {
+        return totalTntCount <= NORMAL_THRESHOLD ? ExplosionParams.Mode.NORMAL
+            : totalTntCount <= SUPER_EXPLOSION_THRESHOLD ? ExplosionParams.Mode.HIGH_YIELD
+            : ExplosionParams.Mode.SUPER;
+    }
+
+    /**
+     * 当量 → 引信时长（tick）。**点火与 tooltip 的「预计引信」共用**。
+     *
+     * <p>{@code N=1} 时取 0 增量 ⇒ 严格等于原版 80 tick。无玩法上限，唯一约束是 int 装得下：
+     * 用 double 计算再钳位，避免 {@code (int) Math.sqrt(N)} 先溢出。</p>
+     *
+     * <p>⚠️ {@code n ≤ 1} 一律返回 80：{@code √0 - 1} 会外推出 60，比原版还短 ——
+     * 那是误用（调用方应保证 n &gt; 0），钳位只为不产生更短的反直觉结果。</p>
+     *
+     * @param totalTntCount 容器内活 TNT 总堆叠数（应 &gt; 0）
+     */
+    static int fuseTicksFor(long totalTntCount) {
+        if (totalTntCount <= 1L) return BASE_FUSE_TICKS;
+        double raw = BASE_FUSE_TICKS
+            + FUSE_SQRT_COEFFICIENT * (Math.sqrt((double) totalTntCount) - 1.0);
+        return raw >= Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) raw;
+    }
+
     private static final Heightmap.Types[] RUNTIME_HEIGHTMAPS = {
         Heightmap.Types.WORLD_SURFACE, Heightmap.Types.OCEAN_FLOOR,
         Heightmap.Types.MOTION_BLOCKING, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES
@@ -120,10 +155,21 @@ public class ExplosionComponent {
     private ExplosionComponent() {}
 
     public static boolean startFuseOnStack(ItemStack tntStack) {
+        return startFuseOnStack(tntStack, BASE_FUSE_TICKS);
+    }
+
+    /**
+     * 按已知引信时长点火（打火石路径用）。
+     *
+     * <p>已点燃不重置 —— 与无参版同一守卫。</p>
+     *
+     * @param fuseDuration 引信时长（tick）；调用方按当量算出，见 {@link #fuseTicksFor}
+     */
+    public static boolean startFuseOnStack(ItemStack tntStack, int fuseDuration) {
         LivingTntData data = LivingTntData.of(tntStack);
         ExplosionData explosion = data.explosion();
         if (!explosion.ignited()) {
-            explosion = explosion.ignite();
+            explosion = explosion.ignite(fuseDuration);
             LivingTntData.set(tntStack, data.withExplosion(explosion));
         }
         return true;
@@ -204,9 +250,7 @@ public class ExplosionComponent {
         if (!(level instanceof ServerLevel serverLevel)) return false;
 
         double radius = baseRadius * Math.sqrt(totalTntCount);
-        ExplosionParams.Mode mode = totalTntCount <= NORMAL_THRESHOLD ? ExplosionParams.Mode.NORMAL
-            : totalTntCount <= SUPER_EXPLOSION_THRESHOLD ? ExplosionParams.Mode.HIGH_YIELD
-            : ExplosionParams.Mode.SUPER;
+        ExplosionParams.Mode mode = modeFor(totalTntCount);
         ExplosionParams params;
         try {
             params = new ExplosionParams(center.x, center.y, center.z, radius, mode, vanillaDrops);

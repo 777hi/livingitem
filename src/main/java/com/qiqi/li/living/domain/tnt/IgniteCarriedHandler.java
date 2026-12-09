@@ -40,7 +40,9 @@ public class IgniteCarriedHandler implements InteractionHandler {
             targetSlot.setChanged();
         }
 
-        ExplosionComponent.startFuseOnStack(carried);
+        // 光标上的活 TNT 不在任何容器里 ⇒ 不被 tick、算当量无意义 ⇒ 取原版 80 tick
+        // （口径见 TNT tech §3.5「光标路径」）。放进容器后由红石路径按容器当量重新点火。
+        ExplosionComponent.startFuseOnStack(carried, ExplosionComponent.BASE_FUSE_TICKS);
         player.containerMenu.broadcastChanges();
     }
 }
