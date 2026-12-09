@@ -1570,23 +1570,26 @@ ServerTickEvent.Pre（LivingItem.onServerTick，2026-11-18 核实口径；容器
 
 ### 8.2 processContext — 按功能分组执行
 
-ContainerLivingItemHandler.processContext 的现行结构（2026-11-18，Q4a 后）：
+ContainerLivingItemHandler.processContext 的现行结构：
 
 ```
 processContext(context, level)
+  ├─ [已结算条目：静息探测]
+  │   ├─ 逐槽只查 IS_LIVING，未见标记且无持续工作 ⇒ 续期、清理过期槽运行态，
+  │   │  标记内容签名待刷新，丢弃旧快照；监控与性能收尾后返回
+  │   └─ 见到活化标记或持续工作 ⇒ 当拍进入下方完整扫描
+  │
   ├─ 阶段 1：扫描（scanAndGroupLivingItems + syncContentRevision）
   │   ├─ 遍历全槽位，按功能类型分组收集活物品，同遍混入内容签名（Q2）
   │   │   并记录 hasAnyLivingItem（扫描见到的 IS_LIVING，与功能分组无关）
   │   └─ 校验内容签名，必要时 bump 修订计数（防稳态死锁）
   │
   ├─ trackLivingSlots：LAST_SEEN 盖章 + 运行时槽位作废登记 + 位置索引补建
-  │   （必须在任何早退分支之前 —— 「容器已无活物品」正是最需要清理的场景）
+  │   （完整扫描后仍须在后缀早退前清掉已离场槽位）
   │
-  ├─ [静息快路径（Q4a，2026-11-18）]
-  │   └─ 扫描无活物品 + 闩锁已结算 + 无自维持候选报告持续工作
-  │      ⇒ 只做监控 / 性能收尾后返回，跳过下方全部阶段；
-  │      闩锁 = ContainerEntry.suffixSettled：进入完整管道即清零，
-  │      整拍成功且本拍无活物品、无持续工作 ⇒ 置真（异常拍因 rethrow 永不置真）
+  ├─ [静息复核与收尾闩锁]
+  │   └─ ContainerEntry.suffixSettled 在进入后缀前清零；整拍成功且没有活物品、
+  │      没有持续工作才置真。新条目首拍、末件离场后的收尾拍不能跳过。
   │
   ├─ 自维持注入（1a-1）：把静态自维持清单中的功能塞进 grouped（空 entries）
   │   ⇒ LivingFluidFunction 等「无物品载体的容器级逻辑」在纯源容器也进主流程
@@ -1617,18 +1620,16 @@ processContext(context, level)
 > —— 见 [runtime-mechanization-plan.md](../archive/runtime-mechanization-plan.md) §7。
 > 原「阶段 4.5」只是调用点，不是职责归属；反转发包后 L2 不再认识网络包（消 R1）。
 
-> 📌 **性能量测入口**（Q3，2026-11-15；Q4a 后读数口径见该节 2026-11-18 段）：
-> 完整 `processContext` 管道的基线、场景与边界见
-> [unit-testing.md](../guides/unit-testing.md)「管道性能基准（Q3）」。本节结构图不是耗时结论；
-> Q4a 后空 / 普通容器稳态量到的是「扫描前缀 + 静息判定」，与历史完整管道读数不可直接相减
-> （**非真机 MSPT**，量不到 `onServerTick` 外层）。
+> 📌 **性能量测入口**：[单元测试指南](../guides/unit-testing.md)「管道性能基准（Q3）」记录
+> `processContext` 的测量场景与边界。当前空 / 普通容器的稳态样本不算签名，与历史读数不同；
+> 基准不含 `onServerTick` 外层，不是整服 MSPT。
 
-**阶段 1 — 扫描**：遍历容器中所有物品，将活物品按功能类型分组收集，同遍混入内容签名
+**阶段 1 — 完整扫描**：遍历容器中所有物品，将活物品按功能类型分组收集，同遍混入内容签名
 （Q2，签名与扫描不再两遍）：
 
 ```java
 ScanResult scan = scanAndGroupLivingItems(context);   // grouped + contentSig + hasAnyLivingItem
-syncContentRevision(context, scan.contentSig());
+syncContentRevision(tickEntry, scan.contentSig());
 ```
 
 **阶段 2 — 功能 tick**：对每种功能只调用一次 `tick()`，传入该容器中所有拥有此功能的活物品列表。
@@ -1784,12 +1785,12 @@ private final FilterData[] filterOf;  // filterOf[slot] = 此槽位继承的过�
 `ContainerLivingItemHandler.getCachedSnapshot()` 按容器**修订计数**复用：修订计数未变
 直接返回上次快照。修订计数由两条路径推进：
 
-1. **内容签名兜底**（`syncContentRevision`，每 tick 阶段 1 调用，Q2 起与槽位扫描
+1. **内容签名兜底**（`syncContentRevision`，完整处理拍的阶段 1 调用，Q2 起与槽位扫描
    **同遍**计算）：逐槽位混入「物品 id + **全部组件**（`ItemStack.hashItemAndComponents`）
-   + 数量」，与上一 tick 不同则 bump——任何物品增删/移动/**同 ID 同数量换组件**
-   （如原版 GUI 交换两个不同过滤链的活漏斗、不同内容量的活箱子）都会打破缓存。
+   + 数量」，与上次有效签名不同则 bump，覆盖绕过模组写入入口的物品增删、移动和**同 ID 同数量换组件**。
+   静息路径不核对普通货物，修订计数不代表静息期间的实时内容；唤醒时先重建签名，快照仍按需构造。
    ⚠️ 签名只在内存比对、**不得持久化**：组件类型索引是 identityHashCode，跨会话不稳定；
-   组件值为 record（如 `FluidSourcesSnapshot`）时按值稳定，等值替换不引起虚假失效。
+   组件值为 record（如 `FluidSourcesSnapshot`）时按值稳定，连续完整拍的等值替换不引起虚假失效。
 2. **组件变更显式 bump**（`syncSlotToClients` / `setItem`）：模组自身的组件写入路径，
    在写入时同步 bump（使客户端脏槽位与快照失效同拍）。签名兜底已是第二道防线，
    该路径保留是因为它**当拍**生效，不必等下一 tick 的签名比对。
@@ -2044,7 +2045,7 @@ PerfMetrics.java 收集模组运行时的性能数据，每 60 秒自动打印�
 | 策略 | 位置 | 效果 |
 |------|------|------|
 | ContainerChunkCache | 容器发现 | 避免全量扫描所有区块 |
-| 静息快路径（Q4a，2026-11-18） | processContext | 稳定无活物品、无持续流体工作且闩锁已结算的容器跳过后缀（TickContext / 钩子 / 容器级数据 / 写回）；判据用扫描见到的 IS_LIVING（含无功能认领的活黑曜石），不能用功能分组 |
+| 静息快路径 | processContext | 已结算且无活物品、无持续工作的容器只逐槽探测 `IS_LIVING`，跳过内容签名、分组和后缀；有标记即唤醒，不能用功能分组代替 |
 | 按功能分组 | processContext | 避免 N 倍速度翻倍 |
 | 反向索引 | EnderChannelRegistry | 路由清理 O(路由总数) → O(相关路由) |
 | 延迟同步 | EnderChannelRegistry | tick 末尾统一发包，减少网络抖动 |

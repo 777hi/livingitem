@@ -164,6 +164,8 @@
 > 前提：设计目标是**大型整合包跑图** —— 容器数量按**上万**估算。
 > 「每 tick 每单位一次分配」这类开销在 100 容器时无所谓，在 10000 容器时会累积成主要开销。
 
+- **方块容器 tick 性能治理（专题，待议）**：原版与宽槽/亿级堆叠/大组件量测，后续的按需签名、外层诊断和可选运行策略，见[专题设计稿](buffer/container-tick-performance-governance.md)。
+
 1. ~~**战利品箱子「半忽略」**~~ ✅ 已修 2026-10-30（R-04）——
    发现阶段（`ContainerChunkCache.scanChunkForContainers`）不检查战利品表，
    处理阶段（`LivingItem.processChunkContainers`）才检查。

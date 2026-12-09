@@ -212,12 +212,14 @@ class ContainerTickIsolationTest {
         }
     }
 
-    @Test
-    @DisplayName("首次扫槽中整键作废并重建：旧扫描不能改写新容器或触发旧钩子")
-    void invalidatedScan_cannotCommitToSameKeyReplacement() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("完整或静息扫槽中整键作废并重建：旧扫描不能改写新容器或触发旧钩子")
+    void invalidatedScan_cannotCommitToSameKeyReplacement(boolean settled) {
         BlockPos pos = new BlockPos(41, 64, 1);
         var handler = spy(new ItemStackHandler(1));
         var old = new SimpleContainerContext(handler, null, List.of(pos), List.of(), level);
+        if (settled) ContainerLivingItemHandler.processContext(old, level);
         var replacementHandler = new ItemStackHandler(1);
         replacementHandler.setStackInSlot(0, new ItemStack(Items.STONE));
         var replacement = new SimpleContainerContext(replacementHandler, null, List.of(pos), List.of(), level);

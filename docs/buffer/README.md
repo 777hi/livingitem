@@ -19,6 +19,7 @@
 |---|---|
 | [architecture-evolution-roadmap.md](architecture-evolution-roadmap.md) | 未定案 |
 | [container-menu-introspection-topic.md](container-menu-introspection-topic.md) | 设计论证原稿（2026-11-07 复核） |
+| [container-tick-performance-governance.md](container-tick-performance-governance.md) | 探讨中 |
 | [framework-evolution-plan.md](framework-evolution-plan.md) | 提案（buffer） |
 | [gui-interaction-redesign.md](gui-interaction-redesign.md) | 设计稿（已定案未实施） |
 | [living-tnt-explosion-design.md](living-tnt-explosion-design.md) | 设计稿（设计已确认，供实施与验收） |

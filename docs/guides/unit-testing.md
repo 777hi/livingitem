@@ -275,7 +275,7 @@ class SomeTest {
 
 ## 管道性能基准（Q3，2026-11-15；Q4a 后读数口径见下方 2026-11-18 节）
 
-`ContainerPipelinePerfTest` 量的是完整 `ContainerLivingItemHandler.processContext` 管道
+`ContainerPipelinePerfTest` 量的是 `ContainerLivingItemHandler.processContext`：已结算且无活物品、无持续工作的样本走静息路径，其余走完整管道
 （不是 `ContainerFluidPerfTest` 的流体引擎）。`@Tag("perf")` 默认排除，只在 `-Pperf` 时跑：
 
 ```bash
@@ -336,6 +336,8 @@ class SomeTest {
   完整管道只在「有活物品 / 有持续流体工作 / 闩锁未结算」时运行。
 - 有活物品的复杂场景仍走完整管道，是 Q4a 环境噪声的最佳对照场景。
 - 参考刻度（**不是验收阈值**）：一个 tick 为 50 ms。性能基准只作仪表盘读数，不设 tick 预算、不需要约定数值。
+
+**现行口径**：空容器和普通货物稳态只逐槽探测活化标记，保留续期、持续工作查询和计时，不再计算内容签名；活跃组仍走完整管道。上面的 Q4a 读数包含逐槽签名，不能当成当前静息路径的读数。
 
 ⚠️ **边界**：单测没有真实 `Level` / 方块实体 / 玩家列表，量不到 `onServerTick` 的区块缓存遍历、
 BE 能力查询、去重 Set 与玩家背包循环；依赖 `level.isClientSide` 的领域功能（活漏斗等）也进不了基准。

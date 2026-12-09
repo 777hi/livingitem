@@ -83,7 +83,7 @@ public class ContainerLivingItemHandler {
         final ContainerDataStore store = new ContainerDataStore();
         boolean invalidated;
         long revision;
-        int contentSig = Integer.MIN_VALUE;   // 未算过签名时的哨兵
+        int contentSig = Integer.MIN_VALUE;   // 当前内容签名待核对时的哨兵
         long cachedSnapshotRevision = -1;      // 与下方快照配对的修订计数
         ContainerSnapshot cachedSnapshot;
         /**
@@ -534,7 +534,7 @@ public class ContainerLivingItemHandler {
     }
 
     /**
-     * 读取容器当前修订计数（物品内容版本号）。无 containerKey 的上下文返回 0。
+     * 读取容器修订计数。静息期间未主动刷新外部内容变化；无缓存键时返回 0。
      */
     public static long getContainerRevision(ContainerContext ctx) {
         String key = cacheKey(ctx);
@@ -556,8 +556,8 @@ public class ContainerLivingItemHandler {
     /**
      * 用内容签名兜底容器修订计数：内容变化则 bump，使稳态跳过与快照缓存失效。
      *
-     * <p>必须在每 tick 的槽位扫描之后、{@code TickContext} 创建之前调用，
-     * 这样本 tick 就能看到最新的物品与重算结果。开销 O(槽位数)。</p>
+     * <p>完整处理拍在槽位扫描之后、{@code TickContext} 创建之前同步签名；
+     * 静息拍不刷新，显式调用本方法仍会完整核对所有槽位。</p>
      *
      * <p>签名含「物品 id + 全部组件 + 数量」（Q2）：原版 GUI 的同 ID 同数量换组件
      * （如交换两个不同过滤链的活漏斗）不经 {@code setItem}/{@code syncSlotToClients}，
@@ -753,6 +753,7 @@ public class ContainerLivingItemHandler {
         String monitorKey = context.getContainerKey();
         com.qiqi.li.living.debug.ContainerMonitor.beforeProcess(monitorKey, context);
         if (discardInvalidatedScan(tickEntry, monitorKey)) return;
+        if (trySkipSettledContext(context, tickEntry, cacheKey, monitorKey, startNanos)) return;
 
         // 先完成扫描和槽号映射，再向本轮条目提交结果。
         ScanResult scan = scanAndGroupLivingItems(context);
@@ -761,39 +762,13 @@ public class ContainerLivingItemHandler {
         Map<Integer, Item> livingSlots = collectLivingSlots(grouped, context);
         if (discardInvalidatedScan(tickEntry, monitorKey)) return;
         syncContentRevision(tickEntry, scan.contentSig());
+        if (!trackScannedSlots(cacheKey, livingSlots, context, tickEntry, monitorKey)) return;
 
-        // ★ 运行时缓存生命周期（方案 A，2026-10-11）：物品离开槽位 / 被替换 ⇒ 作废该槽位的运行时数据。
-        // ⚠️ 必须在下方早退分支之前 —— 「容器里已无活物品」正是最需要清理的场景。
-        // 键用 getCacheKey()（世界容器带维度前缀）⇒ 与 ContainerRuntimeCache 的存储键、
-        // removeDataByPos 的作废键三方同构（2026-10-12 修三处键不一致）。
-        // ⚠️ 作废键必须与 ContainerRuntimeCache 的存储键同口径 = 【物理槽】
-        // （update 内部过 ctx.toPhysicalSlot；这里同样过一遍，否则作废打空）
-        Set<Integer> staleSlots = trackLivingSlots(cacheKey, livingSlots, context);
-        if (discardInvalidatedScan(tickEntry, monitorKey)) return;
-        if (!staleSlots.isEmpty()) {
-            runtimeSlotInvalidator.accept(cacheKey, staleSlots);
-        }
-
-        // 静息快路径（Q4a）：扫描未见活物品 + 闩锁已结算 + 无自维持候选报告持续工作
-        // ⇒ 跳过后缀（TickContext / 开始钩子 / 自维持注入 / 容器级数据 / 写回 / 脏槽收尾）。
-        // 闩锁语义：进入完整管道即清零（防陈旧 true 跳过「物品离场后的清理拍」）；
-        // 整拍成功（catch 会 rethrow，走到 try/finally 之后即成功）且本拍扫描无活物品、
-        // 无持续工作 ⇒ 置真。冷数据（附件 / SavedData 流体）靠新 entry 首拍必完整来回填。
-        // ⚠️ 判据用 scan.hasAnyLivingItem()（扫描见到的 IS_LIVING），不能用 grouped.isEmpty()
-        // —— 活黑曜石等「有标记、无认领」物品不进分组，但静息判定必须看见它们。
         boolean hasLivingItems = scan.hasAnyLivingItem();
         boolean continuousWork = !hasLivingItems && hasContinuousSelfSustainingWork(context);
         if (discardInvalidatedScan(tickEntry, monitorKey)) return;
-        if (!hasLivingItems && !continuousWork
-                && tickEntry != null && tickEntry.suffixSettled) {
-            long skipEndNanos = System.nanoTime();
-            PerfMetrics.recordPhase("scan", skipEndNanos - startNanos);
-            PerfMetrics.recordTick(skipEndNanos - startNanos);
-            PerfMetrics.recordIdleSuffixSkip();
-            com.qiqi.li.living.debug.ContainerMonitor.afterProcess(monitorKey, context);
-            if (PerfMetrics.shouldReport()) {
-                PerfMetrics.printReport();
-            }
+        if (!hasLivingItems && !continuousWork && tickEntry != null && tickEntry.suffixSettled) {
+            finishIdleSuffix(context, monitorKey, startNanos);
             return;
         }
         if (tickEntry != null) {
@@ -891,6 +866,59 @@ public class ContainerLivingItemHandler {
 
         com.qiqi.li.living.debug.ContainerMonitor.afterProcess(monitorKey, context);
 
+        if (PerfMetrics.shouldReport()) {
+            PerfMetrics.printReport();
+        }
+    }
+
+    /** 已结算的容器只探测活化标记。返回 true 表示本拍已静息收尾或条目已作废。 */
+    private static boolean trySkipSettledContext(ContainerContext context, ContainerEntry tickEntry,
+                                                 String cacheKey, String monitorKey, long startNanos) {
+        if (tickEntry == null || !tickEntry.suffixSettled) return false;
+
+        boolean hasLivingItems = containsLivingItem(context);
+        if (discardInvalidatedScan(tickEntry, monitorKey)) return true;
+        if (hasLivingItems) return false;
+
+        boolean continuousWork = hasContinuousSelfSustainingWork(context);
+        if (discardInvalidatedScan(tickEntry, monitorKey)) return true;
+        if (continuousWork) return false;
+
+        if (!trackScannedSlots(cacheKey, Map.of(), context, tickEntry, monitorKey)) return true;
+
+        // 静息期间未核对普通货物；下次完整扫描必须重新建立版本。
+        tickEntry.contentSig = Integer.MIN_VALUE;
+        tickEntry.cachedSnapshot = null;
+        tickEntry.cachedSnapshotRevision = -1;
+        finishIdleSuffix(context, monitorKey, startNanos);
+        return true;
+    }
+
+    private static boolean containsLivingItem(ContainerContext context) {
+        for (int slot = 0; slot < context.getSize(); slot++) {
+            if (LivingItemManager.isLivingItem(context.getItem(slot))) return true;
+        }
+        return false;
+    }
+
+    /** 续期并作废离场物品的物理槽运行态；条目作废后不得提交本拍结果。 */
+    private static boolean trackScannedSlots(String cacheKey, Map<Integer, Item> livingSlots,
+                                             ContainerContext context, ContainerEntry tickEntry, String monitorKey) {
+        Set<Integer> staleSlots = trackLivingSlots(cacheKey, livingSlots, context);
+        if (discardInvalidatedScan(tickEntry, monitorKey)) return false;
+        if (!staleSlots.isEmpty()) {
+            runtimeSlotInvalidator.accept(cacheKey, staleSlots);
+            return !discardInvalidatedScan(tickEntry, monitorKey);
+        }
+        return true;
+    }
+
+    private static void finishIdleSuffix(ContainerContext context, String monitorKey, long startNanos) {
+        long elapsed = System.nanoTime() - startNanos;
+        PerfMetrics.recordPhase("scan", elapsed);
+        PerfMetrics.recordTick(elapsed);
+        PerfMetrics.recordIdleSuffixSkip();
+        com.qiqi.li.living.debug.ContainerMonitor.afterProcess(monitorKey, context);
         if (PerfMetrics.shouldReport()) {
             PerfMetrics.printReport();
         }

@@ -1,15 +1,20 @@
 package com.qiqi.li.living.container;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,8 +26,11 @@ import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.domain.water.ContainerFluidData;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -193,6 +201,10 @@ class ContainerIdleSuffixTest {
 
         ContainerLivingItemHandler.processContext(ctx, level);
         assertEquals(3, hook.writebacks, "流体清空并收口后才允许静息");
+
+        ContainerFluidData.getOrCreate(ctx).registerGeneratedSource(0, Fluids.WATER.getFluidType());
+        ContainerLivingItemHandler.processContext(ctx, level);
+        assertEquals(4, hook.writebacks, "已静息的容器仍需检测恢复的持续工作");
     }
 
     // ── 5. 异常不结算：失败拍不得置闩锁，修复后下一拍补清理 ──
@@ -248,22 +260,84 @@ class ContainerIdleSuffixTest {
     // ── 6. 普通货物变化不解除静息 ──
 
     @Test
-    @DisplayName("settled 后放入普通货物：内容签名照常扫描，但后缀保持跳过")
+    @DisplayName("静息时逐槽查标记而不哈希普通货物；末槽首件唤醒后重建内容快照")
     void plainCargoChange_keepsIdle() {
         Level level = overworld();
-        ItemStackHandler inventory = new ItemStackHandler(27);
+        int[] reads = new int[512];
+        ItemStackHandler inventory = new ItemStackHandler(reads.length) {
+            @Override
+            public ItemStack getStackInSlot(int slot) {
+                reads[slot]++;
+                return super.getStackInSlot(slot);
+            }
+        };
         SimpleContainerContext ctx = new SimpleContainerContext(inventory, null,
             List.of(new BlockPos(15, 64, 15)), List.of(), level);
         CountingHook hook = new CountingHook();
-        ContainerTickHooks.replaceForTest(List.of(hook));
+        var snapshot = new AtomicReference<ContainerSnapshot>();
+        var observedCargo = new AtomicReference<ItemStack>();
+        ContainerTickHooks.replaceForTest(List.of(hook, new ContainerTickHook() {
+            @Override
+            public void onTickStart(ContainerContext context, TickContext tick) {
+                snapshot.set(tick.getSnapshot());
+                observedCargo.set(context.getItem(3));
+            }
+        }));
 
-        ContainerLivingItemHandler.processContext(ctx, level);   // 首拍收口
-        ContainerLivingItemHandler.processContext(ctx, level);   // 静息
-        assertEquals(1, hook.writebacks);
+        var hashes = new AtomicInteger();
+        inventory.setStackInSlot(3, cargoWithHashProbe(hashes, 64, 1));
+        hashes.set(0);
+        ContainerLivingItemHandler.processContext(ctx, level);
+        assertTrue(hashes.get() > 0, "首拍应完整核对普通货物签名，验证哈希探针");
+        ContainerSnapshot firstSnapshot = snapshot.get();
+        long firstRevision = ContainerLivingItemHandler.getContainerRevision(ctx);
 
-        inventory.setStackInSlot(3, new ItemStack(Items.IRON_INGOT, 16));
+        inventory.setStackInSlot(3, cargoWithHashProbe(hashes, 100_000_000, 2));
+        Arrays.fill(reads, 0);
+        hashes.set(0);
         ContainerLivingItemHandler.processContext(ctx, level);
+        for (int slot = 0; slot < reads.length; slot++) {
+            assertEquals(1, reads[slot], "静息拍仍需读取槽 " + slot);
+        }
+        assertEquals(0, hashes.get(), "静息拍不得为普通货物计算完整签名");
+        assertEquals(firstRevision, ContainerLivingItemHandler.getContainerRevision(ctx));
+        assertEquals(1, hook.writebacks, "普通货物变化不解除静息");
+
+        ItemStack living = new ItemStack(Items.OBSIDIAN);
+        LivingItemManager.setLiving(living, true);
+        inventory.setStackInSlot(reads.length - 1, living);
         ContainerLivingItemHandler.processContext(ctx, level);
-        assertEquals(1, hook.writebacks, "普通货物变化不需要完整管道，静息保持");
+        assertEquals(2, hook.writebacks, "末槽的首件活物品必须当拍唤醒");
+        assertTrue(hashes.get() > 0, "唤醒拍需要完整核对普通货物签名");
+        assertTrue(ContainerLivingItemHandler.getContainerRevision(ctx) > firstRevision);
+        assertNotSame(firstSnapshot, snapshot.get(), "唤醒不能复用静息前的快照");
+        assertEquals(100_000_000, observedCargo.get().getCount());
+        assertEquals(2, observedCargo.get().get(DataComponents.CUSTOM_DATA).copyTag().getInt("probe"));
+    }
+
+    private static ItemStack cargoWithHashProbe(AtomicInteger hashes, int count, int value) {
+        ItemStack stack = new ItemStack(Items.IRON_INGOT, count);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(new HashProbeTag(hashes, value)));
+        return stack;
+    }
+
+    private static final class HashProbeTag extends CompoundTag {
+        private final AtomicInteger hashes;
+
+        HashProbeTag(AtomicInteger hashes, int value) {
+            this.hashes = hashes;
+            putInt("probe", value);
+        }
+
+        @Override
+        public CompoundTag copy() {
+            return new HashProbeTag(hashes, getInt("probe"));
+        }
+
+        @Override
+        public int hashCode() {
+            hashes.incrementAndGet();
+            return super.hashCode();
+        }
     }
 }
