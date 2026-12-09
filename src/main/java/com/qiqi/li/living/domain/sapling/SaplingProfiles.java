@@ -8,24 +8,26 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nullable;
 
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 
-/** 原版种植物与生成分支。栽培准入不在这张表里 —— 见 {@link #canPlant}。 */
+/** 自动读取或声明种植物的生成分支。 */
 final class SaplingProfiles {
-    /** 活基底白名单的基线：原版九种 dirt 系 + 耕地 + 黏土 + 两种菌岩。
-     *
-     *  <p>主判据是标签（{@link BlockTags#DIRT} / {@link BlockTags#NYLIUM}）—— 模组方块只要
-     *  进了标签就自动成为活基底，不用改我们一行代码。这张表兜的是「标签尚未绑定」的时刻：
-     *  客户端图标注册发生在资源重载期，此时内建注册表的标签未必已绑，纯靠标签会让原版
-     *  13 种基底整体掉出白名单（表现是全部退回原版 3D 图标）。</p> */
+    private static final TagKey<Block> BASES = BlockTags.create(
+        ResourceLocation.fromNamespaceAndPath("living_item", "sapling_bases"));
+
+    /** 原有通用基底的原版兜底；声明新增的基底不改变旧品种的准入。 */
     private static final Set<Block> VANILLA_BASES = Set.of(Blocks.DIRT, Blocks.GRASS_BLOCK, Blocks.PODZOL,
         Blocks.COARSE_DIRT, Blocks.MYCELIUM, Blocks.ROOTED_DIRT, Blocks.MOSS_BLOCK, Blocks.MUD,
         Blocks.MUDDY_MANGROVE_ROOTS, Blocks.FARMLAND, Blocks.CLAY, Blocks.CRIMSON_NYLIUM,
@@ -64,38 +66,44 @@ final class SaplingProfiles {
         }
     }
 
-    /** 生成分支：普通与巨树各一条。栽培准入不在这里 —— 那是原版 {@code canSurvive} 的答案。 */
-    private record Profile(@Nullable Branch ordinary, @Nullable Branch mega) {
+    /** 生成分支：普通与巨树各一条，显式声明只提供普通分支。 */
+    private record Profile(@Nullable Branch ordinary, @Nullable Branch mega, @Nullable SaplingProfileData declared) {
         @Nullable Branch branch(boolean useMega) {
             return useMega ? mega : ordinary;
         }
     }
 
-    /** 方块 → 生成分支。{@code TreeGrower} 是方块注册后就不再变的静态属性，而
-     *  {@link #isSeed} / {@link #mode} 会在**客户端每帧**的交互谓词里被问到 ——
-     *  没有缓存的话每帧都要读一遍私有字段并新建 Branch/Variant。 */
+    /** 只缓存方块自身的生长器；数据包声明每次从物品读取。 */
     private static final Map<Block, Optional<Profile>> CACHE = new ConcurrentHashMap<>();
 
     @Nullable
-    private static Profile profile(Block block) {
-        return CACHE.computeIfAbsent(block, key -> Optional.ofNullable(derive(key))).orElse(null);
+    private static Profile profile(Item seed) {
+        if (!(seed instanceof BlockItem blockItem)) return null;
+        var automatic = CACHE.computeIfAbsent(blockItem.getBlock(), block -> Optional.ofNullable(derive(block)));
+        if (automatic.isPresent()) return automatic.get();
+        var declared = SaplingProfileData.get(seed);
+        if (declared == null) return null;
+        var feature = ResourceKey.create(Registries.CONFIGURED_FEATURE, declared.feature());
+        return new Profile(new Branch(new Variant(feature, null), null, 0), null, declared);
     }
 
     @Nullable
-    private static Profile profile(Item seed) {
-        return seed instanceof BlockItem blockItem ? profile(blockItem.getBlock()) : null;
+    static SaplingProfileData.Stamp stamp(Item seed) {
+        var profile = profile(seed);
+        return profile == null || profile.declared() == null ? null : profile.declared().stamp();
     }
 
-    /** 从方块自身推导生成分支 —— 原版把结构放在私有字段里，见 {@link GrowerAccess}。
-     *
-     *  <p>⚠️ 两条分支都为空的 {@code TreeGrower} 是合法存在的（子类把 {@code growTree}
-     *  整个改写成放一个结构，四个 Optional 全是空）。这种方块仍然**算种子**，
-     *  好让试种闸门给出明确的「种不出来」；
-     *  如果在这里返回 null，它就会从「被拒绝」退化成「点了没反应」。</p> */
+    static boolean canUseBoneMeal(Item seed) {
+        var profile = profile(seed);
+        return profile == null || profile.declared() == null
+            || ((BlockItem) seed).getBlock() instanceof BonemealableBlock;
+    }
+
+    /** 空分支也是已读出的生长器，试种时仍须报告 {@link SaplingRejection#NO_BRANCH}。 */
     @Nullable
     private static Profile derive(Block block) {
         GrowerAccess.Snapshot snapshot = GrowerAccess.of(block);
-        return snapshot == null ? null : new Profile(branchOf(snapshot, false), branchOf(snapshot, true));
+        return snapshot == null ? null : new Profile(branchOf(snapshot, false), branchOf(snapshot, true), null);
     }
 
     @Nullable
@@ -121,35 +129,17 @@ final class SaplingProfiles {
         return secondary == null ? 0.0F : snapshot.secondaryChance();
     }
 
-    /** 「哪些方块值得登记成活基底物品」—— 与「能种什么」是两件事。
-     *
-     *  <p>判据放在标签上而不是逐块列举：模组方块进了 {@code #minecraft:dirt} 或 {@code #nylium}
-     *  就自动进来。这<b>不等于</b>放宽种植准入（那由 {@link #canPlant} 问原版），
-     *  它决定的是「哪些物品能当活树苗的载体、参与活化」。</p>
-     *
-     *  <p>平面图标走<b>渲染期装饰器</b>而不是模型替换：装饰器在 {@code ItemDecorator.render} 里
-     *  按本方法判定，那时方块标签已经绑定 ⇒ 模组基底也能自动获得平面侧面纹理。模型烘焙期
-     *  不参与这件事（那时标签还是空的，按标签算只会得到空集）。</p>
-     *
-     *  <p>⚠️ 不按原版 {@code canSurvive} 反推：原版蘑菇认任意实心方块，按那个口径
-     *  石头、木板都会变成活基底，图标要为一整个方块库做派生。</p> */
+    /** 活基底的功能认领与交互路由共用标签。 */
     static boolean isBase(Item item) {
-        if (!(item instanceof BlockItem blockItem)) return false;
-        Block block = blockItem.getBlock();
-        if (VANILLA_BASES.contains(block)) return true;
-        BlockState state = block.defaultBlockState();
-        return state.is(BlockTags.DIRT) || state.is(BlockTags.NYLIUM);
+        return item instanceof BlockItem blockItem && (VANILLA_BASES.contains(blockItem.getBlock())
+            || blockItem.getBlock().defaultBlockState().is(BASES));
     }
 
-    /** 是不是一颗「可栽培的种子」—— 判据是方块自带生成分支，**不再有物品白名单**。
-     *
-     *  <p>模组树苗因此自动纳入（只要它的方块还是原版那三类之一）。「认得出」不等于
-     *  「种得出来」：虚拟采样失败时由 {@code SaplingSamples#trial} 在种植那一刻拒绝，
-     *  **绝不扣种子** —— 这一步是「认出但种不出」唯一的安全网。</p>
-     *
-     *  <p>另有兜底：只出现在 {@code #minecraft:saplings} 标签里、读不到生成器的方块
-     *  （自定义方块类的模组树苗）也算种子 —— 它终归种不出来，但至少会走到试种闸门
-     *  给出明确拒绝，而不是「点了没反应」。见 {@link #rejection}。</p> */
+    private static boolean isGeneralBase(BlockState state) {
+        return VANILLA_BASES.contains(state.getBlock()) || state.is(BlockTags.DIRT) || state.is(BlockTags.NYLIUM);
+    }
+
+    /** 标准生长器、数据声明或 {@code #minecraft:saplings} 候选；试种负责验证实际生成。 */
     static boolean isSeed(Item item) {
         return profile(item) != null || taggedSapling(item);
     }
@@ -170,14 +160,13 @@ final class SaplingProfiles {
             && blockItem.getBlock().defaultBlockState().is(BlockTags.SAPLINGS);
     }
 
-    /** 栽培准入 —— 问原版，不查表。
-     *
-     *  <p>{@code canSurvive} 是唯一权威判据：它自动覆盖 {@code MangrovePropaguleBlock} 认黏土、
-     *  {@code FungusBlock} 认菌岩/菌丝/灵魂土/泥土、{@code MushroomBlock} 认实心方块+光照，
-     *  以及第三方土壤实现的 NeoForge {@code canSustainPlant} 钩子。手抄表把菌收窄了 10 种基底，
-     *  又误许蘑菇种在耕地上 —— 2026-12-01 探针实测，两处都已随本次改造归位。</p> */
+    /** 基底先按品种配对，再由原版存活判定决定能否种下。 */
     static boolean canPlant(Item seed, BlockState base) {
-        if (!(seed instanceof BlockItem blockItem) || !isSeed(seed)) return false;
+        if (!(seed instanceof BlockItem blockItem)) return false;
+        var profile = profile(seed);
+        if (profile == null && !taggedSapling(seed)) return false;
+        var declared = profile == null ? null : profile.declared();
+        if (!(declared == null ? isGeneralBase(base) : declared.allows(base))) return false;
         BlockState plant = blockItem.getBlock().defaultBlockState();
         // 并集语义：干燥世界站不住时，再问一次「基底泡在水里」—— 见 {@link SoilProbe#canSurvive}。
         return SoilProbe.canSurvive(plant, base) || SoilProbe.canSurvive(plant, base, true);

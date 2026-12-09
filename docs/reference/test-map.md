@@ -277,6 +277,7 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── LivingSaplingTooltipTest.java  # 已种植基底的 tooltip：种植物、模式、进度与待发余额。
 │   │   │   ├── SaplingCaptureTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── SaplingCaptureWorldApiTest.java  # 虚拟世界的 WorldGenLevel 白名单 —— 挡住一个方法，整棵树的采集就作废。
+│   │   │   ├── SaplingDeclaredProfileTest.java  # 声明型植物走真实数据包加载、试种和样本换代，不替换标准生长器。
 │   │   │   ├── SaplingFertilizeInteractionTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── SaplingPlantTest.java  # 每株余额守恒：冻结后的输出、拆堆、返还，与活耕地同款的 produce 记账。
 │   │   │   ├── SaplingProfileDerivationTest.java  # 生成分支现在从方块自身读（GrowerAccess），不再有一张手抄表。

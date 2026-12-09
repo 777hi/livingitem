@@ -32,6 +32,10 @@ public final class SaplingRegistration {
         unsupportedNotifier = notifier;
     }
 
+    public static void registerDataMaps(net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent event) {
+        event.register(SaplingProfileData.TYPE);
+    }
+
     public static void register() {
         LivingItemManager.registerFunction(new LivingSaplingFunction());
         SlotInteractions.register(new SaplingFertilizeInteraction());
@@ -54,9 +58,8 @@ public final class SaplingRegistration {
     }
 
     private static boolean canFertilize(ItemStack powder, ItemStack base) {
-        if (!powder.is(Items.BONE_MEAL) || !LivingItemManager.isLivingItem(powder)) return false;
-        SaplingPlant data = LivingSaplingFunction.plant(base);
-        return LivingItemManager.isLivingItem(base) && data != null && data.growing();
+        return powder.is(Items.BONE_MEAL) && LivingItemManager.isLivingItem(powder)
+            && LivingSaplingFunction.canFertilize(base);
     }
 
     private static void plant(ServerPlayer player, Slot slot) {
@@ -72,7 +75,7 @@ public final class SaplingRegistration {
         }
         boolean mega = SaplingProfiles.mode(seed.getItem(), before.getCount()).orElseThrow();
         var soil = LivingSaplingFunction.baseState(before);
-        SaplingSamples.Key key = new SaplingSamples.Key(seed.getItem(), soil.getBlock(), mega);
+        SaplingSamples.Key key = SaplingSamples.Key.forPlant(seed.getItem(), soil.getBlock(), mega);
         // 先看「原理上就不支持」的形状（结构树 / 读不到生成器），再交给试种闸门实跑一次。
         SaplingRejection known = SaplingProfiles.rejection(seed.getItem());
         if (known != null) {
@@ -106,7 +109,7 @@ public final class SaplingRegistration {
                                           net.minecraft.world.level.block.state.BlockState soil, boolean plantedMega) {
         boolean other = !plantedMega;
         if (SaplingProfiles.branch(seed, other) == null) return;
-        var key = new SaplingSamples.Key(seed, soil.getBlock(), other);
+        var key = SaplingSamples.Key.forPlant(seed, soil.getBlock(), other);
         if (SaplingSamples.sample(server, key) != null || SaplingSamples.pending(server, key)) return;
         if (!SaplingSamples.hasRoom(server)) return;
         SaplingSamples.enqueue(server, key, soil);

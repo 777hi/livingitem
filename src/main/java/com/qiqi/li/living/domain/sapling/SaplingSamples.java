@@ -42,15 +42,22 @@ final class SaplingSamples extends SavedData {
         StaticCacheRegistry.onServerStop(SaplingSamples::clear);
     }
 
-    /** 请求与 key 是否自洽：基底就是 key 声明的那个方块，且这颗种子的分支确实存在。
-     *
-     *  <p>⚠️ 这里<b>不</b>问「这个土壤到底能不能种」：栽培准入已改为活查询（原版
-     *  {@code canSurvive}，见 {@code SaplingProfiles#canPlant}），而它依赖标签与模组环境 ——
-     *  把它写进队列和落盘校验里，会让「玩家卸了一个数据包」变成「存量账本凭空消失」。
-     *  能不能种在入队前由 {@code SaplingRegistration#plant} 判过一次。</p> */
-    record Key(Item seed, Block base, boolean mega) {
+    /** 声明型的配置 ID 与版本参与试种、队列和样本身份；基底的存活判定只在种植时查。 */
+    record Key(Item seed, Block base, boolean mega, @Nullable SaplingProfileData.Stamp stamp) {
+        Key(Item seed, Block base, boolean mega) {
+            this(seed, base, mega, null);
+        }
+
+        static Key forPlant(Item seed, Block base, boolean mega) {
+            return new Key(seed, base, mega, SaplingProfiles.stamp(seed));
+        }
+
+        boolean isCurrent() {
+            return java.util.Objects.equals(stamp, SaplingProfiles.stamp(seed));
+        }
+
         boolean accepts(BlockState state) {
-            return state.is(base) && SaplingProfiles.branch(seed, mega) != null;
+            return state.is(base) && isCurrent() && SaplingProfiles.branch(seed, mega) != null;
         }
     }
 
@@ -114,6 +121,7 @@ final class SaplingSamples extends SavedData {
         Request request = state.requests.removeFirst();
         Key key = request.key();
         try {
+            if (!key.isCurrent()) return;
             var registry = server.registryAccess().registry(Registries.CONFIGURED_FEATURE).orElse(null);
             if (registry == null) return;
             var feature = SaplingProfiles.select(key.seed(), key.mega(), registry, state.random);
@@ -146,12 +154,15 @@ final class SaplingSamples extends SavedData {
      * 让界面能说清「原理不支持」还是「暂时不支持」。</p>
      */
     static Trial trial(MinecraftServer server, Key key, BlockState base) {
+        if (!key.isCurrent()) return new Trial(false, false, SaplingRejection.SAMPLE_GAP, null, false);
         RuntimeState state = RUNTIME.computeIfAbsent(server, ignored -> new RuntimeState());
         Verdict known = state.support.get(key);
         if (known != null) return new Trial(known.supported(), false, known.rejection(), null, false);
         var registry = server.registryAccess().registry(Registries.CONFIGURED_FEATURE).orElse(null);
-        // 拿不到注册表属于环境异常，不该由玩家承担 ⇒ 放行，让既有链路照跑。
-        if (registry == null) return new Trial(true, false, null, null, false);
+        if (registry == null) {
+            return key.stamp() == null ? new Trial(true, false, null, null, false)
+                : new Trial(false, false, SaplingRejection.SAMPLE_GAP, null, false);
+        }
         // 单次空采样不等于「种不出来」：生成本身带随机（选哪个分支、装饰是否落位、
         // 这次长没长东西），一次为空就永久拒绝会把运气当成结论。最多试几次再下结论。
         boolean sawFeature = false;
@@ -230,8 +241,19 @@ final class SaplingSamples extends SavedData {
             var seed = BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(entry.getString("seed"))).orElse(null);
             var base = BuiltInRegistries.BLOCK.getOptional(ResourceLocation.tryParse(entry.getString("base"))).orElse(null);
             if (seed == null || base == null || !entry.contains("mega", Tag.TAG_BYTE)) continue;
-            Key key = new Key(seed, base, entry.getBoolean("mega"));
-            if (!key.accepts(base.defaultBlockState())) continue;
+            boolean mega = entry.getBoolean("mega");
+            SaplingProfileData.Stamp stamp = null;
+            if (entry.contains("feature") || entry.contains("sampling_revision")) {
+                if (mega || !entry.contains("feature", Tag.TAG_STRING)
+                    || !entry.contains("sampling_revision", Tag.TAG_INT)) continue;
+                var feature = ResourceLocation.tryParse(entry.getString("feature"));
+                int revision = entry.getInt("sampling_revision");
+                if (feature == null || revision < 0) continue;
+                stamp = new SaplingProfileData.Stamp(feature, revision);
+            } else if (SaplingProfiles.branch(seed, mega) == null) {
+                continue;
+            }
+            Key key = new Key(seed, base, mega, stamp);
             long count = entry.getLong("count");
             if (count <= 0) continue;
             Map<BlockState, Long> totals = new HashMap<>();
@@ -256,6 +278,10 @@ final class SaplingSamples extends SavedData {
             entry.putString("seed", BuiltInRegistries.ITEM.getKey(key.seed()).toString());
             entry.putString("base", BuiltInRegistries.BLOCK.getKey(key.base()).toString());
             entry.putBoolean("mega", key.mega());
+            if (key.stamp() != null) {
+                entry.putString("feature", key.stamp().feature().toString());
+                entry.putInt("sampling_revision", key.stamp().revision());
+            }
             entry.putLong("count", sample.count());
             ListTag totals = new ListTag();
             sample.totals().forEach((state, amount) -> {

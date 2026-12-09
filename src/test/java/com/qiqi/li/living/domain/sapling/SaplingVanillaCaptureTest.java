@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
@@ -21,6 +22,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.data.worldgen.features.TreeFeatures;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.ServerPacksSource;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
@@ -39,6 +41,11 @@ import org.junit.jupiter.api.Test;
 
 class SaplingVanillaCaptureTest {
     private record Case(ResourceKey<ConfiguredFeature<?, ?>> feature, Block soil, Block stem, Block crown) {}
+
+    private static final ResourceKey<ConfiguredFeature<?, ?>> BAMBOO_NO_PODZOL = ResourceKey.create(
+        Registries.CONFIGURED_FEATURE, ResourceLocation.withDefaultNamespace("bamboo_no_podzol"));
+    private static final ResourceKey<ConfiguredFeature<?, ?>> CHORUS_PLANT = ResourceKey.create(
+        Registries.CONFIGURED_FEATURE, ResourceLocation.withDefaultNamespace("chorus_plant"));
 
     private static final List<Case> CASES = List.of(
         new Case(TreeFeatures.OAK, Blocks.GRASS_BLOCK, Blocks.OAK_LOG, Blocks.OAK_LEAVES),
@@ -81,11 +88,12 @@ class SaplingVanillaCaptureTest {
 
             var configured = new MappedRegistry<ConfiguredFeature<?, ?>>(Registries.CONFIGURED_FEATURE, Lifecycle.stable());
             var ops = RegistryOps.create(JsonOps.INSTANCE, RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
-            for (Case entry : CASES) {
-                var file = entry.feature().location().withPath(path -> "worldgen/configured_feature/" + path + ".json");
+            var keys = Stream.concat(CASES.stream().map(Case::feature), Stream.of(BAMBOO_NO_PODZOL, CHORUS_PLANT)).toList();
+            for (var key : keys) {
+                var file = key.location().withPath(path -> "worldgen/configured_feature/" + path + ".json");
                 try (var reader = resources.getResourceOrThrow(file).openAsReader()) {
                     var feature = ConfiguredFeature.DIRECT_CODEC.parse(ops, JsonParser.parseReader(reader)).getOrThrow();
-                    Registry.register(configured, entry.feature(), feature);
+                    Registry.register(configured, key, feature);
                 }
             }
             features = configured.freeze();
@@ -101,13 +109,27 @@ class SaplingVanillaCaptureTest {
     }
 
     @Test
-    void everyRegisteredVariantIncludingFallbacksProducesStemAndCrown() {
+    void everyTreeVariantIncludingFallbacksProducesStemAndCrown() {
         for (Case entry : CASES) {
             assertTrue(IntStream.range(0, 64).anyMatch(seed -> {
                 var totals = capture(entry.feature(), entry.soil(), seed);
                 return total(totals, entry.stem()) > 0 && total(totals, entry.crown()) > 0;
             }), entry.feature().location().toString());
         }
+    }
+
+    @Test
+    void bambooNoPodzolCapturesBambooStalksOnDirtWithoutPodzol() {
+        var totals = capture(BAMBOO_NO_PODZOL, Blocks.DIRT, 0);
+        assertTrue(total(totals, Blocks.BAMBOO) > 0);
+        assertEquals(0L, total(totals, Blocks.PODZOL));
+    }
+
+    @Test
+    void chorusPlantCapturesStemsAndFlowersOnEndStone() {
+        var totals = capture(CHORUS_PLANT, Blocks.END_STONE, 0);
+        assertTrue(total(totals, Blocks.CHORUS_PLANT) > 0);
+        assertTrue(total(totals, Blocks.CHORUS_FLOWER) > 0);
     }
 
     @Test

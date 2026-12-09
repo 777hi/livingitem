@@ -10,7 +10,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -21,12 +21,12 @@ import com.qiqi.li.living.domain.sapling.SaplingPlant;
  * 活树苗上槽预览的种子 → 方块解析回归。
  *
  * <p>渲染画面交游戏实测（客户端渲染无法单测）；这里只钉住
- * {@link LivingSaplingSeedDecorator#seedBlockState} 的纯逻辑：方块物品解析成树苗方块默认态，
- * 非方块物品返回 null 由调用方回退物品图标。</p>
+ * {@link LivingSaplingSeedDecorator#seedBlockState} 的纯逻辑：种子解析成小苗方块默认态，
+ * 无对应方块时返回 null 由调用方回退物品图标。</p>
  */
 class LivingSaplingSeedDecoratorTest {
 
-    private static SaplingPlant plantOf(net.minecraft.world.item.Item seed) {
+    private static SaplingPlant plantOf(Item seed) {
         return new SaplingPlant(seed, Optional.empty(), SaplingPlant.Phase.PLANTED, List.of(), false);
     }
 
@@ -37,6 +37,13 @@ class LivingSaplingSeedDecoratorTest {
         BlockState state = LivingSaplingSeedDecorator.seedBlockState(plant);
         assertNotNull(state, "树苗方块应可解析");
         assertSame(Blocks.SPRUCE_SAPLING, state.getBlock());
+    }
+
+    @Test
+    @DisplayName("竹子种子 → 预览竹笋方块默认态")
+    void bambooSeed_resolvesBambooSaplingBlock() {
+        assertSame(Blocks.BAMBOO_SAPLING.defaultBlockState(),
+            LivingSaplingSeedDecorator.seedBlockState(plantOf(Items.BAMBOO)));
     }
 
     @Test

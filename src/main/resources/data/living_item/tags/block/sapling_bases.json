@@ -4,6 +4,7 @@
     "#minecraft:dirt",
     "#minecraft:nylium",
     "minecraft:farmland",
-    "minecraft:clay"
+    "minecraft:clay",
+    "minecraft:end_stone"
   ]
 }

@@ -12,13 +12,14 @@ public final class SaplingFertilizeInteraction implements SlotInteraction {
     @Override
     public boolean matches(ItemStack cargo, ItemStack target) {
         return cargo.is(Items.BONE_MEAL) && !LivingItemManager.isLivingItem(cargo)
-            && LivingSaplingFunction.hasPlant(target);
+            && LivingSaplingFunction.canFertilize(target);
     }
 
     @Override
     public boolean interact(ItemStack cargo, ItemStack target, ServerLevel level) {
+        if (!matches(cargo, target)) return false;
         SaplingPlant data = LivingSaplingFunction.plant(target);
-        if (data == null || !data.growing()) return false;
+        if (data == null) return false;
         LivingSaplingFunction.setPlant(target, data.advance());
         return true;
     }

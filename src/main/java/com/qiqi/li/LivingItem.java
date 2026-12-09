@@ -155,6 +155,7 @@ public class LivingItem {
         com.qiqi.li.living.domain.tnt.TntComponents.ATTACH_REG.register(modEventBus);
         com.qiqi.li.living.domain.farmland.FarmlandComponents.REG.register(modEventBus);
         com.qiqi.li.living.domain.sapling.SaplingComponents.REG.register(modEventBus);
+        modEventBus.addListener(com.qiqi.li.living.domain.sapling.SaplingRegistration::registerDataMaps);
         com.qiqi.li.living.domain.furnace.FurnaceComponents.REG.register(modEventBus);
         com.qiqi.li.living.domain.brewing.BrewingStandComponents.REG.register(modEventBus);
         com.qiqi.li.living.domain.hopper.HopperComponents.REG.register(modEventBus);
@@ -175,6 +176,11 @@ public class LivingItem {
         NeoForge.EVENT_BUS.register(LivingToolRecorder.class);
         NeoForge.EVENT_BUS.register(LivingToolAssist.class);
         modEventBus.addListener(this::onRegisterPayloadHandler);
+    }
+
+    @SubscribeEvent
+    public void onTagsUpdated(net.neoforged.neoforge.event.TagsUpdatedEvent event) {
+        LivingItemManager.invalidateApplicableCache();
     }
 
     /**

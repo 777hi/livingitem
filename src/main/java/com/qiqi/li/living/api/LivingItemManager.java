@@ -62,8 +62,13 @@ public class LivingItemManager {
         }
         LOGGER.info("Registering living item function: {}", id);
         FUNCTIONS.add(function);
-        APPLICABLE_CACHE.clear();
+        invalidateApplicableCache();
         recomputeSelfSustaining();
+    }
+
+    /** 方块或物品标签重绑后，按新准入重新认领功能。 */
+    public static void invalidateApplicableCache() {
+        APPLICABLE_CACHE.clear();
     }
 
     /** 测试专用：保存原实例、顺序与派生缓存，不执行功能回调。 */

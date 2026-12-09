@@ -141,6 +141,24 @@ class SaplingPlantTest {
         assertEquals(1, seedOnly.getFirst().count());
     }
 
+    @Test
+    void chorusStemOnlyFallsBackToTheBlockItemWhenLootIsEmpty() {
+        var state = Blocks.CHORUS_PLANT.defaultBlockState();
+        var sample = new SaplingSamples.Sample(1, Map.of(state, 1L));
+        var level = mock(net.minecraft.server.level.ServerLevel.class);
+        when(level.enabledFeatures()).thenReturn(net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS);
+        try (var loot = mockStatic(net.minecraft.world.level.block.Block.class)) {
+            loot.when(() -> net.minecraft.world.level.block.Block.getDrops(state, level, net.minecraft.core.BlockPos.ZERO, null))
+                .thenReturn(List.of(new ItemStack(Items.CHORUS_FRUIT)), List.of());
+            var fruit = SaplingHarvest.roll(level, Items.CHORUS_FLOWER, sample);
+            var stem = SaplingHarvest.roll(level, Items.CHORUS_FLOWER, sample);
+            assertEquals(1, fruit.size());
+            assertTrue(fruit.getFirst().prototype().is(Items.CHORUS_FRUIT));
+            assertEquals(1, stem.size());
+            assertTrue(stem.getFirst().prototype().is(Items.CHORUS_PLANT));
+        }
+    }
+
     private static final class Slots {
         final ContainerContext context = mock(ContainerContext.class);
         ItemStack base;

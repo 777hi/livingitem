@@ -1,0 +1,12 @@
+{
+  "values": {
+    "minecraft:bamboo": {
+      "feature": "minecraft:bamboo_no_podzol",
+      "bases": ["#minecraft:dirt"]
+    },
+    "minecraft:chorus_flower": {
+      "feature": "minecraft:chorus_plant",
+      "bases": ["minecraft:end_stone"]
+    }
+  }
+}

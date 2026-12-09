@@ -211,10 +211,16 @@ public final class LivingSaplingFunction implements LivingItemFunction {
         return props == null ? state : props.apply(state);
     }
 
+    static boolean canFertilize(ItemStack base) {
+        var data = plant(base);
+        return LivingItemManager.isLivingItem(base) && data != null && data.growing()
+            && SaplingProfiles.canUseBoneMeal(data.seed());
+    }
+
     public static ItemStack fertilized(ItemStack before) {
-        if (!hasPlant(before)) return ItemStack.EMPTY;
+        if (!canFertilize(before)) return ItemStack.EMPTY;
         SaplingPlant data = plant(before);
-        if (data == null || !data.growing()) return ItemStack.EMPTY;
+        if (data == null) return ItemStack.EMPTY;
         ItemStack after = before.copy();
         setPlant(after, data.advance());
         return after;
@@ -257,8 +263,8 @@ public final class LivingSaplingFunction implements LivingItemFunction {
         if (!SaplingSamples.ready(server)) return data;
         // 模式在冻结时按当前堆叠数选表：4 的倍数走巨树，否则走普通。
         var mode = SaplingProfiles.mode(data.seed(), stack.getCount());
-        if (mode.isEmpty()) return data;
-        var key = new SaplingSamples.Key(data.seed(), baseState(stack).getBlock(), mode.get());
+        if (mode.isEmpty()) return SaplingProfiles.isSeed(data.seed()) ? data : data.refund();
+        var key = SaplingSamples.Key.forPlant(data.seed(), baseState(stack).getBlock(), mode.get());
         var sample = SaplingSamples.sample(server, key);
         if (sample == null) return SaplingSamples.pending(server, key) ? data : data.refund();
         if (freezeBudget <= 0) return data;

@@ -15,6 +15,8 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.IItemDecorator;
 
@@ -85,10 +87,11 @@ public final class LivingSaplingSeedDecorator implements IItemDecorator {
         }
     }
 
-    /** 种子物品 → 树苗方块默认态；非方块物品（理论上 isSeed 已排除）返回 null，调用方回退物品图标。 */
+    /** 种子物品 → 小苗方块默认态；无对应方块返回 null，调用方回退物品图标。 */
     @Nullable
     static BlockState seedBlockState(SaplingPlant plant) {
         Item seed = plant.seed();
+        if (seed == Items.BAMBOO) return Blocks.BAMBOO_SAPLING.defaultBlockState();
         return seed instanceof BlockItem bi ? bi.getBlock().defaultBlockState() : null;
     }
 

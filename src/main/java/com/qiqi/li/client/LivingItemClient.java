@@ -84,6 +84,13 @@ public class LivingItemClient {
     }
 
     @SubscribeEvent
+    static void onSaplingDataMapsUpdated(net.neoforged.neoforge.registries.datamaps.DataMapsUpdatedEvent event) {
+        if (event.getRegistryKey() == net.minecraft.core.registries.Registries.ITEM) {
+            Minecraft.getInstance().execute(com.qiqi.li.client.input.SaplingHint::clear);
+        }
+    }
+
+    @SubscribeEvent
     static void onClientSetup(FMLClientSetupEvent event) {
         LivingItem.LOGGER.info("HELLO FROM CLIENT SETUP");
         LivingItem.LOGGER.info("MINECRAFT NAME >> {}", Minecraft.getInstance().getUser().getName());
