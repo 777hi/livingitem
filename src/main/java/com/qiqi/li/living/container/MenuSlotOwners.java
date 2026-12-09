@@ -301,13 +301,22 @@ public final class MenuSlotOwners {
     // ── 结构化解析（无反射）─────────────────────────────────────
 
     private static List<BlockPos> resolveFromSlotContainer(Container container) {
+        return resolveFromSlotContainer(container, BlockEntity::getBlockPos);
+    }
+
+    /** 槽位直接持有的方块实体；是否仍在世界中由调用方校验。 */
+    static List<BlockEntity> blockEntitiesOf(Container container) {
+        return resolveFromSlotContainer(container, Function.identity());
+    }
+
+    private static <T> List<T> resolveFromSlotContainer(Container container, Function<BlockEntity, T> map) {
         if (container instanceof BlockEntity be) {
-            return List.of(be.getBlockPos());
+            return List.of(map.apply(be));
         }
         if (container instanceof CompoundContainer) {
             BlockEntity[] halves = ContainerContexts.reflectHalves(container);
             if (halves != null) {
-                return List.of(halves[0].getBlockPos(), halves[1].getBlockPos());
+                return List.of(map.apply(halves[0]), map.apply(halves[1]));
             }
         }
         return List.of();

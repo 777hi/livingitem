@@ -29,6 +29,7 @@ src/test/java/com/qiqi/li/
 ├── LivingItemRuntimeContainerPositionsTest.java  # 运行时遥测发包的「容器键 → 位置」反查守卫。
 ├── client/
 │   ├── gui/
+│   │   ├── ContainerDemandSessionTest.java  # ⚠️ 源码无类注释
 │   │   ├── ContainerInfoSessionTest.java  # ⚠️ 源码无类注释
 │   │   ├── ContainerInfoTooltipTest.java  # ⚠️ 源码无类注释
 │   │   ├── CreativeActivationSessionTest.java  # ⚠️ 源码无类注释
@@ -146,6 +147,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── ItemFormLiveViewsTest.java  # 物品形态容器的「活视图」登记表（2026-10-28）。
 │   │   ├── ItemFormSlotSyncTest.java  # 物品形态容器（活背包）的槽位直发通道（2026-10-31，活水车转向不刷新的根因修复）。
 │   │   ├── MenuSlotOwnersTest.java  # 「菜单槽 → 容器位置」解析守卫（契约 I-C5 / 专题 S3 / `D-container-09`）。
+│   │   ├── OnDemandBlockContainersTest.java  # ⚠️ 源码无类注释
 │   │   ├── PlayerFluidDataPersistenceTest.java  # 玩家路径的流体落盘守卫（2026-10-07）—— 覆盖 CONTAINER_FLUID_DATA_PLAYER（ Map&lt;容器键, 数据&gt; ）的 「有源写回 / 变空移除 / 重进不复活…
 │   │   ├── SimpleContainerContextTest.java  # SimpleContainerContext 的单元测试。
 │   │   └── StorageSlotsTest.java  # ⚠️ 源码无类注释
@@ -359,6 +361,7 @@ src/test/java/com/qiqi/li/
 │       ├── PerItemLedgerTest.java  # PerItemLedger 均分记账内核 —— 灯泡 / 海绵两域共享的算术契约 （设计稿 活海绵 §3.1；灯泡行为不变由 RoundTripConservationIT 全量回归守）。
 │       └── PerLevelCacheTest.java  # PerLevelCache 的维度隔离契约：读写都只能按维度，永不出现全服单表语义。
 ├── network/
+│   ├── ContainerDemandPacketTest.java  # ⚠️ 源码无类注释
 │   ├── ContainerMenuInfoPacketTest.java  # ⚠️ 源码无类注释
 │   ├── GuiInteractionDispatchTest.java  # 真实服务端分发与桶源账本；世界门面维护在静态边界隔离。
 │   ├── GuiInteractionPacketTest.java  # ⚠️ 源码无类注释

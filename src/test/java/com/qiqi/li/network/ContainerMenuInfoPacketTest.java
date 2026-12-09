@@ -2,13 +2,23 @@ package com.qiqi.li.network;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+
 import com.qiqi.li.living.container.*;
+import com.qiqi.li.living.util.StaticCacheRegistry;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.extensions.ICommonPacketListener;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.junit.jupiter.api.Test;
+
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 class ContainerMenuInfoPacketTest {
     private ContainerMenuInfoPacket roundTrip(ContainerMenuInfoPacket value) {
@@ -39,49 +49,83 @@ class ContainerMenuInfoPacketTest {
         } finally { buf.release(); }
     }
     @Test void requests_areRateLimitedPerPlayer() {
-        var player = java.util.UUID.randomUUID();
+        var player = UUID.randomUUID();
         assertTrue(ContainerMenuInfoRequestPacket.allowRequest(player, 100));
         assertFalse(ContainerMenuInfoRequestPacket.allowRequest(player, 109));
         assertTrue(ContainerMenuInfoRequestPacket.allowRequest(player, 110));
-        assertTrue(ContainerMenuInfoRequestPacket.allowRequest(java.util.UUID.randomUUID(), 100));
+        assertTrue(ContainerMenuInfoRequestPacket.allowRequest(UUID.randomUUID(), 100));
+        assertTrue(ContainerMenuInfoRequestPacket.allowRequest(player, 1));
+        assertFalse(ContainerMenuInfoRequestPacket.allowRequest(player, 2));
     }
     @Test void requestForOldMenu_isIgnoredBeforeResolution() {
         var player = mock(ServerPlayer.class);
         var menu = mock(AbstractContainerMenu.class);
         player.containerMenu = menu;
-        var context = mock(IPayloadContext.class);
-        when(context.player()).thenReturn(player);
-        doAnswer(invocation -> { invocation.<Runnable>getArgument(0).run(); return java.util.concurrent.CompletableFuture.completedFuture(null); })
-            .when(context).enqueueWork(any(Runnable.class));
-        ContainerMenuInfoRequestPacket.handle(new ContainerMenuInfoRequestPacket(9, 1), context);
+        var context = context(player, true);
+        ContainerMenuInfoRequestPacket.handle(new ContainerMenuInfoRequestPacket(menu.containerId + 1, 1), context);
         verify(context, never()).reply(any());
         verify(player, never()).level();
+        verifyNoInteractions(menu);
     }
-    @Test void logout_releasesRateLimitEntry() {
-        var id = java.util.UUID.randomUUID();
+    @Test void requestWithoutReplyChannel_isIgnoredBeforeThrottling() {
+        var player = mock(ServerPlayer.class);
+        var menu = mock(AbstractContainerMenu.class);
+        player.containerMenu = menu;
+        var context = context(player, false);
+        ContainerMenuInfoRequestPacket.handle(new ContainerMenuInfoRequestPacket(menu.containerId, 1), context);
+        verify(context, never()).reply(any());
+        verify(player, never()).level();
+        verifyNoInteractions(menu);
+    }
+    @Test void logout_releasesAllRequestWindowsForThatPlayer() {
+        var id = UUID.randomUUID();
+        var other = UUID.randomUUID();
         var player = mock(ServerPlayer.class);
         when(player.getUUID()).thenReturn(id);
         assertTrue(ContainerMenuInfoRequestPacket.allowRequest(id, 100));
-        ContainerMenuInfoRequestPacket.onPlayerLogout(
-            new net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent(player));
-        assertTrue(ContainerMenuInfoRequestPacket.allowRequest(id, 101));
+        for (var window : ContainerRequestWindow.values()) assertTrue(window.allow(other, 100));
+        assertTrue(ContainerRequestWindow.DEMAND_QUERY.allow(id, 100));
+        assertTrue(ContainerRequestWindow.DEMAND_PIN.allow(id, 100));
+        ContainerMenuInfoRequestPacket.onPlayerLogout(new PlayerLoggedOutEvent(player));
+        for (var window : ContainerRequestWindow.values()) {
+            assertTrue(window.allow(id, 101));
+            assertFalse(window.allow(other, 101));
+        }
+    }
+
+    @Test void serverStop_releasesAllRequestWindows() {
+        var id = UUID.randomUUID();
+        for (var window : ContainerRequestWindow.values()) assertTrue(window.allow(id, 100));
+        StaticCacheRegistry.runServer(mock(MinecraftServer.class));
+        for (var window : ContainerRequestWindow.values()) assertTrue(window.allow(id, 101));
     }
 
     @Test void validCurrentMenu_requestRepliesWithCorrelatedInfo() {
         var player = mock(ServerPlayer.class);
         var menu = mock(AbstractContainerMenu.class);
         player.containerMenu = menu;
-        doReturn(net.minecraft.world.inventory.MenuType.CRAFTING).when(menu).getType();
-        when(player.getUUID()).thenReturn(java.util.UUID.randomUUID());
-        var level = mock(net.minecraft.world.level.Level.class);
-        when(player.level()).thenReturn(level);
-        when(level.getGameTime()).thenReturn(100L);
-        var context = mock(IPayloadContext.class);
-        when(context.player()).thenReturn(player);
-        doAnswer(invocation -> { invocation.<Runnable>getArgument(0).run(); return java.util.concurrent.CompletableFuture.completedFuture(null); })
-            .when(context).enqueueWork(any(Runnable.class));
+        doReturn(MenuType.CRAFTING).when(menu).getType();
+        withGameTime(player);
+        var context = context(player, true);
         ContainerMenuInfoRequestPacket.handle(new ContainerMenuInfoRequestPacket(menu.containerId, 42), context);
         verify(context).reply(new ContainerMenuInfoPacket(menu.containerId, 42, ContainerMenuInfo.NON_HOST));
+    }
+
+    @Test void replacementMenuWithSameId_dropsResolvedInfo() {
+        var player = mock(ServerPlayer.class);
+        var menu = mock(AbstractContainerMenu.class);
+        var replacement = mock(AbstractContainerMenu.class);
+        player.containerMenu = menu;
+        doAnswer(invocation -> {
+            player.containerMenu = replacement;
+            return MenuType.CRAFTING;
+        }).when(menu).getType();
+        withGameTime(player);
+        var context = context(player, true);
+        assertEquals(menu.containerId, replacement.containerId);
+        ContainerMenuInfoRequestPacket.handle(new ContainerMenuInfoRequestPacket(menu.containerId, 42), context);
+        verify(menu).getType();
+        verify(context, never()).reply(any());
     }
 
     @Test void invalidGeometry_rejectedAndPartialRowRoundedUp() {
@@ -89,5 +133,25 @@ class ContainerMenuInfoPacketTest {
         var info = new ContainerMenuInfo(ContainerMenuInfo.Status.AVAILABLE, ContainerKind.WORLD_BLOCK,
             10, new ContainerLayout(3, ContainerLayout.Source.RULE), "");
         assertEquals(4, info.rows());
+    }
+
+    private static void withGameTime(ServerPlayer player) {
+        when(player.getUUID()).thenReturn(UUID.randomUUID());
+        var level = mock(Level.class);
+        when(player.level()).thenReturn(level);
+        when(level.getGameTime()).thenReturn(100L);
+    }
+
+    private static IPayloadContext context(ServerPlayer player, boolean canReply) {
+        var context = mock(IPayloadContext.class);
+        var listener = mock(ICommonPacketListener.class);
+        when(context.player()).thenReturn(player);
+        when(context.listener()).thenReturn(listener);
+        when(listener.hasChannel(ContainerMenuInfoPacket.TYPE.id())).thenReturn(canReply);
+        doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(0).run();
+            return CompletableFuture.completedFuture(null);
+        }).when(context).enqueueWork(any(Runnable.class));
+        return context;
     }
 }

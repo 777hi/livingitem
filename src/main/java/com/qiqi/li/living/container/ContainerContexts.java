@@ -3,11 +3,17 @@ package com.qiqi.li.living.container;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import javax.annotation.Nullable;
+
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.CompoundContainer;
@@ -154,6 +160,69 @@ public final class ContainerContexts {
         ItemFormContainers.Handle handle = ItemFormContainers.handleOf(player.containerMenu, player);
         return handle == null ? null : new ItemFormContainerContext(
             handle.handler(), handle.containerUuid(), level, handle.columns(), null);
+    }
+
+    public record DemandMenuHost(List<BlockEntity> blockEntities, boolean mayPin) {}
+
+    /** 仅用菜单槽持有的实际宿主证明唯一逻辑容器，不查询槽内容或能力。 */
+    @Nullable
+    public static DemandMenuHost resolveDemandMenu(ServerPlayer player, AbstractContainerMenu menu) {
+        if (menu == null || menu != player.containerMenu || menu == player.inventoryMenu || !menu.stillValid(player)) {
+            return null;
+        }
+        Set<Container> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<BlockEntity> hosts = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Slot slot : menu.slots) {
+            if (slot.container == player.getInventory() || !seen.add(slot.container)) continue;
+            List<BlockEntity> owners = MenuSlotOwners.blockEntitiesOf(slot.container);
+            if (owners.isEmpty()) return null;
+            hosts.addAll(owners);
+            if (hosts.size() > 2) return null;
+        }
+        if (hosts.isEmpty()) return null;
+
+        ServerLevel level = player.serverLevel();
+        for (BlockEntity host : hosts) {
+            BlockPos pos = host.getBlockPos();
+            var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+            if (host.isRemoved() || host.getLevel() != level || chunk == null
+                    || chunk.getBlockEntity(pos, net.minecraft.world.level.chunk.LevelChunk.EntityCreationType.CHECK) != host) {
+                return null;
+            }
+        }
+        List<BlockEntity> ordered = List.copyOf(hosts);
+        List<BlockPos> halves = DoubleChestPositions.find(level, ordered.getFirst().getBlockPos());
+        if (halves.isEmpty()) {
+            if (ordered.size() != 1) return null;
+        } else {
+            if (halves.size() != 2 || ordered.size() != 2
+                    || !halves.contains(ordered.get(0).getBlockPos()) || !halves.contains(ordered.get(1).getBlockPos())) {
+                return null;
+            }
+            if (!ordered.getFirst().getBlockPos().equals(halves.getFirst())) {
+                ordered = List.of(ordered.get(1), ordered.get(0));
+            }
+        }
+        return new DemandMenuHost(ordered, canPinDemandMenu(player, menu, level, ordered));
+    }
+
+    private static boolean canPinDemandMenu(ServerPlayer player, AbstractContainerMenu menu, ServerLevel level,
+                                             List<BlockEntity> hosts) {
+        if (player.isSpectator()) return false;
+        try {
+            var menuType = BuiltInRegistries.MENU.getKey(menu.getType());
+            if (menuType == null || !"minecraft".equals(menuType.getNamespace())) return false;
+        } catch (UnsupportedOperationException ignored) {
+            return false;
+        }
+        for (BlockEntity host : hosts) {
+            var type = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(host.getType());
+            BlockPos pos = host.getBlockPos();
+            if (type == null || !"minecraft".equals(type.getNamespace()) || !(host instanceof Container inventory)
+                    || !inventory.stillValid(player) || !player.canInteractWithBlock(pos, 1.0)
+                    || !level.mayInteract(player, pos)) return false;
+        }
+        return true;
     }
 
     private static TickableContainerContext beContext(Level level, List<BlockPos> positions,

@@ -130,6 +130,35 @@ class ContainerChunkCacheChunkLoadTest {
         Mockito.verifyNoMoreInteractions(level);
     }
 
+    @Test
+    @DisplayName("按需模式下加载、放置和破坏都不安排普通区块重扫")
+    void onDemandEventsDoNotScheduleDiscovery() {
+        ServerLevel level = mockLevel();
+        var pos = new ChunkPos(3, 7);
+        var chunk = containerChunk(level, pos);
+        mockChunkSource(level, Map.of(pos.toLong(), chunk));
+        var placement = Mockito.mock(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent.class);
+        Mockito.when(placement.getLevel()).thenReturn(level);
+        var breaking = Mockito.mock(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent.class);
+        Mockito.when(breaking.getLevel()).thenReturn(level);
+        Mockito.when(breaking.getPos()).thenReturn(new BlockPos(pos.getMinBlockX(), 64, pos.getMinBlockZ()));
+
+        cache.setOnDemandMode(() -> true);
+        try {
+            cache.onChunkLoad(new ChunkEvent.Load(chunk, true));
+            cache.onChunkLoad(new ChunkEvent.Load(chunk, false));
+            cache.onBlockPlace(placement);
+            cache.onBlockBreak(breaking);
+            cache.flushPendingRescans(level);
+            Mockito.verify(chunk, Mockito.never()).getBlockEntities();
+            Mockito.verify(level, Mockito.never()).getCapability(Mockito.eq(Capabilities.ItemHandler.BLOCK),
+                Mockito.any(BlockPos.class), Mockito.isNull());
+            assertEquals(0, cache.getCacheSize(Level.OVERWORLD));
+        } finally {
+            cache.setOnDemandMode(() -> !com.qiqi.li.living.config.GameplayConfig.scanBlockContainers());
+        }
+    }
+
     // ---------- 2. 不丢：下一 tick 照常发现容器 ----------
 
     @Test

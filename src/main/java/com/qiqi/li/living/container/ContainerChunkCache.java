@@ -17,10 +17,12 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import com.qiqi.li.living.util.StaticCacheRegistry;
 
 /**
@@ -51,6 +53,12 @@ import com.qiqi.li.living.util.StaticCacheRegistry;
  */
 public class ContainerChunkCache {
     private static final ContainerChunkCache INSTANCE = new ContainerChunkCache();
+    private BooleanSupplier onDemandMode = () -> false;
+
+    /** 接入服务端的方块容器调度模式。 */
+    public void setOnDemandMode(BooleanSupplier onDemandMode) {
+        this.onDemandMode = onDemandMode;
+    }
 
     static {
         // static 缓存清理：登记与 clear() 同文件（见 StaticCacheRegistry 类注释「登记位置」）
@@ -127,47 +135,48 @@ public class ContainerChunkCache {
     @SubscribeEvent
     public void onChunkLoad(ChunkEvent.Load event) {
         if (event.getLevel() instanceof ServerLevel level) {
-            schedulePendingRescan(level, event.getChunk().getPos());
+            if (onDemandMode.getAsBoolean()) {
+                OnDemandBlockContainers.getInstance().onChunkLoad(level, event.getChunk());
+            } else {
+                schedulePendingRescan(level, event.getChunk().getPos());
+            }
         }
     }
 
-    /**
-     * 区块卸载：只撤销未完成的重扫，已发现区块仍由 {@link #cleanupStaleEntries} 兜底回收。
-     * 事件回调只改内存队列，不查询世界或能力。
-     */
+    /** 区块卸载只撤销待处理的内存记录，不查询世界或能力。 */
     @SubscribeEvent
     public void onChunkUnload(ChunkEvent.Unload event) {
         if (event.getLevel() instanceof ServerLevel level) {
-            var pending = pendingRescans.get(level.dimension());
-            if (pending != null) pending.remove(event.getChunk().getPos());
+            if (onDemandMode.getAsBoolean()) {
+                OnDemandBlockContainers.getInstance().onChunkUnload(level, event.getChunk());
+            } else {
+                var pending = pendingRescans.get(level.dimension());
+                if (pending != null) pending.remove(event.getChunk().getPos());
+            }
         }
     }
 
-    /**
-     * 方块放置事件 —— 安排该区块在下一 tick 重扫。
-     *
-     * <p>不在此处判断是否为容器方块：{@code EntityPlaceEvent} 触发时 BlockEntity
-     * 可能还没就绪，capability 查询会返回 null 从而误判为非容器。
-     * 是否真的有容器交由 {@link #scanChunkForContainers} 在下一 tick 判定。</p>
-     */
+    @SubscribeEvent
+    public void onLevelUnload(LevelEvent.Unload event) {
+        if (onDemandMode.getAsBoolean() && event.getLevel() instanceof ServerLevel level) {
+            OnDemandBlockContainers.getInstance().onLevelUnload(level);
+        }
+    }
+
+    /** 自动模式在下一 tick 发现新宿主；放置事件中不提前查询能力。 */
     @SubscribeEvent
     public void onBlockPlace(BlockEvent.EntityPlaceEvent event) {
-        if (event.getLevel() instanceof ServerLevel level) {
+        if (!onDemandMode.getAsBoolean() && event.getLevel() instanceof ServerLevel level) {
             schedulePendingRescan(level, event.getPos());
         }
     }
 
-    /**
-     * 方块破坏事件 —— 清理该位置的容器级数据，并安排区块在下一 tick 重扫。
-     *
-     * <p>同样不做 capability 前置判断：破坏时 capability 可能已失效，
-     * 前置守卫会导致缓存残留失效条目。</p>
-     */
+    /** 两种模式均清理被破坏位置的容器数据，只有自动模式安排发现。 */
     @SubscribeEvent
     public void onBlockBreak(BlockEvent.BreakEvent event) {
         if (event.getLevel() instanceof ServerLevel level) {
             ContainerLivingItemHandler.removeDataByPos(level, event.getPos());
-            schedulePendingRescan(level, event.getPos());
+            if (!onDemandMode.getAsBoolean()) schedulePendingRescan(level, event.getPos());
         }
     }
 

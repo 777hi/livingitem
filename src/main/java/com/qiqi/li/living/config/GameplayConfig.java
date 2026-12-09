@@ -15,8 +15,8 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  * <h3>为什么要把值缓存到静态字段</h3>
  * <p>{@link ModConfigSpec.ConfigValue#get()} 在配置**尚未加载**时会抛异常。
  * 而这些值在 tick 路径上被读（每容器每 tick）⇒ 直接 {@code get()} 既慢又会在
- * "配置还没加载"的窗口里炸。所以：加载 / 重载时写进静态字段，读路径只读字段。
- * 未加载时字段是默认值（{@code true}）—— 与"配置不存在"的语义一致。</p>
+ * "配置还没加载"的窗口里炸。所以：由配置事件写进静态字段，读路径只读字段。
+ * 未加载时字段是各自的默认值。</p>
  *
  * <h3>这些开关控制什么</h3>
  * <p>物品形态容器（活背包）**没有自己的世界位置**，它借宿主的位置（`ContainerContext#getHostAnchor`）。
@@ -32,13 +32,15 @@ public final class GameplayConfig {
     private static final ModConfigSpec.BooleanValue TOOL_AND_WEAPON;
     private static final ModConfigSpec.BooleanValue BEACON;
     private static final ModConfigSpec.BooleanValue PORTAL;
+    private static final ModConfigSpec.BooleanValue SCAN_BLOCK_CONTAINERS;
 
-    /** 读路径只看这些字段（见类注释：未加载时保持默认 true）。 */
+    /** 读路径只读静态缓存，未加载时保持各自的默认值。 */
     private static volatile boolean tnt = true;
     private static volatile boolean waterWheel = true;
     private static volatile boolean toolAndWeapon = true;
     private static volatile boolean beacon = true;
     private static volatile boolean portal = true;
+    private static volatile boolean scanBlockContainers = true;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -77,6 +79,17 @@ public final class GameplayConfig {
             .define("portal", true);
 
         builder.pop();
+        builder.comment("影响服务器运行开销的设置。")
+            .translation("living_item.configuration.performance")
+            .push("performance");
+        SCAN_BLOCK_CONTAINERS = builder.comment(
+                "开启时主动扫描运行区块内的方块容器，活物品无需开箱就能开始工作；容器多时开销较大。",
+                "关闭时只处理已打开、仍有工作或通过活按钮单独开启主动扫描的容器。",
+                "重进存档或重启服务器后生效。")
+            .translation("living_item.configuration.performance.scan_block_containers")
+            .worldRestart()
+            .define("scan_block_containers", true);
+        builder.pop();
         SPEC = builder.build();
     }
 
@@ -85,8 +98,7 @@ public final class GameplayConfig {
     /**
      * 注册加载 / 重载监听。
      *
-     * <p>⚠️ 必须注册：静态字段只在事件里刷新，漏了会一直停在默认值（{@code true}），
-     * 表现是「配置改了没生效」。</p>
+     * <p>宿主位置开关随重载刷新，方块容器调度方式只在加载时更新。</p>
      */
     public static void attach(IEventBus modBus) {
         modBus.addListener(GameplayConfig::onLoading);
@@ -104,6 +116,10 @@ public final class GameplayConfig {
     /** 只处理自己的 spec（{@code ModConfigEvent} 是给**所有**配置发的）。 */
     private static void refresh(ModConfigEvent event) {
         if (event.getConfig().getSpec() != SPEC) return;
+        if (event instanceof ModConfigEvent.Loading) {
+            SCAN_BLOCK_CONTAINERS.clearCache();
+            scanBlockContainers = SCAN_BLOCK_CONTAINERS.get();
+        }
         tnt = TNT.get();
         waterWheel = WATER_WHEEL.get();
         toolAndWeapon = TOOL_AND_WEAPON.get();
@@ -112,6 +128,11 @@ public final class GameplayConfig {
     }
 
     // ── 读路径（tick 里调用，只读静态字段）──
+
+    /** 是否主动扫描方块容器；切换须重启服务器或重新进入存档。 */
+    public static boolean scanBlockContainers() {
+        return scanBlockContainers;
+    }
 
     public static boolean tntUsesHostAnchor() {
         return tnt;

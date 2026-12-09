@@ -37,12 +37,12 @@
 | 类（按所在包分桶，**不代表线程**） | `@SubscribeEvent` 处理器（事件类型） |
 |---|---|
 | ▸ **服务端 / 领域包** | |
-| `ContainerChunkCache` | `onBlockBreak`(`BreakEvent`) `onBlockPlace`(`EntityPlaceEvent`) `onChunkLoad`(`Load`) `onChunkUnload`(`Unload`) |
+| `ContainerChunkCache` | `onBlockBreak`(`BreakEvent`) `onBlockPlace`(`EntityPlaceEvent`) `onChunkLoad`(`Load`) `onChunkUnload`(`Unload`) `onLevelUnload`(`Unload`) |
 | `ContainerDataMigration` | `onBlockDrops`(`BlockDropsEvent`) `onBlockPlace`(`EntityPlaceEvent`) |
 | `ContainerMonitorCommand` | `onRegisterCommands`(`RegisterCommandsEvent`) |
 | `FluidFlowServerSync` | `onContainerClose`(`Close`) |
 | `ItemFrameMapTeleportHandler` | `onEntityInteractSpecific`(`EntityInteractSpecific`) |
-| `LivingItem` | `onChunkLoad`(`Load`) `onChunkUnload`(`Unload`) `onContainerOpen`(`Open`) `onServerStarting`(`ServerStartingEvent`) `onServerStopped`(`ServerStoppedEvent`) `onServerTick`(`Pre`) `onTagsUpdated`(`TagsUpdatedEvent`) |
+| `LivingItem` | `onChunkLoad`(`Load`) `onChunkUnload`(`Unload`) `onContainerClose`(`Close`) `onContainerOpen`(`Open`) `onPlayerLoggedOut`(`PlayerLoggedOutEvent`) `onServerStarting`(`ServerStartingEvent`) `onServerStopped`(`ServerStoppedEvent`) `onServerTick`(`Pre`) `onTagsUpdated`(`TagsUpdatedEvent`) |
 | `LivingItemActivationCommand` | `onRegisterCommands`(`RegisterCommandsEvent`) |
 | `LivingItemContainerCommand` | `onRegisterCommands`(`RegisterCommandsEvent`) |
 | `LivingItemInteractionCommand` | `onRegisterCommands`(`RegisterCommandsEvent`) |
@@ -67,7 +67,7 @@
 | `LivingItemTooltip` | `onItemTooltip`(`ItemTooltipEvent`) |
 | `LivingSoulSlabSlotPreview` | `onClientSetup`(`FMLClientSetupEvent`) `onRegisterReloadListeners`(`RegisterClientReloadListenersEvent`) |
 
-**共 74 个处理器**。本名单不含线程判断 —— 想知道某个处理器在哪个线程、能不能碰共享状态，看上方三条硬规则与 §2 的例外清单；名单里查不到的约束就是**没写过的约束**，不等于「无约束」。
+**共 77 个处理器**。本名单不含线程判断 —— 想知道某个处理器在哪个线程、能不能碰共享状态，看上方三条硬规则与 §2 的例外清单；名单里查不到的约束就是**没写过的约束**，不等于「无约束」。
 <!-- rosters:end -->
 
 ---

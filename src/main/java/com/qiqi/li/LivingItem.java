@@ -58,6 +58,8 @@ import com.qiqi.li.living.util.FailureThrottle;
 import com.qiqi.li.network.LivingItemRuntimeSync;
 import com.qiqi.li.living.container.ContainerChunkCache;
 import com.qiqi.li.living.container.ContainerLivingItemHandler;
+import com.qiqi.li.living.container.OnDemandBlockContainers;
+import com.qiqi.li.living.config.GameplayConfig;
 import com.qiqi.li.living.runtime.ContainerRuntimeCache;
 import com.qiqi.li.living.util.StaticCacheRegistry;
 import com.qiqi.li.living.container.EntityContainerContext;
@@ -172,6 +174,9 @@ public class LivingItem {
         com.qiqi.li.living.domain.beacon.BeaconComponents.REG.register(modEventBus);
         com.qiqi.li.living.domain.maid.MaidComponents.REG.register(modEventBus);
         NeoForge.EVENT_BUS.register(this);
+        OnDemandBlockContainers.bind(LivingComponents.ON_DEMAND_HOST_ID::get,
+            LivingComponents.ON_DEMAND_REGISTRATIONS::get);
+        ContainerChunkCache.getInstance().setOnDemandMode(() -> !GameplayConfig.scanBlockContainers());
         NeoForge.EVENT_BUS.register(ContainerChunkCache.getInstance());
         NeoForge.EVENT_BUS.register(LivingToolRecorder.class);
         NeoForge.EVENT_BUS.register(LivingToolAssist.class);
@@ -382,7 +387,11 @@ public class LivingItem {
         reusableKeySet.clear();
 
         for (var level : server.getAllLevels()) {
-            processLevelContainers(level);
+            if (!GameplayConfig.scanBlockContainers()) {
+                OnDemandBlockContainers.getInstance().tick(level, reusableHandlerMap, reusableKeySet);
+            } else {
+                processLevelContainers(level);
+            }
             processEntityContainers(level);
             // K2：必须在容器处理【之后】flush，才能收齐本 tick 的登记
             LivingToolHostSync.flush(level);
@@ -705,6 +714,16 @@ public class LivingItem {
         registrar.playToClient(com.qiqi.li.network.ContainerMenuInfoPacket.TYPE,
             com.qiqi.li.network.ContainerMenuInfoPacket.STREAM_CODEC,
             com.qiqi.li.network.ContainerMenuInfoPacket::handle);
+        PayloadRegistrar demand = registrar.optional();
+        demand.playToServer(com.qiqi.li.network.ContainerDemandQueryPacket.TYPE,
+            com.qiqi.li.network.ContainerDemandQueryPacket.STREAM_CODEC,
+            com.qiqi.li.network.ContainerDemandQueryPacket::handle);
+        demand.playToServer(com.qiqi.li.network.ContainerDemandPinPacket.TYPE,
+            com.qiqi.li.network.ContainerDemandPinPacket.STREAM_CODEC,
+            com.qiqi.li.network.ContainerDemandPinPacket::handle);
+        demand.playToClient(com.qiqi.li.network.ContainerDemandStatePacket.TYPE,
+            com.qiqi.li.network.ContainerDemandStatePacket.STREAM_CODEC,
+            com.qiqi.li.network.ContainerDemandStatePacket::handle);
         registrar.playToClient(CarriedUpdatePacket.TYPE, CarriedUpdatePacket.STREAM_CODEC, CarriedUpdatePacket::handle);
         registrar.playToClient(EnderChannelSyncPacket.TYPE, EnderChannelSyncPacket.STREAM_CODEC, EnderChannelSyncPacket::handle);
         registrar.playToClient(LivingMapMetadataPacket.TYPE, LivingMapMetadataPacket.STREAM_CODEC, LivingMapMetadataPacket::handle);
@@ -751,8 +770,28 @@ public class LivingItem {
      */
     @SubscribeEvent
     public void onContainerOpen(PlayerContainerEvent.Open event) {
+        if (!GameplayConfig.scanBlockContainers()
+                && event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+            OnDemandBlockContainers.getInstance().open(player, event.getContainer());
+        }
         com.qiqi.li.living.transfer.ContainerLayoutLearner.onContainerOpen(event);
         sendRuntimeSnapshotOnOpen(event);
+    }
+
+    @SubscribeEvent
+    public void onContainerClose(PlayerContainerEvent.Close event) {
+        if (!GameplayConfig.scanBlockContainers()
+                && event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+            OnDemandBlockContainers.getInstance().close(player, event.getContainer());
+        }
+    }
+
+    @SubscribeEvent
+    public void onPlayerLoggedOut(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
+        if (!GameplayConfig.scanBlockContainers()
+                && event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+            OnDemandBlockContainers.getInstance().close(player, null);
+        }
     }
 
     /**

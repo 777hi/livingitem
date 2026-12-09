@@ -34,7 +34,7 @@ import java.util.List;
 
 /**
  * 活物品容器界面的客户端<b>交互</b>增强：活地图右键传送、手持活末影珍珠的传送命中判定、
- * 活箱子标签页的收纳存取、活物品手持交互拦截、活按钮手持点击的释放阶段保护（防 GUI 外扔物），
+ * 活箱子标签页的收纳存取、活物品手持交互拦截、活按钮的容器固定与点击释放保护，
  * 以及界面开关时的缓存生命周期管理。
  *
  * <p>⚠️ <b>渲染不在这里</b>（2026-10-29 迁出）：展开地图 / 方向配置 HUD / 种植提示 / 生长槽大图
@@ -85,8 +85,24 @@ public class AbstractContainerScreenMixin extends Screen {
     @Unique
     private int living_item$previousTopPos = this.topPos;
 
+    /** 仅抑制已由固定按钮消费的那次右键释放。 */
+    @Unique
+    private boolean living_item$consumedDemandPinClick;
+
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
     private void living_item$interceptMouseClicked(double mouseX, double mouseY, int button, CallbackInfoReturnable<Boolean> cir) {
+        if (button == 1) {
+            this.living_item$consumedDemandPinClick = false;
+            if (this.menu.getCarried().isEmpty()) {
+                LivingButton livingButton = living_item$findLivingButton(mouseX, mouseY);
+                if (livingButton != null && livingButton.tryToggleDemandPin()) {
+                    this.living_item$consumedDemandPinClick = true;
+                    cir.setReturnValue(true);
+                    return;
+                }
+            }
+        }
+
         AbstractContainerScreen<?> self = (AbstractContainerScreen<?>) (Object) this;
 
         boolean hasPearl = living_item$hasLivingEnderPearl();
@@ -139,10 +155,10 @@ public class AbstractContainerScreenMixin extends Screen {
         // 释放阶段 hasClickedOutside 判真 ⇒ slotId=-999 = 原版「GUI 外点击扔出光标物品」。
         // 按下被子控件消费拦不住释放阶段（同坑 10，见 skipNextRelease 字段 javadoc）⇒ 按下阶段预置置位。
         // 左键只置位不取消：vanilla body 的 super 分发是 onPress（活化）唯一入口；
-        // 右键在按钮上无语义：取消按下（vanilla 不再设 isQuickCrafting）+ 置位 ⇒ 释放跳过且无残留。
+        // 持物右键在按钮上无语义：取消按下（vanilla 不再设 isQuickCrafting）+ 置位 ⇒ 释放跳过且无残留。
         if ((button == 0 || button == 1)
                 && !this.menu.getCarried().isEmpty()
-                && living_item$isOverLivingButton(mouseX, mouseY)) {
+                && living_item$findLivingButton(mouseX, mouseY) != null) {
             this.skipNextRelease = true;
             if (button == 1) {
                 cir.setReturnValue(true);
@@ -150,24 +166,24 @@ public class AbstractContainerScreenMixin extends Screen {
         }
     }
 
-    /**
-     * 鼠标是否落在活按钮上。
-     *
-     * <p>判据与 {@code AbstractWidget.mouseClicked} 的消费条件一致（bounds + active + visible）：
-     * 该方法为真 ⇒ 原版 super 分发必然让按钮消费这次按下（左键）。</p>
-     */
+    /** 命中检测包含控件的可见及启用状态。 */
     @Unique
-    private boolean living_item$isOverLivingButton(double mouseX, double mouseY) {
+    private LivingButton living_item$findLivingButton(double mouseX, double mouseY) {
         for (GuiEventListener child : this.children()) {
             if (child instanceof LivingButton button && button.isMouseOver(mouseX, mouseY)) {
-                return true;
+                return button;
             }
         }
-        return false;
+        return null;
     }
 
     @Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
     private void living_item$interceptMouseReleased(double mouseX, double mouseY, int button, CallbackInfoReturnable<Boolean> cir) {
+        if (button == 1 && this.living_item$consumedDemandPinClick) {
+            this.living_item$consumedDemandPinClick = false;
+            cir.setReturnValue(true);
+            return;
+        }
         if (GuiInteractionHelper.tryInteract(this.hoveredSlot, button, true, this.menu)) {
             cir.setReturnValue(true);
         }

@@ -46,8 +46,7 @@ class GameplayConfigTest {
     @AfterEach
     void restoreStaticState() {
         // 静态缓存跨测试共享：每例恢复默认全开，再卸载 spec，避免后续测试误读前例状态。
-        install(new Values(true, true, true, true, true));
-        bus.post(new ModConfigEvent.Reloading(ownConfig));
+        load(new Values(true, true, true, true, true));
         GameplayConfig.SPEC.acceptConfig(null);
     }
 
@@ -111,6 +110,22 @@ class GameplayConfigTest {
         assertAll(true, false, true, false, true);
     }
 
+    @Test
+    @DisplayName("默认主动扫描方块容器，开关只在重新加载存档时切换")
+    void blockContainerScanningRequiresWorldRestart() {
+        ModConfigSpec.BooleanValue option = GameplayConfig.SPEC.getValues().getRaw(List.of("performance", "scan_block_containers"));
+        assertNotNull(option);
+        assertTrue(option.getDefault());
+        assertTrue(GameplayConfig.scanBlockContainers());
+
+        var defaults = new Values(true, true, true, true, true);
+        install(defaults, false);
+        bus.post(new ModConfigEvent.Reloading(ownConfig));
+        assertTrue(GameplayConfig.scanBlockContainers());
+        bus.post(new ModConfigEvent.Loading(ownConfig));
+        assertFalse(GameplayConfig.scanBlockContainers());
+    }
+
     private void load(Values values) {
         install(values);
         bus.post(new ModConfigEvent.Loading(ownConfig));
@@ -118,6 +133,10 @@ class GameplayConfigTest {
 
     /** 模拟 FML 在发布配置事件前安装/替换 LoadedConfig（acceptConfig 同时清 ConfigValue 缓存）。 */
     private static void install(Values values) {
+        install(values, true);
+    }
+
+    private static void install(Values values, boolean scanBlockContainers) {
         CommentedConfig config = CommentedConfig.inMemory();
         GameplayConfig.SPEC.correct(config);   // 先补完整结构/注释，acceptConfig 不再走自动纠正+save
         config.set(List.of("host_anchor", "tnt"), values.tnt());
@@ -125,6 +144,7 @@ class GameplayConfigTest {
         config.set(List.of("host_anchor", "tool_and_weapon"), values.toolAndWeapon());
         config.set(List.of("host_anchor", "beacon"), values.beacon());
         config.set(List.of("host_anchor", "portal"), values.portal());
+        config.set(List.of("performance", "scan_block_containers"), scanBlockContainers);
         GameplayConfig.SPEC.acceptConfig(loaded(config));
     }
 

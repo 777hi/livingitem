@@ -9,9 +9,11 @@ import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import com.qiqi.li.living.api.LivingMod;
+import com.qiqi.li.living.container.OnDemandBlockContainers.Registration;
 import com.qiqi.li.living.transfer.FilterData;
 
 /**
@@ -106,6 +108,17 @@ public final class LivingComponents {
                     AttachmentType.<UUID>builder(() -> NO_CONTAINER_UUID)
                             .serialize(UUIDUtil.CODEC)
                             .build());
+
+    /** 方块宿主的登记身份，不随容器物品迁移。 */
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<UUID>> ON_DEMAND_HOST_ID =
+            ATTACHMENT_TYPES.register("on_demand_host_id", () ->
+                    AttachmentType.<UUID>builder(UUID::randomUUID).serialize(UUIDUtil.CODEC).build());
+
+    /** 按需模式在区块加载时只恢复本索引中的宿主。 */
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<List<Registration>>> ON_DEMAND_REGISTRATIONS =
+            ATTACHMENT_TYPES.register("on_demand_registrations", () ->
+                    AttachmentType.<List<Registration>>builder(() -> List.of())
+                            .serialize(Registration.CODEC.listOf()).build());
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> LIVING_TOOL_OWNER =
             DATA_COMPONENT_TYPES.register("living_tool_owner", () ->

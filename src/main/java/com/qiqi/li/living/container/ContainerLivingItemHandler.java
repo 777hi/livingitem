@@ -689,14 +689,16 @@ public class ContainerLivingItemHandler {
      * 关闭隔离，让异常直接暴露。</p>
      */
     public static void processIsolated(TickableContainerContext context, Level level) {
-        if (!ISOLATION_ENABLED) {
-            processContext(context, level);
-            return;
-        }
+        processIsolated(context, level, false);
+    }
+
+    private static WorkResult processIsolated(TickableContainerContext context, Level level, boolean observeWork) {
+        if (!ISOLATION_ENABLED) return processContext(context, level, observeWork);
         try {
-            processContext(context, level);
+            return processContext(context, level, observeWork);
         } catch (RuntimeException e) {
             FailureThrottle.report(contextKey(context), e);
+            return WorkResult.UNCONFIRMED;
         }
     }
 
@@ -732,99 +734,93 @@ public class ContainerLivingItemHandler {
      * @param level 世界
      */
     public static void processContext(TickableContainerContext context, Level level) {
+        processContext(context, level, false);
+    }
+
+    enum WorkResult { WORKING, SETTLED, UNCONFIRMED }
+
+    private static WorkResult processContext(TickableContainerContext context, Level level, boolean observeWork) {
         Set<TickableContainerContext> active = ACTIVE_CONTEXTS.get();
-        if (!active.add(context)) return;
+        if (!active.add(context)) return WorkResult.UNCONFIRMED;
         try {
-            processContextOnce(context, level);
+            return processContextOnce(context, level, observeWork);
         } finally {
             active.remove(context);
         }
     }
 
-    private static void processContextOnce(TickableContainerContext context, Level level) {
+    private static WorkResult processContextOnce(TickableContainerContext context, Level level, boolean observeWork) {
         long startNanos = System.nanoTime();
         String cacheKey = context.getCacheKey();
         ContainerEntry tickEntry = entry(context, cacheKey);
-        if (isInvalidated(tickEntry) || context.getSize() <= 0 || isInvalidated(tickEntry)) return;
+        if (isInvalidated(tickEntry) || context.getSize() <= 0 || isInvalidated(tickEntry)) {
+            return WorkResult.UNCONFIRMED;
+        }
 
-        // monitorKey 用<b>裸稳定键</b>（getContainerKey）而非缓存键 —— 调试开关
-        // （/living monitor enable chest_12_64_34）按玩家看得懂的坐标键下达，
-        // 与缓存表内部用的「维度|坐标」不同名是故意的。
+        // 监控使用不含维度前缀的稳定键。
         String monitorKey = context.getContainerKey();
         com.qiqi.li.living.debug.ContainerMonitor.beforeProcess(monitorKey, context);
-        if (discardInvalidatedScan(tickEntry, monitorKey)) return;
-        if (trySkipSettledContext(context, tickEntry, cacheKey, monitorKey, startNanos)) return;
+        if (discardInvalidatedScan(tickEntry, monitorKey)) return WorkResult.UNCONFIRMED;
+        if (trySkipSettledContext(context, tickEntry, cacheKey, monitorKey, startNanos)) {
+            return isInvalidated(tickEntry) ? WorkResult.UNCONFIRMED : WorkResult.SETTLED;
+        }
 
         // 先完成扫描和槽号映射，再向本轮条目提交结果。
         ScanResult scan = scanAndGroupLivingItems(context);
-        if (discardInvalidatedScan(tickEntry, monitorKey)) return;
+        if (discardInvalidatedScan(tickEntry, monitorKey)) return WorkResult.UNCONFIRMED;
         Map<LivingItemFunction, List<LivingItemFunction.SlotEntry>> grouped = scan.grouped();
         Map<Integer, Item> livingSlots = collectLivingSlots(grouped, context);
-        if (discardInvalidatedScan(tickEntry, monitorKey)) return;
+        if (discardInvalidatedScan(tickEntry, monitorKey)) return WorkResult.UNCONFIRMED;
         syncContentRevision(tickEntry, scan.contentSig());
-        if (!trackScannedSlots(cacheKey, livingSlots, context, tickEntry, monitorKey)) return;
+        long scannedRevision = observeWork && tickEntry != null ? tickEntry.revision : 0L;
+        if (!trackScannedSlots(cacheKey, livingSlots, context, tickEntry, monitorKey)) return WorkResult.UNCONFIRMED;
 
         boolean hasLivingItems = scan.hasAnyLivingItem();
         boolean continuousWork = !hasLivingItems && hasContinuousSelfSustainingWork(context);
-        if (discardInvalidatedScan(tickEntry, monitorKey)) return;
+        if (discardInvalidatedScan(tickEntry, monitorKey)) return WorkResult.UNCONFIRMED;
         if (!hasLivingItems && !continuousWork && tickEntry != null && tickEntry.suffixSettled) {
             finishIdleSuffix(context, monitorKey, startNanos);
-            return;
+            return isInvalidated(tickEntry) ? WorkResult.UNCONFIRMED : WorkResult.SETTLED;
         }
         if (tickEntry != null) {
             tickEntry.suffixSettled = false;
         }
 
-        // 自维持功能（如活水源）：即便容器内没有它自己的活物品，也要进入主流程参与 tick。
-        // 遍历的是注册期算好的静态清单（当前 3 个：流体 / 红石 / 门面），不逐函数判定，
-        // 保证成千上万个容器下的每 tick 开销可控（详见 LivingItemFunction#shouldTickWithoutOwnItems）。
+        // 自维持候选即使没有对应物品，也参与完整处理。
         for (var f : LivingItemManager.getSelfSustainingFunctions()) {
             grouped.computeIfAbsent(f, k -> new ArrayList<>());
         }
 
-        // 空容器早退 —— ⚠️ **理论不可达**：自维持函数（流体 / 红石领域的驱动函数）
-        // 使 grouped 恒非空。保留本分支仅作防御。
-        // 2026-10-08：原 handleEmptyContainer（「空容器时让残留红石归零」）已删 ——
-        // 归零职责由红石领域的自维持驱动守卫接管（它有 REDSTONE 数据就会跑 calculate，
-        // 内部 hasAny=false 分支自然归零）。见 docs/buffer/redstone-driver-consolidation-plan.md §5 改动 4/5。
-        if (grouped.isEmpty()) {
-            return;
-        }
+        boolean hasWork = hasLivingItems || continuousWork;
+        if (grouped.isEmpty()) return hasWork ? WorkResult.WORKING : WorkResult.SETTLED;
 
-        // 准备 TickContext（功能 tick 与环境交互的上下文）
         TickContext tick = new TickContext(context, tickEntry);
         Throwable failure = null;
         long stressEndNanos;
         try {
             context.setTickContext(tick);
-            if (tick.isRuntimeCacheInvalidated()) return;
+            if (tick.isRuntimeCacheInvalidated()) return WorkResult.UNCONFIRMED;
             long scanEndNanos = System.nanoTime();
             PerfMetrics.recordPhase("scan", scanEndNanos - startNanos);
 
             // 阶段 2：功能 tick（按扫描分组顺序，非优先级顺序）
             tickFunctionSlots(grouped, tick);
             runFunctionTicks(grouped, context, tick, level);
-            if (tick.isRuntimeCacheInvalidated()) return;
+            if (tick.isRuntimeCacheInvalidated()) return WorkResult.UNCONFIRMED;
             tick.refreshMovedFunctionSlots(context);
-            if (tick.isRuntimeCacheInvalidated()) return;
+            if (tick.isRuntimeCacheInvalidated()) return WorkResult.UNCONFIRMED;
 
             long funcTickEndNanos = System.nanoTime();
             PerfMetrics.recordPhase("func_tick", funcTickEndNanos - scanEndNanos);
 
-            // 阶段 3：容器级数据（流体 → 水车 → 红石 → 电力，按 prio 排序传播）
-            // ⚠️ 原「EnderChannel 脏通道刷新」阶段已移出（2026-10-08 计划 ⑤）——
-            // 它是全局幂等动作，改为在 L4 `LivingItem.onServerTick` 每 tick 收口，
-            // 不再每容器重复调用（见 docs/buffer/container-domain-decoupling-plan.md）。
-            // 2026-10-08：原 zeroResidualRedstone（1b-2c 的「残留红石归零」兜底）已删 ——
-            // 红石领域改为自维持后恒在 grouped 里，该兜底的守卫条件恒真、方法体永不执行；
-            // 归零由它的驱动守卫接管（有 REDSTONE 数据 ⇒ 跑 calculate ⇒ hasAny=false 分支归零）。
+            // 阶段 3：容器级数据（按优先级排序）
             runContainerDataTicks(grouped, context, tick);
-            if (tick.isRuntimeCacheInvalidated()) return;
+            if (tick.isRuntimeCacheInvalidated()) return WorkResult.UNCONFIRMED;
 
             long containerDataEndNanos = System.nanoTime();
             PerfMetrics.recordPhase("container_data", containerDataEndNanos - funcTickEndNanos);
 
-            // 阶段 4：写回（应力 / 流体 / 相位快照 —— 由各领域注册的 ContainerTickHook 完成）
+            // 阶段 4：各领域注册的写回钩子
             ContainerTickHooks.fireWriteback(context, tick);
 
             stressEndNanos = System.nanoTime();
@@ -850,25 +846,28 @@ public class ContainerLivingItemHandler {
                 context.setTickContext(null);
             }
         }
-        if (tick.isRuntimeCacheInvalidated()) return;
+        if (tick.isRuntimeCacheInvalidated()) return WorkResult.UNCONFIRMED;
 
-        // 阶段 6：脏槽刷新（from finally）后的 perf 收尾
         long flushSlotsEndNanos = System.nanoTime();
         PerfMetrics.recordPhase("flush_slots", flushSlotsEndNanos - stressEndNanos);
 
-        // 静息闩锁置真（Q4a）：只有无异常走到这里才算「无活物品后缀成功收口」。
-        // catch 分支会 rethrow ⇒ 异常拍永远到不了这一行，下拍继续完整清理。
-        if (!hasLivingItems && !continuousWork && tickEntry != null) {
+        if (observeWork && !hasWork) {
+            // 收尾时可能新增持续工作；本模组写过槽则保留到下拍复检，不在此重扫。
+            hasWork = (tickEntry != null && tickEntry.revision != scannedRevision)
+                    || hasContinuousSelfSustainingWork(context);
+            if (discardInvalidatedScan(tickEntry, monitorKey)) return WorkResult.UNCONFIRMED;
+        }
+        if (!hasWork && tickEntry != null) {
             tickEntry.suffixSettled = true;
         }
 
         PerfMetrics.recordTick(flushSlotsEndNanos - startNanos);
-
         com.qiqi.li.living.debug.ContainerMonitor.afterProcess(monitorKey, context);
-
         if (PerfMetrics.shouldReport()) {
             PerfMetrics.printReport();
         }
+        if (isInvalidated(tickEntry)) return WorkResult.UNCONFIRMED;
+        return hasWork ? WorkResult.WORKING : WorkResult.SETTLED;
     }
 
     /** 已结算的容器只探测活化标记。返回 true 表示本拍已静息收尾或条目已作废。 */
@@ -1081,18 +1080,35 @@ public class ContainerLivingItemHandler {
     public static boolean processContainerAt(Level level, BlockPos pos, IItemHandler handler,
                                               IdentityHashMap<IItemHandler, Boolean> processedHandlers,
                                               Set<String> processedKeys) {
-        if (handler == null) {
-            handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
-        }
-        if (handler == null) return false;
-        if (processedHandlers != null && processedHandlers.put(handler, Boolean.TRUE) != null) return false;
-
-        TickableContainerContext context = resolveContextAt(level, pos, handler);
+        TickableContainerContext context = contextForDispatch(level, pos, handler, processedHandlers, processedKeys);
         if (context == null) return false;
-        if (processedKeys != null && !processedKeys.add(context.getCacheKey())) return false;
-
         processIsolated(context, level);
         return true;
+    }
+
+    static WorkResult processRegisteredAt(Level level, BlockPos pos, List<BlockEntity> hosts,
+                                          IdentityHashMap<IItemHandler, Boolean> processedHandlers,
+                                          Set<String> processedKeys) {
+        TickableContainerContext context = contextForDispatch(level, pos, null, processedHandlers, processedKeys);
+        if (context == null) return WorkResult.UNCONFIRMED;
+        var actualHosts = context.getDataHosts();
+        if (actualHosts.size() != hosts.size()) return WorkResult.UNCONFIRMED;
+        for (int i = 0; i < hosts.size(); i++) {
+            if (actualHosts.get(i) != hosts.get(i)) return WorkResult.UNCONFIRMED;
+        }
+        return processIsolated(context, level, true);
+    }
+
+    private static TickableContainerContext contextForDispatch(Level level, BlockPos pos, IItemHandler handler,
+                                                               IdentityHashMap<IItemHandler, Boolean> processedHandlers,
+                                                               Set<String> processedKeys) {
+        if (handler == null) handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+        if (handler == null) return null;
+        if (processedHandlers != null && processedHandlers.put(handler, Boolean.TRUE) != null) return null;
+
+        TickableContainerContext context = resolveContextAt(level, pos, handler);
+        if (context == null || (processedKeys != null && !processedKeys.add(context.getCacheKey()))) return null;
+        return context;
     }
 
     /**

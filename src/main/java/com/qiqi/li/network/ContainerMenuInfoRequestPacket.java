@@ -8,6 +8,8 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
+import java.util.UUID;
+
 /** 只读当前菜单信息；不接受客户端指定位置或容器身份。 */
 @net.neoforged.fml.common.EventBusSubscriber(modid = "living_item")
 public record ContainerMenuInfoRequestPacket(int menuId, long requestId) implements CustomPacketPayload {
@@ -19,32 +21,29 @@ public record ContainerMenuInfoRequestPacket(int menuId, long requestId) impleme
             buf.writeLong(value.requestId);
         }, buf -> new ContainerMenuInfoRequestPacket(buf.readVarInt(), buf.readLong()));
 
-    private static final java.util.Map<java.util.UUID, Long> LAST_REQUEST = new java.util.HashMap<>();
-    static {
-        com.qiqi.li.living.util.StaticCacheRegistry.onServerStop(server -> LAST_REQUEST.clear());
-    }
-
     @net.neoforged.bus.api.SubscribeEvent
     public static void onPlayerLogout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) LAST_REQUEST.remove(player.getUUID());
+        if (event.getEntity() instanceof ServerPlayer player) ContainerRequestWindow.removePlayer(player.getUUID());
     }
 
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 
-    static boolean allowRequest(java.util.UUID playerId, long now) {
-        Long last = LAST_REQUEST.get(playerId);
-        if (last != null && now >= last && now - last < 10) return false;
-        LAST_REQUEST.put(playerId, now);
-        return true;
+    static boolean allowRequest(UUID playerId, long now) {
+        return ContainerRequestWindow.MENU_INFO.allow(playerId, now);
     }
 
     public static void handle(ContainerMenuInfoRequestPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player)) return;
-            if (player.containerMenu == null || player.containerMenu.containerId != packet.menuId) return;
+            var menu = player.containerMenu;
+            if (menu == null || menu.containerId != packet.menuId
+                    || !context.listener().hasChannel(ContainerMenuInfoPacket.TYPE.id())) return;
             if (!allowRequest(player.getUUID(), player.level().getGameTime())) return;
-            context.reply(new ContainerMenuInfoPacket(packet.menuId, packet.requestId,
-                ContainerMenuInfos.resolve(player)));
+
+            var info = ContainerMenuInfos.resolve(player);
+            if (player.containerMenu == menu) {
+                context.reply(new ContainerMenuInfoPacket(packet.menuId, packet.requestId, info));
+            }
         });
     }
 }
