@@ -47,6 +47,7 @@
 > buff）· `BeaconPyramid`（9 列柱高判级）· `BeaconPyramid.targetAt`（面板刻度数据源）·
 > `BeaconEffects` / `BeaconConfig` / `OreType`（效果纯逻辑）· `BeaconGlassColor`（容器玻璃取色）
 > · `BeaconChestHost` / `BeaconPlayerHostSync` / `BeaconEntityHostSync`（各宿主的 S2C 同步；开盖仅箱子）·
+> 容器层 `LidOpeners`（开盖注册口：原版 `LidBlockEntity` 兜底，自管盖子的第三方箱子由 compat 注册）·
 > `BeaconPanelGeometry` / `BeaconTooltipComponent`（面板几何与载体）·
 > 客户端：`client/render/LivingBeamRenderer`（光束）/ `LivingBeaconTooltipRenderer`（面板）。
 >
@@ -250,38 +251,45 @@ public static void renderBeaconBeam(
 | 容器 | 机制 | 保持打开要动哪 |
 |---|---|---|
 | **箱子 / 陷阱箱 / 铁箱子族** | `LidBlockEntity` + `ChestLidController`；服务端 `level.blockEvent(pos, block, 1, count)` → 客户端 `triggerEvent` → `shouldBeOpen` → `tickLid` **平滑过渡**（⚠️ 末影箱虽是 `LidBlockEntity` 但走不了这条路——方块无能力面不被 tick，见 §2.3 覆盖矩阵） | 发 `blockEvent(1, 1)` |
+| **精妙存储箱** | 自管 `ChestLidController`（`setShouldBeOpen`）+ 自有 `StorageOpennessPayload`；**不实现** `LidBlockEntity`，方块也不经过 `BaseEntityBlock.triggerEvent` | 调 `setShouldBeOpen` + 发它的开盖包 |
 | 木桶 | ⚠️ **不是 LidBlockEntity** —— 开盖 = **方块状态** `BarrelBlock.OPEN`（服务端 `setBlock`），**离散无平滑** | 服务端 `setBlock` |
 | 潜影箱 | 自有 `AnimationStatus` + `progress`；⚠️ **碰撞箱与 progress 耦合**（`ShulkerBoxBlock.getShape` → `getBoundingBox` → `getProgressAabb`）⇒ 只改客户端会穿模 | 两端一致改 |
 
 **本版只做箱子 / 陷阱箱**（用户 2026-10-14 定：其它容器不考虑）。
 
-**🆕 宿主判据 = 协议级 `LidBlockEntity`（2026-10-18 重构，用户「岂不是得专门兼容」一问促成）**：
+**🆕 宿主判据 = 容器层开盖注册口 `LidOpeners`（2026-10-18 立协议判据，2026-12-10 加注册口）**：
 用户实测「某些容器没光束」并提供 IronChests 源码 ⇒ 实证 `AbstractIronChestBlockEntity` **不继承**
 `ChestBlockEntity`（`RandomizableContainerBlockEntity` + `LidBlockEntity`）⇒ 原「类型白名单」
-判据漏掉整个铁箱子族（14 种方块）。最初写了反射 compat 类，随即意识到**逐个兼容不可扩展**——
-而我们真正需要的能力（能开盖保持 + 有标准开盖协议）正是原版接口 `LidBlockEntity`
-（`ChestLidController` + `triggerEvent(1, ·)`）的**充要条件** ⇒ 判据改为
-`be instanceof LidBlockEntity`（**纯 vanilla 接口，零反射零软依赖，compat 类已删**）。
+判据漏掉整个铁箱子族（14 种方块）。**逐个兼容不可扩展**，而「能开盖保持 + 有标准开盖协议」
+正是原版接口 `LidBlockEntity`（`ChestLidController` + `triggerEvent(1, ·)`）的**充要条件**
+⇒ 默认判据改为 `be instanceof LidBlockEntity`（**纯 vanilla 接口，零反射零软依赖**）。
+⚠️ 2026-12-10 精妙存储实测推翻「充要」：它的 `ChestBlockEntity` 自管 `ChestLidController`，
+**不实现** `LidBlockEntity`，方块也不经过 `BaseEntityBlock.triggerEvent`（`BlockBase extends Block`）
+⇒ 协议判据漏掉它。现由容器层注册口 `LidOpeners` 承接：原版协议兜底，compat 注册自己的开盖器
+（精妙存储 = 反射 `setShouldBeOpen` + 自有 `StorageOpennessPayload`）。**核心仍不认识第三方类型**。
 
-**覆盖矩阵**（2026-10-18 逐个核源码实证）：
+**覆盖矩阵**（2026-10-18 逐个核源码实证；2026-12-10 补精妙存储）：
 
 | 容器 | `LidBlockEntity` | 结果 |
 |---|---|---|
 | 原版箱 / 陷阱箱 | ✅ | 纳入（原有） |
 | 铁箱子全家 14 种 | ✅ | **纳入**（原需 compat，现协议自动覆盖） |
+| **精妙存储箱** | ❌（自管 `ChestLidController`，开盖走 `setShouldBeOpen` + 自有网络包） | **纳入**（compat 注册开盖器，2026-12-10） |
 | **末影箱** | ✅（协议上含，但**到不了本判据**） | **无宿主**：末影箱方块无 `ItemHandler.BLOCK` 能力面 ⇒ 世界扫描发现不了；内容由 `processEnderChest` 按玩家锚定容器 tick，但 `EnderChestContainerContext#getAnchor()` 为 null（`D-container-18` 存放处）⇒ 里面的信标不开光、不施 buff，与船 / 掉落物同口径 |
 | 木桶 | ❌（未实现该接口，开盖走方块状态） | 不纳入（与 2026-10-14 旧结论一致） |
 | 潜影盒 | ❌（自有动画） | 不纳入 |
-| 未来第三方带盖容器 | 实现该协议即 ✅ | **自动纳入，零维护** |
+| 未来第三方带盖容器 | 实现该协议即 ✅ | **自动纳入**；不实现协议的由 compat 注册 `LidOpeners.Opener` |
 
 ⚠️ 铁箱子族已知边界：泥土箱 1 槽 1 列 ⇒ 信标放进去即死位（无法激活，非 bug）；水晶箱半透明 ⇒
 光束从箱内画起或被半透明模型挡一截（待实测）；宽 12 列的 108 槽箱 ⇒ 底座 9 列网格用
 `getWidth()` 自适应，天然成立。守卫测试：`BeaconFunctionTest`（原版箱/末影箱协议上 true、木桶/潜影盒 false；末影箱到不了宿主判定，见 §2.3）。
 
 **做法**：
-- **服务端**：容器 tick 检测箱内有活信标 ⇒ 发 `level.blockEvent(pos, block, 1, 1)`
-  ⇒ 客户端盖子**平滑打开并保持**；活信标取走 ⇒ 发 `blockEvent(1, 0)` 恢复。
-- **客户端**：**无需 Mixin**（复用原版 `blockEvent` 通道）；仅需 S2C 缓存定位箱子以画光束。
+- **服务端**：容器 tick 检测箱内有活信标 ⇒ 经 `LidOpeners.setOpen` 开盖（原版 = `blockEvent(1, 1)`；
+  精妙存储 = `setShouldBeOpen` + `StorageOpennessPayload`）⇒ 客户端盖子**平滑打开并保持**；
+  活信标取走 ⇒ 关盖恢复。
+- **客户端**：**无需 Mixin**（原版复用 `blockEvent` 通道，精妙存储复用其自有开盖包）；
+  仅需 S2C 缓存定位箱子以画光束。
 
 **同容器多枚信标 = 每枚一条光束**（2026-10-18 用户定，取代「按容器 merge（等级取 max、
 颜色取胜出者）」的未定案行为）：

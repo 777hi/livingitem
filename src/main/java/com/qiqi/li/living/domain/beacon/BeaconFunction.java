@@ -11,6 +11,7 @@ import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.config.GameplayConfig;
 import com.qiqi.li.living.container.ContainerAnchor;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.LidOpeners;
 import com.qiqi.li.living.container.TickContext;
 import com.qiqi.li.living.model.Pos2D;
 import com.qiqi.li.living.runtime.ContainerRuntimeCache;
@@ -32,8 +33,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.block.entity.LidBlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -171,7 +170,7 @@ public class BeaconFunction implements LivingItemFunction {
      *
      * <ul>
      *   <li><b>方块容器</b>（{@code getBlockPos() != null}）：只有<b>有盖子的箱子</b>算宿主——
-     *       判据 {@link #isLiddedChest}（协议级 {@code LidBlockEntity}，2026-10-18 升级）：
+     *       判据 {@link #isLiddedChest}（容器层 {@link LidOpeners} 注册口，2026-12-10 升级）：
      *       原版箱 / 陷阱箱 / 铁箱子全家自动覆盖；木桶 / 潜影盒 / 漏斗等不是。
      *       ⚠️ <b>末影箱方块压根到不了这条判定</b>：它不暴露 {@code ItemHandler.BLOCK} 能力面
      *       ⇒ 世界容器扫描（{@code processContainerAt}）发现不了它 ⇒ 其内容由
@@ -226,15 +225,14 @@ public class BeaconFunction implements LivingItemFunction {
     }
 
     /**
-     * 是否「有盖子的箱子」宿主 —— 判据是<b>协议</b>而非类型白名单：
-     * {@code instanceof LidBlockEntity}（原版接口：有 {@code ChestLidController} +
-     * 响应 {@code triggerEvent(1, ·)} 开盖协议 ⇒ 我们的 {@code blockEvent(1,1)} 开盖保持直接可用）。
+     * 是否「有盖子的箱子」宿主 —— 判据走容器层注册口 {@link LidOpeners}：
+     * 原版协议 {@code LidBlockEntity}（{@code ChestLidController} + 响应
+     * {@code triggerEvent(1, ·)} 开盖协议 ⇒ 我们的 {@code blockEvent(1,1)} 开盖保持直接可用）
+     * 兜底；联动模块注册的开盖器优先（自管盖子、不走原版协议的第三方箱子）。
      *
-     * <p><b>覆盖矩阵</b>（2026-10-18 逐个核源码实证）：原版箱 / 陷阱箱 ✅、<b>铁箱子全家</b>
-     * ✅（某些第三方方块实体也 implements LidBlockEntity——原先为此写了反射
-     * compat，现由协议判据自动覆盖，compat 已删）、木桶 ❌（{@code BarrelBlockEntity} 未实现该接口，
-     * 与设计稿旧结论一致）、潜影盒 ❌（自有动画）。⇒ 未来任何实现该协议的第三方容器
-     * <b>自动纳入，零维护</b>。</p>
+     * <p><b>覆盖矩阵</b>：原版箱 / 陷阱箱 ✅、<b>铁箱子全家</b> ✅（协议自动覆盖）、
+     * 精妙存储箱 ✅（compat 注册开盖器）、木桶 ❌（开盖走方块状态）、潜影盒 ❌（自有动画）。
+     * ⇒ 实现原版协议的第三方容器自动纳入；其余由 compat 注册，核心不认识第三方类型。</p>
      *
      * <p>⚠️ <b>末影箱不在本判据的射程内</b>：它虽是 {@code LidBlockEntity}，
      * 但其容器上下文 {@code getBlockPos()} 恒为 null（末影箱方块无 {@code ItemHandler.BLOCK}
@@ -243,7 +241,7 @@ public class BeaconFunction implements LivingItemFunction {
      * ⇒ 永远走不到这里，里面的信标也不开光。故<b>不需要</b>为排除末影箱加任何特判。</p>
      */
     static boolean isLiddedChest(BlockEntity be) {
-        return be instanceof LidBlockEntity;
+        return LidOpeners.isLidded(be);
     }
 
     /**

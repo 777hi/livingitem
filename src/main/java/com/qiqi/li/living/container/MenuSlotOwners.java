@@ -222,6 +222,21 @@ public final class MenuSlotOwners {
         return menuPos == null ? List.of() : List.of(menuPos);
     }
 
+    /**
+     * 结构化 + 注册逐槽解析器 —— <b>不含</b>实体 / 菜单级回落。
+     *
+     * <p>按需调度用它证明「这个菜单槽属于哪个<b>方块</b>宿主」：原版 BE / CompoundContainer
+     * 走结构化快路径，非原版容器走联动模块注册的逐槽解析器；两者都不中 ⇒ 空（不是方块宿主）。
+     * ⚠️ 不能改用 {@link #resolve}：它会回落到实体 / 菜单级位置，把实体容器或物品形态菜单
+     * 误判成方块宿主。</p>
+     */
+    static List<BlockPos> resolveBlockSlotOwners(AbstractContainerMenu menu, Slot slot,
+                                                 @Nullable Level expectedLevel) {
+        List<BlockPos> structured = resolveFromSlotContainer(slot.container);
+        if (!structured.isEmpty()) return structured;
+        return registeredSlotPositions(menu, slot, expectedLevel);
+    }
+
     private static List<BlockPos> registeredSlotPositions(AbstractContainerMenu menu, Slot slot,
                                                           @Nullable Level expectedLevel) {
         if (expectedLevel == null) return List.of();
@@ -302,11 +317,6 @@ public final class MenuSlotOwners {
 
     private static List<BlockPos> resolveFromSlotContainer(Container container) {
         return resolveFromSlotContainer(container, BlockEntity::getBlockPos);
-    }
-
-    /** 槽位直接持有的方块实体；是否仍在世界中由调用方校验。 */
-    static List<BlockEntity> blockEntitiesOf(Container container) {
-        return resolveFromSlotContainer(container, Function.identity());
     }
 
     private static <T> List<T> resolveFromSlotContainer(Container container, Function<BlockEntity, T> map) {

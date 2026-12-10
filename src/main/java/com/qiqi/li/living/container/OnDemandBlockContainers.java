@@ -171,7 +171,7 @@ public final class OnDemandBlockContainers {
         UUID playerId = player.getUUID();
         close(player, null);
         try {
-            var resolved = ContainerContexts.resolveDemandMenu(player, menu);
+            var resolved = ContainerContexts.resolveDemandMenu(player, menu, false);
             if (resolved == null || !isOpening(player, menu, level, playerId)) return;
             List<BlockEntity> hosts = resolved.blockEntities();
             BlockPos anchor = hosts.getFirst().getBlockPos();
@@ -190,7 +190,7 @@ public final class OnDemandBlockContainers {
                     members.add(member);
                 }
                 if (!isOpening(player, menu, level, playerId)) return;
-                var confirmed = ContainerContexts.resolveDemandMenu(player, menu);
+                var confirmed = ContainerContexts.resolveDemandMenu(player, menu, false);
                 if (confirmed == null || !sameHosts(hosts, confirmed.blockEntities())) return;
                 entry = new Entry(new Registration(members, false, false));
                 if (!entry.anchor().equals(anchor) || !matches(level, entry, hosts)) return;

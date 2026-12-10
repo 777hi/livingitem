@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,7 +14,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nullable;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.CompoundContainer;
@@ -31,6 +31,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.SlotItemHandler;
 import net.neoforged.neoforge.items.wrapper.InvWrapper;
 
 import com.qiqi.li.living.util.DoubleChestPositions;
@@ -167,21 +168,42 @@ public final class ContainerContexts {
     /** 仅用菜单槽持有的实际宿主证明唯一逻辑容器，不查询槽内容或能力。 */
     @Nullable
     public static DemandMenuHost resolveDemandMenu(ServerPlayer player, AbstractContainerMenu menu) {
+        return resolveDemandMenu(player, menu, true);
+    }
+
+    /**
+     * @param withPin 是否顺带计算「能否单独开启主动扫描」。开箱登记只用宿主，传 {@code false}
+     *                避免多一次能力面查询；pin 查询 / 设置传 {@code true}。
+     */
+    @Nullable
+    static DemandMenuHost resolveDemandMenu(ServerPlayer player, AbstractContainerMenu menu, boolean withPin) {
         if (menu == null || menu != player.containerMenu || menu == player.inventoryMenu || !menu.stillValid(player)) {
             return null;
         }
-        Set<Container> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        Set<BlockEntity> hosts = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (Slot slot : menu.slots) {
-            if (slot.container == player.getInventory() || !seen.add(slot.container)) continue;
-            List<BlockEntity> owners = MenuSlotOwners.blockEntitiesOf(slot.container);
-            if (owners.isEmpty()) return null;
-            hosts.addAll(owners);
-            if (hosts.size() > 2) return null;
-        }
-        if (hosts.isEmpty()) return null;
-
         ServerLevel level = player.serverLevel();
+        // 逐槽归属：结构化快路径 + 联动模块注册的逐槽解析器（不回落实体 / 菜单级位置）。
+        // ⚠️ 不能按 slot.container 去重：所有 SlotItemHandler 共用同一个静态 emptyInventory。
+        Set<Object> seenOwners = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<BlockPos> positions = new LinkedHashSet<>();
+        for (Slot slot : menu.slots) {
+            if (slot.container == player.getInventory()) continue;
+            Object ownerKey = slot instanceof SlotItemHandler handlerSlot
+                ? handlerSlot.getItemHandler() : slot.container;
+            if (seenOwners.contains(ownerKey)) continue;
+            List<BlockPos> owners = MenuSlotOwners.resolveBlockSlotOwners(menu, slot, level);
+            if (owners.isEmpty()) continue;   // 非存储槽 / 无法证明：不记去重键，同 handler 的后续槽仍可命中
+            seenOwners.add(ownerKey);
+            positions.addAll(owners);
+            if (positions.size() > 2) return null;
+        }
+        if (positions.isEmpty()) return null;
+
+        List<BlockEntity> hosts = new ArrayList<>(positions.size());
+        for (BlockPos pos : positions) {
+            BlockEntity host = level.getBlockEntity(pos);
+            if (host == null) return null;
+            hosts.add(host);
+        }
         for (BlockEntity host : hosts) {
             BlockPos pos = host.getBlockPos();
             var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
@@ -203,24 +225,24 @@ public final class ContainerContexts {
                 ordered = List.of(ordered.get(1), ordered.get(0));
             }
         }
-        return new DemandMenuHost(ordered, canPinDemandMenu(player, menu, level, ordered));
+        return new DemandMenuHost(ordered, withPin && canPinDemandMenu(player, level, ordered));
     }
 
-    private static boolean canPinDemandMenu(ServerPlayer player, AbstractContainerMenu menu, ServerLevel level,
-                                             List<BlockEntity> hosts) {
+    /**
+     * 能否单独开启主动扫描（pin）—— 能力面 + 交互校验，不认方块实体 / 菜单的类型命名空间。
+     *
+     * <p>宿主身份已由 {@link #resolveDemandMenu} 用「结构化 + 注册逐槽解析器」证明；这里只确认
+     * 它确实是可读写的方块容器（{@code ItemHandler.BLOCK}）、玩家仍能交互。原版容器额外走
+     * {@code Container#stillValid}；第三方容器（如精妙存储）不实现原版 {@code Container}，
+     * 以能力面为准。</p>
+     */
+    private static boolean canPinDemandMenu(ServerPlayer player, ServerLevel level, List<BlockEntity> hosts) {
         if (player.isSpectator()) return false;
-        try {
-            var menuType = BuiltInRegistries.MENU.getKey(menu.getType());
-            if (menuType == null || !"minecraft".equals(menuType.getNamespace())) return false;
-        } catch (UnsupportedOperationException ignored) {
-            return false;
-        }
         for (BlockEntity host : hosts) {
-            var type = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(host.getType());
             BlockPos pos = host.getBlockPos();
-            if (type == null || !"minecraft".equals(type.getNamespace()) || !(host instanceof Container inventory)
-                    || !inventory.stillValid(player) || !player.canInteractWithBlock(pos, 1.0)
-                    || !level.mayInteract(player, pos)) return false;
+            if (level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null) == null) return false;
+            if (host instanceof Container inventory && !inventory.stillValid(player)) return false;
+            if (!player.canInteractWithBlock(pos, 1.0) || !level.mayInteract(player, pos)) return false;
         }
         return true;
     }

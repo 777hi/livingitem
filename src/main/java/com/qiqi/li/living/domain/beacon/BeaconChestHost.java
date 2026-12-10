@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import com.qiqi.li.living.container.LidOpeners;
 import com.qiqi.li.living.util.BroadcastDedup;
 import com.qiqi.li.living.util.PerLevelCache;
 import com.qiqi.li.living.util.StaticCacheRegistry;
@@ -19,20 +20,18 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * 箱子宿主的开盖 + 近处同步（照 {@code LivingToolHostSync} 的 K2 模式）。
  *
  * <h3>两件事</h3>
  * <ol>
- *   <li><b>开盖保持</b>（设计稿 §2.3）：有活信标的箱子 ⇒ 周期性
- *       {@code level.blockEvent(pos, block, 1, 1)} ⇒ 客户端 {@code triggerEvent}
- *       → {@code shouldBeOpen(true)} → 盖平滑打开并保持；信标取走 ⇒
- *       {@code blockEvent(1, 0)} 恢复。每 20 tick 重发 ⇒ 新进入玩家 / 区块重载
- *       也能看到（blockEvent 只发给当时跟踪该区块的玩家，§2.3 坑 3）。
- *       <b>大箱双半箱都发</b>（{@code getAssociatedBlockPositions()}），避免半开半关。
- *       ⚠️ 不动 {@code openersCounter} ⇒ 不误触发陷阱箱红石（§2.3 坑 1）。
+ *   <li><b>开盖保持</b>（设计稿 §2.3）：有活信标的箱子 ⇒ 周期性开盖
+ *       （{@link LidOpeners}：原版箱子走 {@code blockEvent(1, 1)}，自管盖子的第三方箱子
+ *       走它注册的开盖器）⇒ 盖子平滑打开并保持；信标取走 ⇒ 关盖恢复。每 20 tick 重发
+ *       ⇒ 新进入玩家 / 区块重载也能看到（原版 {@code blockEvent} 只发给当时跟踪该区块的玩家，
+ *       §2.3 坑 3）。<b>大箱双半箱都发</b>（{@code getAssociatedBlockPositions()}），
+ *       避免半开半关。⚠️ 不动 {@code openersCounter} ⇒ 不误触发陷阱箱红石（§2.3 坑 1）。
  *       ⚠️ 开盖<b>按容器</b>而非按信标：一箱两枚信标取走一枚，盖还得开着。</li>
  *   <li><b>S2C 同步</b>：<b>每枚信标一条</b>宿主条目（位置 = 信标所在半箱 + 激活等级 + 该枚
  *       信标同列向上的容器玻璃色），定向 256 格 + 内容去重，供客户端画垂直光束
@@ -239,17 +238,16 @@ public final class BeaconChestHost {
     }
 
     /**
-     * 开/关盖 —— block 在发送时现取（箱子可能已被破坏，取到空气则事件自然落空）。
+     * 开/关盖 —— 方块实体在发送时现取（箱子可能已被破坏，取到空气则事件自然落空）。
      *
-     * <p>⚠️ 区块未加载时直接跳过：{@code getBlockState} 在未加载区块上会<b>同步加载/生成</b>
+     * <p>⚠️ 区块未加载时直接跳过：取方块 / 实体在未加载区块上会<b>同步加载/生成</b>
      * 该坐标的区块（主线程），而没有人能看到盖子 ⇒ 既无意义又会把别的维度区块拉起来。</p>
      */
     private static void sendLid(ServerLevel level, BlockPos pos, boolean open) {
         if (!level.hasChunkAt(pos)) {
             return;
         }
-        BlockState state = level.getBlockState(pos);
-        level.blockEvent(pos, state.getBlock(), 1, open ? 1 : 0);
+        LidOpeners.setOpen(level, pos, open);
     }
 
     /**

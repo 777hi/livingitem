@@ -119,6 +119,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── ContainerChunkCacheChunkLoadTest.java  # 区块加载死锁回归守卫（2026-09-18）+ 重扫 BE 权威门（2026-11-21，未 ticking 不判定、升 ticking 补发现）。
 │   │   ├── ContainerComponentCommitTest.java  # 原数量组件提交的接缝契约：旧值重验、独立快照、精确写入、恢复与最终状态通知。
 │   │   ├── ContainerContentSignatureTest.java  # Q2 回归：内容签名必须检出「同 ID 同数量、组件不同」的原版途径变化。
+│   │   ├── ContainerContextsDemandMenuTest.java  # 按需调度的宿主证明回归：菜单槽不是原版 Container（SlotItemHandler 共用 静态 emptyInventory）时，必须落联动模块注册的逐槽解析器，而不是当成「不是容器」。
 │   │   ├── ContainerContextsTest.java  # ContainerContexts 边界带共享内核的单元测试（Q6 批次 B，2026-10-04）。
 │   │   ├── ContainerDataKeyTest.java  # 容器级数据 key 的落盘判据 + ContainerContext#persist 的默认路径 （2026-10-22，`D-container-13`）。
 │   │   ├── ContainerDataSavedDataTest.java  # ContainerDataSavedData 的守卫（2026-10-22，活背包地基）。
@@ -146,6 +147,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── ItemFormContainerContextTest.java  # 物品形态容器的两块地基（2026-10-22，活背包）： ItemFormContainers（来源注册口）与 ItemFormContainerContext（ctx 的 SavedData 覆写）…
 │   │   ├── ItemFormLiveViewsTest.java  # 物品形态容器的「活视图」登记表（2026-10-28）。
 │   │   ├── ItemFormSlotSyncTest.java  # 物品形态容器（活背包）的槽位直发通道（2026-10-31，活水车转向不刷新的根因修复）。
+│   │   ├── LidOpenersTest.java  # 开盖注册口回归：注册口优先、原版 LidBlockEntity 兜底、未命中回落 blockEvent(1, ·)。
 │   │   ├── MenuSlotOwnersTest.java  # 「菜单槽 → 容器位置」解析守卫（契约 I-C5 / 专题 S3 / `D-container-09`）。
 │   │   ├── OnDemandBlockContainersTest.java  # ⚠️ 源码无类注释
 │   │   ├── PlayerFluidDataPersistenceTest.java  # 玩家路径的流体落盘守卫（2026-10-07）—— 覆盖 CONTAINER_FLUID_DATA_PLAYER（ Map&lt;容器键, 数据&gt; ）的 「有源写回 / 变空移除 / 重进不复活…

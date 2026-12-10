@@ -74,6 +74,7 @@ REGISTRY_METHODS = [
     "EntityContainers.registerProvider",
     "ItemFormContainers.register",
     "DoubleChestResolvers.register",
+    "LidOpeners.register",
     "InteractionRegistry.register",
     "InteractionRegistry.registerHandler",
     "MenuActionAccess.register",

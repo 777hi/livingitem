@@ -33,6 +33,7 @@
 | `FluidFlowServerSync` | 登记 | `CLIENT_ACTIVE` |
 | `ItemFormLiveViews` | 登记 | `VIEWS` |
 | `LearnedLayouts` | ⚠️ 本类无清理入口 | `AMBIGUOUS` `LEARNED` |
+| `LidOpeners` | ⚠️ 本类无清理入口 | `OPENERS` |
 | `LivingItemManager` | ⚠️ 本类无清理入口 | `APPLICABLE_CACHE` |
 | `LivingMapEventHandler` | 自带停服事件 | `lastSentMetadata` |
 | `LivingToolFakePlayerCache` | 登记 | `CACHE` |

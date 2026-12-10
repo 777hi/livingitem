@@ -190,11 +190,6 @@ public class LivingButton extends SpriteIconButton.CenteredIcon {
         this.setTooltip(com.qiqi.li.client.input.LivingItemInputHandler.isDirectionHudVisible()
             ? null : Tooltip.create(buildTooltip(pinState)));
         super.renderWidget(guiGraphics, mouseX, mouseY, partialTick);
-        if (pinState != null && pinState.pinned()) {
-            int x = this.getX() + this.getWidth() - 4;
-            int y = this.getY() + 1;
-            guiGraphics.fill(x, y, x + 3, y + 3, 0xFFFFC45B);
-        }
     }
 
     /** 按下已命中的空光标右键，仅有服务端确认且允许固定时消费。 */
@@ -259,13 +254,13 @@ public class LivingButton extends SpriteIconButton.CenteredIcon {
             }
         }
         if (pinState != null) {
-            tip.append("\n").append(Component.translatable(pinState.pinned()
-                ? "text.livingitem.living_button.demand.pinned" : "text.livingitem.living_button.demand.unpinned"));
-            if (pinState.canPin()) {
-                tip.append("\n").append(Component.translatable(pinState.pinned()
-                    ? "text.livingitem.living_button.demand.unpin_hint" : "text.livingitem.living_button.demand.pin_hint"));
-            }
-            tip.append("\n").append(Component.translatable("text.livingitem.living_button.demand.scope"));
+            // 可设置：操作提示带开关值；只读：只显示状态。边界口径归配置项说明。
+            String key = pinState.canPin()
+                ? (pinState.pinned() ? "text.livingitem.living_button.demand.action.on"
+                    : "text.livingitem.living_button.demand.action.off")
+                : (pinState.pinned() ? "text.livingitem.living_button.demand.state.on"
+                    : "text.livingitem.living_button.demand.state.off");
+            tip.append("\n").append(Component.translatable(key));
         }
         for (Component line : getContainerInfoLines()) tip.append("\n").append(line);
         return tip;
