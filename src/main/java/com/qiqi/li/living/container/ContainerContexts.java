@@ -163,20 +163,11 @@ public final class ContainerContexts {
             handle.handler(), handle.containerUuid(), level, handle.columns(), null);
     }
 
-    public record DemandMenuHost(List<BlockEntity> blockEntities, boolean mayPin) {}
+    public record DemandMenuHost(List<BlockEntity> blockEntities) {}
 
     /** 仅用菜单槽持有的实际宿主证明唯一逻辑容器，不查询槽内容或能力。 */
     @Nullable
     public static DemandMenuHost resolveDemandMenu(ServerPlayer player, AbstractContainerMenu menu) {
-        return resolveDemandMenu(player, menu, true);
-    }
-
-    /**
-     * @param withPin 是否顺带计算「能否单独开启主动扫描」。开箱登记只用宿主，传 {@code false}
-     *                避免多一次能力面查询；pin 查询 / 设置传 {@code true}。
-     */
-    @Nullable
-    static DemandMenuHost resolveDemandMenu(ServerPlayer player, AbstractContainerMenu menu, boolean withPin) {
         if (menu == null || menu != player.containerMenu || menu == player.inventoryMenu || !menu.stillValid(player)) {
             return null;
         }
@@ -225,26 +216,7 @@ public final class ContainerContexts {
                 ordered = List.of(ordered.get(1), ordered.get(0));
             }
         }
-        return new DemandMenuHost(ordered, withPin && canPinDemandMenu(player, level, ordered));
-    }
-
-    /**
-     * 能否单独开启主动扫描（pin）—— 能力面 + 交互校验，不认方块实体 / 菜单的类型命名空间。
-     *
-     * <p>宿主身份已由 {@link #resolveDemandMenu} 用「结构化 + 注册逐槽解析器」证明；这里只确认
-     * 它确实是可读写的方块容器（{@code ItemHandler.BLOCK}）、玩家仍能交互。原版容器额外走
-     * {@code Container#stillValid}；第三方容器（如精妙存储）不实现原版 {@code Container}，
-     * 以能力面为准。</p>
-     */
-    private static boolean canPinDemandMenu(ServerPlayer player, ServerLevel level, List<BlockEntity> hosts) {
-        if (player.isSpectator()) return false;
-        for (BlockEntity host : hosts) {
-            BlockPos pos = host.getBlockPos();
-            if (level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null) == null) return false;
-            if (host instanceof Container inventory && !inventory.stillValid(player)) return false;
-            if (!player.canInteractWithBlock(pos, 1.0) || !level.mayInteract(player, pos)) return false;
-        }
-        return true;
+        return new DemandMenuHost(ordered);
     }
 
     private static TickableContainerContext beContext(Level level, List<BlockPos> positions,

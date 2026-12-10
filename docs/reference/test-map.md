@@ -29,7 +29,6 @@ src/test/java/com/qiqi/li/
 ├── LivingItemRuntimeContainerPositionsTest.java  # 运行时遥测发包的「容器键 → 位置」反查守卫。
 ├── client/
 │   ├── gui/
-│   │   ├── ContainerDemandSessionTest.java  # ⚠️ 源码无类注释
 │   │   ├── ContainerInfoSessionTest.java  # ⚠️ 源码无类注释
 │   │   ├── ContainerInfoTooltipTest.java  # ⚠️ 源码无类注释
 │   │   ├── CreativeActivationSessionTest.java  # ⚠️ 源码无类注释
@@ -364,7 +363,6 @@ src/test/java/com/qiqi/li/
 │       ├── PerItemLedgerTest.java  # PerItemLedger 均分记账内核 —— 灯泡 / 海绵两域共享的算术契约 （设计稿 活海绵 §3.1；灯泡行为不变由 RoundTripConservationIT 全量回归守）。
 │       └── PerLevelCacheTest.java  # PerLevelCache 的维度隔离契约：读写都只能按维度，永不出现全服单表语义。
 ├── network/
-│   ├── ContainerDemandPacketTest.java  # ⚠️ 源码无类注释
 │   ├── ContainerMenuInfoPacketTest.java  # ⚠️ 源码无类注释
 │   ├── GuiInteractionDispatchTest.java  # 真实服务端分发与桶源账本；世界门面维护在静态边界隔离。
 │   ├── GuiInteractionPacketTest.java  # ⚠️ 源码无类注释

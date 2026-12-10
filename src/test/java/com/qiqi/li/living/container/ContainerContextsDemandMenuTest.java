@@ -3,12 +3,8 @@ package com.qiqi.li.living.container;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
 import static org.mockito.Mockito.when;
@@ -31,10 +27,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
@@ -51,7 +44,7 @@ class ContainerContextsDemandMenuTest {
     private static final BlockPos POS = new BlockPos(3, 64, -5);
 
     @Test
-    @DisplayName("非原版容器槽（SlotItemHandler 共用 emptyInventory）⇒ 按注册逐槽解析器证明宿主，且可 pin")
+    @DisplayName("非原版容器槽（SlotItemHandler 共用 emptyInventory）⇒ 按注册逐槽解析器证明宿主")
     void moddedSlotOwners_resolveHost() {
         ServerPlayer player = mock(ServerPlayer.class);
         ServerLevel level = mock(ServerLevel.class);
@@ -60,7 +53,6 @@ class ContainerContextsDemandMenuTest {
 
         BlockEntity host = capabilityHost(level);
         stubLevel(level, host);
-        stubPinAllowed(level, player, POS);
 
         ModdedMenu menu = new ModdedMenu();
         ItemStackHandler handler = new ItemStackHandler(9);
@@ -75,17 +67,18 @@ class ContainerContextsDemandMenuTest {
         assertNotNull(resolved,
             "非原版容器槽应能证明方块宿主（旧实现读共享 emptyInventory ⇒ 恒 null）");
         assertEquals(List.of(host), resolved.blockEntities());
-        assertTrue(resolved.mayPin(),
-            "非原版容器（不实现原版 Container）有 ItemHandler.BLOCK 能力 ⇒ 应可单独开启主动扫描");
     }
 
     @Test
-    @DisplayName("只有菜单级解析器、没有逐槽归属 ⇒ 不登记（不把实体/物品菜单误判成方块）")
+    @DisplayName("只有菜单级解析器、没有逐槽归属 ⇒ 不登记（宿主可用也不行）")
     void menuOnlyResolver_isNotEnough() {
         ServerPlayer player = mock(ServerPlayer.class);
         ServerLevel level = mock(ServerLevel.class);
         when(player.serverLevel()).thenReturn(level);
         when(player.getInventory()).thenReturn(mock(Inventory.class));
+
+        BlockEntity host = capabilityHost(level);
+        stubLevel(level, host);
 
         MenuOnlyMenu menu = new MenuOnlyMenu();
         menu.append(new SlotItemHandler(new ItemStackHandler(9), 0, 0, 0));
@@ -98,6 +91,36 @@ class ContainerContextsDemandMenuTest {
     }
 
     @Test
+    @DisplayName("共用 emptyInventory 的不同 handler 不会被去重合并")
+    void differentHandlers_areNotMerged() {
+        ServerPlayer player = mock(ServerPlayer.class);
+        ServerLevel level = mock(ServerLevel.class);
+        when(player.serverLevel()).thenReturn(level);
+        when(player.getInventory()).thenReturn(mock(Inventory.class));
+
+        BlockEntity host = capabilityHost(level);
+        stubLevel(level, host);
+
+        ModdedMenu menu = new ModdedMenu();
+        ItemStackHandler emptyHandler = new ItemStackHandler(9);
+        ItemStackHandler hostHandler = new ItemStackHandler(9);
+        menu.append(new SlotItemHandler(emptyHandler, 0, 0, 0));
+        menu.append(new SlotItemHandler(hostHandler, 0, 18, 0));
+        player.containerMenu = menu;
+
+        MenuSlotOwners.registerResolver((m, s, l) -> {
+            if (m != menu || !(s instanceof SlotItemHandler handlerSlot)) return List.of();
+            return handlerSlot.getItemHandler() == hostHandler ? List.of(POS) : List.of();
+        });
+
+        var resolved = ContainerContexts.resolveDemandMenu(player, menu);
+
+        assertNotNull(resolved,
+            "第一个 handler 解析为空不能把共享 emptyInventory 的第二个 handler 一并跳过");
+        assertEquals(List.of(host), resolved.blockEntities());
+    }
+
+    @Test
     @DisplayName("原版方块实体槽仍走结构化快路径（回归）")
     void vanillaBlockEntitySlot_stillWorks() {
         ServerPlayer player = mock(ServerPlayer.class);
@@ -107,8 +130,6 @@ class ContainerContextsDemandMenuTest {
 
         BlockEntity host = host(level);
         stubLevel(level, host);
-        stubPinAllowed(level, player, POS);
-        when(((Container) host).stillValid(player)).thenReturn(true);
 
         ModdedMenu menu = new ModdedMenu();
         menu.append(new Slot((Container) host, 0, 0, 0));
@@ -118,7 +139,6 @@ class ContainerContextsDemandMenuTest {
 
         assertNotNull(resolved);
         assertEquals(List.of(host), resolved.blockEntities());
-        assertTrue(resolved.mayPin());
     }
 
     private static BlockEntity host(ServerLevel level) {
@@ -126,7 +146,6 @@ class ContainerContextsDemandMenuTest {
         when(host.getBlockPos()).thenReturn(POS);
         when(host.getLevel()).thenReturn(level);
         when(host.isRemoved()).thenReturn(false);
-        doReturn(BlockEntityType.CHEST).when(host).getType();
         return host;
     }
 
@@ -137,13 +156,6 @@ class ContainerContextsDemandMenuTest {
         when(host.getLevel()).thenReturn(level);
         when(host.isRemoved()).thenReturn(false);
         return host;
-    }
-
-    private static void stubPinAllowed(ServerLevel level, ServerPlayer player, BlockPos pos) {
-        when(level.getCapability(eq(Capabilities.ItemHandler.BLOCK), eq(pos), any()))
-            .thenReturn(mock(IItemHandler.class));
-        when(player.canInteractWithBlock(eq(pos), anyDouble())).thenReturn(true);
-        when(level.mayInteract(player, pos)).thenReturn(true);
     }
 
     private static void stubLevel(ServerLevel level, BlockEntity host) {

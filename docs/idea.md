@@ -71,10 +71,10 @@ CI 的 `./gradlew build` 全量兜底不受影响。
 审查完成。这轮核心是“方块容器按需调度 + 常驻/查询协议 + 活按钮入口”，默认关闭，整体结构完整；**未发现阻塞性逻辑缺陷**，新增测试与门禁全绿。
 ### 主要结论
 1. **建议补服务端限流（最重要）**  
-   `src/main/java/com/qiqi/li/network/ContainerDemandQueryPacket.java:24` 和 `ContainerDemandPinPacket.java:29` 每个请求都会进入 `resolveDemandMenu`，遍历菜单槽、校验区块/方块实体并做权限检查。客户端正常频率是 1 秒一次，但恶意客户端可以高频发包，可能造成主线程压力和回包放大。  
+   **（历史记录：`ContainerDemandQueryPacket` / `ContainerDemandPinPacket` 已随 2026-12-10 准心快捷键方案退役。）** 旧协议每个请求都会进入 `resolveDemandMenu`，遍历菜单槽、校验区块/方块实体并做权限检查。客户端正常频率是 1 秒一次，但恶意客户端可以高频发包，可能造成主线程压力和回包放大。  
    现有 `ContainerMenuInfoRequestPacket.java:34-45` 已有“每玩家 10ms 限流 + 下线清理”，两个新包可直接复用同一套 `allowRequest`（同包可访问），或抽成共享限流器。
 2. **按需关闭时客户端仍会发查询**  
-   `LivingButton.java:175` 首次渲染就会发 `ContainerDemandQueryPacket`；而 `LivingItem.java:773` 只在按需模式开启时创建 view。模式关闭时服务端 `queryPin` 返回 null，`ContainerDemandStatePacket.java:33` 不发回包，客户端会在 5 秒超时后继续尝试。  
+   `LivingButton.java:175` 首次渲染就会发 `ContainerDemandQueryPacket`；而 `LivingItem.java:773` 只在按需模式开启时创建 view。模式关闭时服务端 `queryPin` 返回 null，旧的 `ContainerDemandStatePacket` 不发回包，客户端会在 5 秒超时后继续尝试。  
    不影响功能，但在自动模式服务器上属于无效流量。建议服务端在无 view/模式关闭时回一个 `canPin=false` 状态，或客户端改为仅悬停/右键时查询，或同步模式开关。
 3. **双箱常驻权限距离建议确认**  
    `ContainerContexts.java:637` 用 `player.canInteractWithBlock(pos, 1.0)`，而原版 `Container.stillValidBlockEntity` 默认用 `4.0`。双箱远端半箱在菜单仍有效时，可能因这个更严格的 1.0 被拒绝。若目标是“原版交互权限”，建议统一到 `4.0` 或 `blockInteractionRange()`；若故意收紧则可在注释里写明。
@@ -84,6 +84,6 @@ CI 的 `./gradlew build` 全量兜底不受影响。
 5. **术语小不一致（nit）**  
    docs/changelog 使用“常驻”，按钮语言文件使用“固定”（`text.livingitem.living_button.demand.*`）。建议统一，避免玩家和文档对不上。
 ### 验证结果
-- 相关测试全部通过：`OnDemandBlockContainersTest`、`ContainerDemandPacketTest`、`ContainerDemandSessionTest`、`ContainerChunkCacheChunkLoadTest`、`GameplayConfigTest`，`BUILD SUCCESSFUL in 44s`。
+- 相关测试全部通过（当时）：`OnDemandBlockContainersTest`、`ContainerDemandPacketTest`、`ContainerDemandSessionTest`、`ContainerChunkCacheChunkLoadTest`、`GameplayConfigTest`，`BUILD SUCCESSFUL in 44s`。（后两者已随旧协议退役删除。）
 - 六道门禁全绿；`check_layers` 的 R1 11 条是既有基线（脚本判定无新增），`check_mixins` / `container_keys` / `stack_ops` / `icon_resources` / `doc_check` 均通过。
 - `doc_check` 读取的全量快照为 2727 条、failures=0 errors=0（2026-12-09T20:29:26）；本次我未重新跑全量 `./gradlew test`，只跑了上述相关测试类。

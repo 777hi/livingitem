@@ -1,5 +1,6 @@
 package com.qiqi.li.living.compat.sophisticated;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -8,9 +9,12 @@ import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.IItemHandler;
 
@@ -18,6 +22,7 @@ import com.qiqi.li.living.container.ContainerAnchor;
 import com.qiqi.li.living.container.ContainerUuids;
 import com.qiqi.li.living.container.ItemFormContainerContext;
 import com.qiqi.li.living.container.ItemFormContainers;
+import com.qiqi.li.living.container.MenuSlotOwners;
 
 /**
  * 精妙背包作为「物品形态容器」的来源实现（2026-10-22，活背包）。
@@ -50,7 +55,7 @@ import com.qiqi.li.living.container.ItemFormContainers;
  * {@code getBackpackWrapper(player).getBackpack()} —— <b>就是 GUI 正在显示的那个物品栈</b>。
  * 拿它就不需要猜了，带几个背包都认得对，子背包（背包里的背包）也一并覆盖。</p>
  */
-public final class SophisticatedBackpackSource implements ItemFormContainers.Source {
+public final class SophisticatedBackpackSource implements ItemFormContainers.Source, MenuSlotOwners.Resolver {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("LivingItem/Sophisticated");
 
@@ -124,9 +129,16 @@ public final class SophisticatedBackpackSource implements ItemFormContainers.Sou
     /** {@code AnotherPlayer#getOwnerPlayer(Player)} 的显式覆写，不能使用基类默认值。 */
     @Nullable
     private static java.lang.reflect.Method getAnotherPlayerOwner;
+    /** {@code BackpackContainer#getBlockPosition()} —— 放置态背包的方块位置。 */
+    @Nullable
+    private static java.lang.reflect.Method getBlockPosition;
+    /** {@code StorageContainerMenuBase#isStorageInventorySlot(int)}。 */
+    @Nullable
+    private static java.lang.reflect.Method isStorageInventorySlot;
 
     private static boolean resolved;
     private static boolean hostProofFailureLogged;
+    private static boolean slotOwnerFailureLogged;
 
     public SophisticatedBackpackSource() {
         resolve();
@@ -210,6 +222,55 @@ public final class SophisticatedBackpackSource implements ItemFormContainers.Sou
             LOGGER.warn("[ModSophisticated] 菜单宿主证明 API 解析失败（{}），未证明的宿主不借位：{}",
                 e.getClass().getSimpleName(), e.getMessage());
         }
+
+        // 放置态逐槽解析（按需登记依赖）。失败只让放置背包不参与按需登记，不影响内容/菜单反查。
+        if (backpackContainerClass != null && getBackpackContext != null && getContextType != null) {
+            try {
+                getBlockPosition = backpackContainerClass.getMethod("getBlockPosition");
+                isStorageInventorySlot = backpackContainerClass.getMethod("isStorageInventorySlot", int.class);
+            } catch (ReflectiveOperationException | LinkageError e) {
+                getBlockPosition = null;
+                isStorageInventorySlot = null;
+                LOGGER.warn("[ModSophisticated] 放置态逐槽解析反射失败（{}），放置背包不参与按需登记：{}",
+                    e.getClass().getSimpleName(), e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * 按需登记的逐槽证明：<b>顶层放置背包</b>的存储槽 → 背包方块位置。
+     *
+     * <p>只认 {@code BLOCK_BACKPACK}：物品形态走玩家背包 tick；子背包
+     * （{@code BLOCK_SUB_BACKPACK}）的内容是物品形态容器，不能拿父方块的能力面去 tick。
+     * 升级槽 / 玩家背包槽返回空。</p>
+     */
+    @Override
+    public List<BlockPos> resolve(AbstractContainerMenu menu, Slot slot, @Nullable Level expectedLevel) {
+        if (menu == null || slot == null || backpackContainerClass == null
+                || getBackpackContext == null || getContextType == null
+                || getBlockPosition == null || isStorageInventorySlot == null) return List.of();
+        if (!backpackContainerClass.isInstance(menu)) return List.of();
+        try {
+            Object context = getBackpackContext.invoke(menu);
+            Object type = context == null ? null : getContextType.invoke(context);
+            if (!(type instanceof Enum<?> value) || !"BLOCK_BACKPACK".equals(value.name())) return List.of();
+            if (!(boolean) isStorageInventorySlot.invoke(menu, slot.index)) return List.of();
+            Object result = getBlockPosition.invoke(menu);
+            if (result instanceof Optional<?> optional
+                    && optional.orElse(null) instanceof BlockPos pos) {
+                return List.of(pos);
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            logSlotOwnerFailure(e);
+        }
+        return List.of();
+    }
+
+    private static synchronized void logSlotOwnerFailure(Throwable failure) {
+        if (slotOwnerFailureLogged) return;
+        slotOwnerFailureLogged = true;
+        LOGGER.warn("[ModSophisticated] 放置背包逐槽解析失败（{}），该背包不参与按需登记：{}",
+            failure.getClass().getSimpleName(), failure.getMessage());
     }
 
     @Override

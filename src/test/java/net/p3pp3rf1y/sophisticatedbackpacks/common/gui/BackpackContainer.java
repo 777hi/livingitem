@@ -41,6 +41,11 @@ public class BackpackContainer extends AbstractContainerMenu {
             ? Optional.of(context.getBackpackPosition(null)) : Optional.empty();
     }
 
+    /** 真实 {@code StorageContainerMenuBase#isStorageInventorySlot(int)} 的同形方法；替身只把第 0 槽当存储槽。 */
+    public boolean isStorageInventorySlot(int index) {
+        return index == 0;
+    }
+
     public Slot appendSlot(Slot slot) {
         return addSlot(slot);
     }

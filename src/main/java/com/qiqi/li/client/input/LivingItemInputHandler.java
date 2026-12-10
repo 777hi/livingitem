@@ -27,9 +27,12 @@ import com.qiqi.li.living.model.SlotMapping;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import com.qiqi.li.LivingItem;
+import com.qiqi.li.client.LivingItemClient;
+import com.qiqi.li.network.ContainerPinLookPacket;
 import com.qiqi.li.network.HopperDirectionPacket;
 import com.qiqi.li.network.SlotDirectionPacket;
 import com.qiqi.li.network.ToolMemoryClearPacket;
@@ -97,6 +100,10 @@ public class LivingItemInputHandler {
 
     /** 同一方向键两次有效按下的最小间隔（毫秒）—— 低于此值视为自动重复。 */
     private static final long KEY_REPEAT_MS = 250L;
+
+    /** 准心固定键的去抖：InputEvent 与 ScreenEvent 可能同一次按下都触发。 */
+    private static long lastPinKeyAt = Long.MIN_VALUE;
+    private static final long PIN_KEY_DEBOUNCE_MS = 250L;
 
     /**
      * 断开连接时清空活地图元数据缓存，避免切换存档/服务器后残留旧 mapId 的中心坐标。
@@ -204,6 +211,33 @@ public class LivingItemInputHandler {
         // 随后到达的同键字符事件由字符通道跳过（PC 上两条回调都触发）
         pendingCharKey = dirKey;
         pendingCharAt = now;
+    }
+
+    /** 准心持续扫描键：世界与容器界面都可用；服务端自己射线定位，客户端只发请求。 */
+    @SubscribeEvent
+    public static void onPinKey(InputEvent.Key event) {
+        if (event.getAction() != GLFW.GLFW_PRESS) return;
+        if (!LivingItemClient.PIN_LOOKED_CONTAINER.matches(event.getKey(), event.getScanCode())) return;
+        trySendPinLookRequest();
+    }
+
+    /** GUI 内 InputEvent 不触发时的兜底；与 InputEvent 共享去抖，不会双发。 */
+    @SubscribeEvent
+    public static void onPinKeyInScreen(ScreenEvent.KeyPressed.Pre event) {
+        if (!LivingItemClient.PIN_LOOKED_CONTAINER.matches(event.getKeyCode(), event.getScanCode())) return;
+        if (trySendPinLookRequest()) event.setCanceled(true);
+    }
+
+    private static boolean trySendPinLookRequest() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.getConnection() == null) return false;
+        if (mc.screen != null && !(mc.screen instanceof AbstractContainerScreen<?>)) return false;
+        if (mc.screen != null && mc.screen.getFocused() instanceof EditBox) return false;
+        long now = Util.getMillis();
+        if (now - lastPinKeyAt < PIN_KEY_DEBOUNCE_MS) return false;
+        lastPinKeyAt = now;
+        PacketDistributor.sendToServer(ContainerPinLookPacket.INSTANCE);
+        return true;
     }
 
     /**

@@ -11,9 +11,11 @@ public final class SophisticatedRegistration {
     private SophisticatedRegistration() {}
 
     public static void register() {
+        var backpackSource = new SophisticatedBackpackSource();
         MenuSlotOwners.registerMenuResolver(new SophisticatedMenuResolver());
+        MenuSlotOwners.registerResolver(backpackSource);
         MenuActionAccess.register(new SophisticatedMenuAccess());
-        ItemFormContainers.register(new SophisticatedBackpackSource());
+        ItemFormContainers.register(backpackSource);
     }
 
     public static void registerStorage() {

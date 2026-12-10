@@ -22,22 +22,32 @@ import com.qiqi.li.living.util.StaticCacheRegistry;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 
 /** 按需方块容器的登记与派发。所有访问均在服务端；不获取区块票据。 */
 public final class OnDemandBlockContainers {
     private static final UUID NO_HOST_ID = new UUID(0L, 0L);
+    /** 连续失败上限；达到后停试，保留仍有效 / 仍有工作 / 仍 pin 的登记。 */
+    private static final int MAX_FAILURES = 8;
+    /** 每次失败后的等待 tick（第 8 次失败后停试，故只有 7 个间隔）。 */
+    private static final long[] BACKOFF_TICKS = {4L, 8L, 16L, 32L, 64L, 64L, 64L};
     private static OnDemandBlockContainers instance;
 
     static {
@@ -71,8 +81,6 @@ public final class OnDemandBlockContainers {
         }
     }
 
-    public record PinState(UUID token, boolean pinned, boolean canPin) {}
-
     private record Binding(WeakReference<LevelChunk> chunk, WeakReference<BlockEntity> host) {}
 
     private static final class Entry {
@@ -82,6 +90,11 @@ public final class OnDemandBlockContainers {
         boolean working;
         int viewers;
         List<Binding> bindings = List.of();
+        /** 连续失败次数与下次尝试 tick：只在内存，卸载重建后从零开始。 */
+        int failures;
+        long nextAttemptTick;
+        /** 复位代次：查看变化 / 重绑 / 成功 / pin 切换都会递增，用来丢弃过期的派发结果。 */
+        long generation;
 
         Entry(Registration registration) {
             members = registration.members();
@@ -97,6 +110,26 @@ public final class OnDemandBlockContainers {
         Registration registration() {
             return new Registration(members, pinned, working);
         }
+
+        void resetFailures() {
+            failures = 0;
+            nextAttemptTick = 0L;
+            generation++;
+        }
+
+        void recordFailure(long gameTime) {
+            failures++;
+            nextAttemptTick = failures >= MAX_FAILURES
+                ? Long.MAX_VALUE : gameTime + BACKOFF_TICKS[failures - 1];
+        }
+
+        boolean coolingDown(long gameTime) {
+            return nextAttemptTick > gameTime;
+        }
+
+        boolean stopped() {
+            return nextAttemptTick == Long.MAX_VALUE;
+        }
     }
 
     private record Bucket(LevelChunk chunk, Map<BlockPos, Entry> entries) {}
@@ -107,10 +140,12 @@ public final class OnDemandBlockContainers {
         final Map<ChunkPos, List<Registration>> pendingProbes = new HashMap<>();
     }
 
-    private record View(ServerLevel level, AbstractContainerMenu menu, UUID token, Bucket bucket, Entry entry) {}
+    private record View(ServerLevel level, AbstractContainerMenu menu, Bucket bucket, Entry entry) {}
 
     private final Map<ResourceKey<Level>, WorldEntries> worlds = new HashMap<>();
     private final Map<UUID, View> views = new HashMap<>();
+    /** 快捷键 toggle 的限频：玩家 → 上次成功处理的 gameTime。 */
+    private final Map<UUID, Long> lastPinAt = new HashMap<>();
 
     private final Supplier<AttachmentType<UUID>> hostIds;
     private final Supplier<AttachmentType<List<Registration>>> registrations;
@@ -130,9 +165,22 @@ public final class OnDemandBlockContainers {
         return Objects.requireNonNull(instance, "On-demand attachments are not bound");
     }
 
+    /** 当前维度已加载的按需登记条目数（含退避 / 停试；不含待恢复 / 未加载探针）。命令诊断用。 */
+    static int loadedEntryCount(ServerLevel level) {
+        if (instance == null) return 0;
+        WorldEntries state = instance.worlds.get(level.dimension());
+        if (state == null) return 0;
+        int count = 0;
+        for (Bucket bucket : state.loaded.values()) {
+            count += bucket.entries().size();
+        }
+        return count;
+    }
+
     void clear() {
         views.clear();
         worlds.clear();
+        lastPinAt.clear();
     }
 
     /** 只读区块自有的登记索引；加载事件中不查询世界、BE 或能力。 */
@@ -167,11 +215,12 @@ public final class OnDemandBlockContainers {
 
     public void open(ServerPlayer player, AbstractContainerMenu menu) {
         if (menu == null || player.containerMenu != menu) return;
+        if (player.isSpectator()) return;   // 旁观只读：不登记、不写宿主 UUID
         ServerLevel level = player.serverLevel();
         UUID playerId = player.getUUID();
         close(player, null);
         try {
-            var resolved = ContainerContexts.resolveDemandMenu(player, menu, false);
+            var resolved = ContainerContexts.resolveDemandMenu(player, menu);
             if (resolved == null || !isOpening(player, menu, level, playerId)) return;
             List<BlockEntity> hosts = resolved.blockEntities();
             BlockPos anchor = hosts.getFirst().getBlockPos();
@@ -190,7 +239,7 @@ public final class OnDemandBlockContainers {
                     members.add(member);
                 }
                 if (!isOpening(player, menu, level, playerId)) return;
-                var confirmed = ContainerContexts.resolveDemandMenu(player, menu, false);
+                var confirmed = ContainerContexts.resolveDemandMenu(player, menu);
                 if (confirmed == null || !sameHosts(hosts, confirmed.blockEntities())) return;
                 entry = new Entry(new Registration(members, false, false));
                 if (!entry.anchor().equals(anchor) || !matches(level, entry, hosts)) return;
@@ -203,7 +252,8 @@ public final class OnDemandBlockContainers {
                 bucket.entries().put(anchor, entry);
             }
             entry.viewers++;
-            views.put(playerId, new View(level, menu, UUID.randomUUID(), bucket, entry));
+            entry.resetFailures();
+            views.put(playerId, new View(level, menu, bucket, entry));
         } catch (RuntimeException e) {
             FailureThrottle.report("on_demand_menu|" + playerId, e);
         }
@@ -227,48 +277,105 @@ public final class OnDemandBlockContainers {
         views.remove(player.getUUID());
         // 最后一次放入可能与关箱同拍；由下一次成功处理决定是否退出。
         view.entry().viewers--;
+        view.entry().resetFailures();
     }
 
-    public static boolean hasPinSession(ServerPlayer player, int menuId) {
-        return getInstance().currentPinView(player, menuId) != null;
+    /**
+     * 快捷键入口：用服务端准心射线捕获方块容器，切换「持续扫描」。
+     *
+     * <p>客户端只发请求、不发坐标；射线、能力面、交互距离全部在服务端判定。</p>
+     */
+    public static void togglePinLookedAt(ServerPlayer player) {
+        getInstance().togglePinLookedAtInternal(player);
     }
 
-    @Nullable
-    public static PinState queryPin(ServerPlayer player, int menuId) {
-        return getInstance().handlePin(player, menuId, null, false);
-    }
-
-    @Nullable
-    public static PinState setPin(ServerPlayer player, int menuId, UUID token, boolean pinned) {
-        return getInstance().handlePin(player, menuId, token, pinned);
-    }
-
-    @Nullable
-    private View currentPinView(ServerPlayer player, int menuId) {
-        View view = views.get(player.getUUID());
-        return view != null && view.menu() == player.containerMenu && view.menu().containerId == menuId
-                && view.level() == player.serverLevel() ? view : null;
-    }
-
-    @Nullable
-    PinState handlePin(ServerPlayer player, int menuId, @Nullable UUID token, boolean pinned) {
-        UUID playerId = player.getUUID();
-        View view = currentPinView(player, menuId);
-        if (view == null || (token != null && !view.token().equals(token))) return null;
-        try {
-            var resolved = ContainerContexts.resolveDemandMenu(player, view.menu());
-            if (resolved == null || !matches(view.level(), view.entry(), resolved.blockEntities())
-                    || currentPinView(player, menuId) != view || !isCurrent(view.level(), view.bucket(), view.entry())) return null;
-            Entry entry = view.entry();
-            if (token != null && resolved.mayPin() && entry.pinned != pinned) {
-                entry.pinned = pinned;
-                save(view.bucket(), entry);
-            }
-            return new PinState(view.token(), entry.pinned, resolved.mayPin());
-        } catch (RuntimeException e) {
-            FailureThrottle.report("on_demand_menu|" + playerId, e);
-            return null;
+    private void togglePinLookedAtInternal(ServerPlayer player) {
+        if (player.isSpectator()) {
+            message(player, "message.livingitem.continuous_scan.not_allowed");
+            return;
         }
+        ServerLevel level = player.serverLevel();
+        long now = level.getGameTime();
+        Long last = lastPinAt.get(player.getUUID());
+        if (last != null && now - last < 5) return;   // 连按限频
+        lastPinAt.put(player.getUUID(), now);
+
+        Vec3 eye = player.getEyePosition();
+        Vec3 end = eye.add(player.getLookAngle().scale(player.blockInteractionRange()));
+        BlockHitResult hit = level.clip(new ClipContext(eye, end,
+            ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+        if (hit.getType() != HitResult.Type.BLOCK) {
+            message(player, "message.livingitem.continuous_scan.none");
+            return;
+        }
+        BlockPos pos = hit.getBlockPos();
+        if (level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null) == null) {
+            message(player, "message.livingitem.continuous_scan.not_container");
+            return;
+        }
+        if (!player.canInteractWithBlock(pos, 1.0) || !level.mayInteract(player, pos)) {
+            message(player, "message.livingitem.continuous_scan.not_allowed");
+            return;
+        }
+        Boolean pinned = togglePinAt(level, pos);
+        if (pinned == null) {
+            message(player, "message.livingitem.continuous_scan.not_container");
+            return;
+        }
+        player.displayClientMessage(Component.translatable(
+            pinned ? "message.livingitem.continuous_scan.on" : "message.livingitem.continuous_scan.off",
+            level.getBlockState(pos).getBlock().getName()), true);
+    }
+
+    /**
+     * 切换一个方块容器的持续扫描；返回新状态，无法作为方块容器登记时返回 {@code null}。
+     *
+     * <p>包级可见供单测直接驱动（射线本身靠游戏内验证）。</p>
+     */
+    @Nullable
+    Boolean togglePinAt(ServerLevel level, BlockPos hitPos) {
+        List<BlockPos> halves = DoubleChestPositions.find(level, hitPos);
+        List<BlockPos> positions = halves.isEmpty() ? List.of(hitPos) : halves;
+        List<BlockEntity> hosts = new ArrayList<>(positions.size());
+        for (BlockPos pos : positions) {
+            if (!level.hasChunkAt(pos)) return null;   // 不强加载区块
+            BlockEntity host = level.getBlockEntity(pos);
+            if (host == null || host.isRemoved() || host.getLevel() != level) return null;
+            if (level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null) == null) return null;
+            hosts.add(host);
+        }
+        BlockPos anchor = positions.getFirst();
+        LevelChunk chunk = chunkNow(level, new ChunkPos(anchor));
+        if (chunk == null) return null;
+        WorldEntries state = worlds.computeIfAbsent(level.dimension(), key -> new WorldEntries());
+        Bucket bucket = restore(state, chunk);
+        Entry entry = bucket.entries().get(anchor);
+        if (entry == null || !matches(level, entry, hosts)) {
+            if (entry != null) discard(bucket, entry);
+            List<Member> members = new ArrayList<>(hosts.size());
+            for (BlockEntity host : hosts) {
+                Member member = enrollMember(host);
+                if (member == null) return null;
+                members.add(member);
+            }
+            entry = new Entry(new Registration(members, true, false));
+            rememberBindings(level, entry, hosts);
+            bucket.entries().put(anchor, entry);
+            save(bucket, entry);
+            return true;
+        }
+        entry.pinned = !entry.pinned;
+        entry.resetFailures();
+        save(bucket, entry);
+        if (!entry.pinned && !entry.working && entry.viewers == 0) {
+            bucket.entries().remove(anchor, entry);
+            writeRegistration(chunk, anchor, null);
+        }
+        return entry.pinned;
+    }
+
+    private static void message(ServerPlayer player, String key) {
+        player.displayClientMessage(Component.translatable(key), true);
     }
 
     /** 仅遍历登记桶。能力回调可能卸载区块或重建条目，提交结果前需再次确认。 */
@@ -320,20 +427,59 @@ public final class OnDemandBlockContainers {
             discard(bucket, entry);
             return;
         }
-        rememberBindings(level, entry, hosts);
+        boolean rebound = rememberBindings(level, entry, hosts);
         for (BlockEntity host : hosts) {
             if (host instanceof RandomizableContainer rc && rc.getLootTable() != null) return;
         }
         if (!isCurrent(level, bucket, entry)) return;
 
-        var result = ContainerLivingItemHandler.processRegisteredAt(level, tickPos, hosts, processedHandlers, processedKeys);
-        if (result == ContainerLivingItemHandler.WorkResult.UNCONFIRMED || !isCurrent(level, bucket, entry)) return;
-        boolean working = result == ContainerLivingItemHandler.WorkResult.WORKING;
+        long gameTime = level.getGameTime();
+        if (rebound) entry.resetFailures();
+        // 冷却 / 停试：只做了上面的轻量身份校验，不查能力、不读槽。
+        if (entry.coolingDown(gameTime)) return;
+
+        long generation = entry.generation;
+        ContainerLivingItemHandler.WorkResult result;
+        try {
+            result = ContainerLivingItemHandler.processRegisteredAt(level, tickPos, hosts, processedHandlers, processedKeys);
+        } catch (RuntimeException e) {
+            FailureThrottle.report("on_demand|" + tickPos.toShortString(), e);
+            result = ContainerLivingItemHandler.WorkResult.FAILED;
+        }
+        // 派发期间可能发生查看 / 重绑 / pin 变化：过期结果不能覆盖复位。
+        if (!isCurrent(level, bucket, entry) || entry.generation != generation) return;
+
+        switch (result) {
+            case WORKING -> {
+                entry.resetFailures();
+                updateWorking(bucket, entry, true);
+            }
+            case SETTLED -> {
+                entry.resetFailures();
+                updateWorking(bucket, entry, false);
+                if (!entry.working && !entry.pinned && entry.viewers == 0) {
+                    bucket.entries().remove(entry.anchor(), entry);
+                }
+            }
+            case RECHECK -> entry.resetFailures();
+            case UNCONFIRMED -> {
+                // 正常跳过 / 本拍过期：不计失败、不清零、不写 working、不退场。
+            }
+            case UNAVAILABLE, FAILED -> {
+                entry.recordFailure(gameTime);
+                // 停试后无人查看、没有已确认工作、也没 pin ⇒ 不再保留这条无效登记。
+                if (entry.stopped() && !entry.pinned && !entry.working && entry.viewers == 0) {
+                    discard(bucket, entry);
+                }
+            }
+        }
+    }
+
+    private void updateWorking(Bucket bucket, Entry entry, boolean working) {
         if (entry.working != working) {
             entry.working = working;
             save(bucket, entry);
         }
-        if (!working && !entry.pinned && entry.viewers == 0) bucket.entries().remove(entry.anchor(), entry);
     }
 
     private boolean isCurrent(ServerLevel level, Bucket bucket, Entry entry) {
@@ -381,14 +527,16 @@ public final class OnDemandBlockContainers {
         return true;
     }
 
-    private static void rememberBindings(ServerLevel level, Entry entry, List<BlockEntity> hosts) {
+    /** @return 是否发生了重新绑定（宿主实例换了 / 首次绑定）。 */
+    private static boolean rememberBindings(ServerLevel level, Entry entry, List<BlockEntity> hosts) {
         for (int i = 0; i < hosts.size(); i++) {
             if (entry.bindings.isEmpty() || entry.bindings.get(i).host().get() != hosts.get(i)) {
                 entry.bindings = hosts.stream().map(host -> new Binding(
                     new WeakReference<>(chunkNow(level, new ChunkPos(host.getBlockPos()))), new WeakReference<>(host))).toList();
-                return;
+                return true;
             }
         }
+        return false;
     }
 
     private Bucket restore(WorldEntries state, LevelChunk chunk) {

@@ -85,24 +85,8 @@ public class AbstractContainerScreenMixin extends Screen {
     @Unique
     private int living_item$previousTopPos = this.topPos;
 
-    /** 仅抑制已由固定按钮消费的那次右键释放。 */
-    @Unique
-    private boolean living_item$consumedDemandPinClick;
-
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
     private void living_item$interceptMouseClicked(double mouseX, double mouseY, int button, CallbackInfoReturnable<Boolean> cir) {
-        if (button == 1) {
-            this.living_item$consumedDemandPinClick = false;
-            if (this.menu.getCarried().isEmpty()) {
-                LivingButton livingButton = living_item$findLivingButton(mouseX, mouseY);
-                if (livingButton != null && livingButton.tryToggleDemandPin()) {
-                    this.living_item$consumedDemandPinClick = true;
-                    cir.setReturnValue(true);
-                    return;
-                }
-            }
-        }
-
         AbstractContainerScreen<?> self = (AbstractContainerScreen<?>) (Object) this;
 
         boolean hasPearl = living_item$hasLivingEnderPearl();
@@ -179,11 +163,6 @@ public class AbstractContainerScreenMixin extends Screen {
 
     @Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
     private void living_item$interceptMouseReleased(double mouseX, double mouseY, int button, CallbackInfoReturnable<Boolean> cir) {
-        if (button == 1 && this.living_item$consumedDemandPinClick) {
-            this.living_item$consumedDemandPinClick = false;
-            cir.setReturnValue(true);
-            return;
-        }
         if (GuiInteractionHelper.tryInteract(this.hoveredSlot, button, true, this.menu)) {
             cir.setReturnValue(true);
         }

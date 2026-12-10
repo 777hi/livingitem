@@ -3,9 +3,6 @@ package com.qiqi.li.client.gui;
 import com.mojang.logging.LogUtils;
 import com.qiqi.li.LivingItem;
 import com.qiqi.li.client.mixinsupport.MutableSpriteSpriteIconButton;
-import com.qiqi.li.network.ContainerDemandPinPacket;
-import com.qiqi.li.network.ContainerDemandQueryPacket;
-import com.qiqi.li.network.ContainerDemandStatePacket;
 import com.qiqi.li.network.LivingTagPacket;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -14,7 +11,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.SpriteIconButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -28,10 +24,8 @@ import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.api.LivingItemManager;
 import org.slf4j.Logger;
 
-import javax.annotation.Nullable;
-
 /**
- * 容器界面的活物品按钮：左键活化光标物品或拖动按钮，空光标右键设置经服务端确认的容器固定标记。
+ * 容器界面的活物品按钮：左键活化光标物品或拖动按钮。
  * 悬停贴图由 {@link MutableSpriteSpriteIconButton} 切换。
  */
 public class LivingButton extends SpriteIconButton.CenteredIcon {
@@ -45,13 +39,8 @@ public class LivingButton extends SpriteIconButton.CenteredIcon {
     private static final ResourceLocation SPRITE = LivingItem.id("living_button");
     private static final ResourceLocation HOVERED_SPRITE = LivingItem.id("living_button_hovered");
 
-    static {
-        ContainerDemandStatePacket.registerClientReceiver(LivingButton::receiveDemandState);
-    }
-
     private final AbstractContainerMenu menu;
     private final ContainerInfoSession containerInfo;
-    private final ContainerDemandSession demand;
 
     // ==================== 拖动改位置（2026-10-10，第二步） ====================
     // 规则：**光标空手**时按住左键拖动 ⇒ 移动按钮，松手写盘（按 Screen 类名分别记住）。
@@ -79,7 +68,6 @@ public class LivingButton extends SpriteIconButton.CenteredIcon {
         super(WIDTH, HEIGHT, ANNOTATION, SPRITE_WIDTH, SPRITE_HEIGHT, SPRITE, LivingButton::onPress, null);
         this.menu = menu;
         this.containerInfo = new ContainerInfoSession(menu.containerId);
-        this.demand = new ContainerDemandSession(menu.containerId);
         // ⚠️ 应用保存的位置时**再夹一次**：拖动时的夹取只管当时那一次；
         // 之后缩小窗口 / 调大 GUI scale ⇒ 逻辑屏幕变小，而保存的偏移是相对 GUI 的
         // ⇒ 换算出的屏幕坐标可能落到屏外（按钮"消失"，2026-10-12 实测反馈）。
@@ -104,6 +92,10 @@ public class LivingButton extends SpriteIconButton.CenteredIcon {
             pressY = mouseY;
             dragOffsetX = mouseX - this.getX();
             dragOffsetY = mouseY - this.getY();
+            return true;
+        }
+        // 右键开关已退役：按钮上的右键只消费，不落到下面的槽位。
+        if (button == 1 && this.isMouseOver(mouseX, mouseY)) {
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
@@ -177,62 +169,18 @@ public class LivingButton extends SpriteIconButton.CenteredIcon {
         var request = containerInfo.request(now, this.isHovered());
         if (request != null) PacketDistributor.sendToServer(request);
 
-        ClientPacketListener listener = demandConnection();
-        ContainerDemandStatePacket pinState = null;
-        if (listener != null) {
-            var query = demand.request(now, this.isHovered());
-            if (query != null) listener.send(query);
-            pinState = demand.state();
-        }
-
         ((MutableSpriteSpriteIconButton) this).setSprite(this.isHovered() ? HOVERED_SPRITE : SPRITE);
         // 方向配置 HUD 可见时 → 按钮 tooltip 让位（信息已在 HUD 里，两个 tooltip 会重叠）
         this.setTooltip(com.qiqi.li.client.input.LivingItemInputHandler.isDirectionHudVisible()
-            ? null : Tooltip.create(buildTooltip(pinState)));
+            ? null : Tooltip.create(buildTooltip()));
         super.renderWidget(guiGraphics, mouseX, mouseY, partialTick);
-    }
-
-    /** 按下已命中的空光标右键，仅有服务端确认且允许固定时消费。 */
-    public boolean tryToggleDemandPin() {
-        if (!menu.getCarried().isEmpty()) return false;
-        ClientPacketListener listener = demandConnection();
-        if (listener == null) return false;
-        var request = demand.toggle(Util.getMillis());
-        if (request != null) {
-            listener.send(request);
-            this.playDownSound(Minecraft.getInstance().getSoundManager());
-            return true;
-        }
-        // 已有固定请求在途时，不重复写入，也不把这次点击转给底下的槽位。
-        var state = demand.state();
-        return state != null && state.canPin();
-    }
-
-    @Nullable
-    private ClientPacketListener demandConnection() {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || menu != mc.player.containerMenu || menu == mc.player.inventoryMenu
-                || !(mc.screen instanceof AbstractContainerScreen<?> screen) || screen.getMenu() != menu) return null;
-        ClientPacketListener listener = mc.getConnection();
-        return listener != null && listener.hasChannel(ContainerDemandQueryPacket.ID)
-            && listener.hasChannel(ContainerDemandPinPacket.ID) && listener.hasChannel(ContainerDemandStatePacket.ID)
-            ? listener : null;
-    }
-
-    private static void receiveDemandState(ContainerDemandStatePacket packet) {
-        Minecraft mc = Minecraft.getInstance();
-        if (!(mc.screen instanceof AbstractContainerScreen<?> screen)
-                || mc.player == null || screen.getMenu() != mc.player.containerMenu) return;
-        for (var child : screen.children()) {
-            if (child instanceof LivingButton button && button.menu == screen.getMenu()) button.demand.accept(packet);
-        }
     }
 
     /**
      * 动态 tooltip（2026-10-10）：按钮作用 + 手持活物品的方向配置提示。
      * 每帧重建（内容随光标物品变化），分配量可忽略。
      */
-    private Component buildTooltip(@Nullable ContainerDemandStatePacket pinState) {
+    private Component buildTooltip() {
         MutableComponent tip = Component.empty()
             .append(Component.translatable("text.livingitem.living_button.tooltip"));
         ItemStack carried = menu.getCarried();
@@ -252,15 +200,6 @@ public class LivingButton extends SpriteIconButton.CenteredIcon {
             } else if (carried.is(Items.HOPPER)) {
                 tip.append("\n").append(Component.translatable("text.livingitem.living_button.hopper_hint"));
             }
-        }
-        if (pinState != null) {
-            // 可设置：操作提示带开关值；只读：只显示状态。边界口径归配置项说明。
-            String key = pinState.canPin()
-                ? (pinState.pinned() ? "text.livingitem.living_button.demand.action.on"
-                    : "text.livingitem.living_button.demand.action.off")
-                : (pinState.pinned() ? "text.livingitem.living_button.demand.state.on"
-                    : "text.livingitem.living_button.demand.state.off");
-            tip.append("\n").append(Component.translatable(key));
         }
         for (Component line : getContainerInfoLines()) tip.append("\n").append(line);
         return tip;

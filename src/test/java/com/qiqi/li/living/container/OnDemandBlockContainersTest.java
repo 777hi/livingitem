@@ -18,6 +18,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +43,6 @@ import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.api.LivingItemRegistrationScope;
 import com.qiqi.li.living.components.LivingComponents;
 import com.qiqi.li.living.container.OnDemandBlockContainers.Member;
-import com.qiqi.li.living.container.OnDemandBlockContainers.PinState;
 import com.qiqi.li.living.container.OnDemandBlockContainers.Registration;
 import com.qiqi.li.living.domain.water.ContainerFluidData;
 import com.qiqi.li.living.domain.water.FluidFlowServerSync;
@@ -57,6 +58,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -236,10 +238,7 @@ class OnDemandBlockContainersTest {
         TestChunk chunk = world.loadChunkAt(POS);
         Host host = world.installChest(chunk, POS);
         OnDemandBlockContainers demand = newService();
-        var menu = world.open(demand, host.chest());
-        var pin = pinState(demand, world);
-        assertTrue(demand.handlePin(world.player, MENU_ID, pin.token(), true).pinned());
-        world.close(demand, menu);
+        assertEquals(Boolean.TRUE, demand.togglePinAt(world.level, POS));
         world.tick(demand);
         assertFalse(chunk.records().getFirst().working());
 
@@ -249,20 +248,6 @@ class OnDemandBlockContainersTest {
         world.tick(demand);
         assertTrue(chunk.records().getFirst().working());
         assertTrue(chunk.records().getFirst().pinned());
-    }
-
-    @Test
-    void staleOpenDoesNotCloseTheCurrentView() {
-        World world = new World();
-        Host host = world.installChest(world.loadChunkAt(POS), POS);
-        OnDemandBlockContainers demand = newService();
-        var oldMenu = world.open(demand, host.chest());
-        world.open(demand, host.chest());
-        PinState current = pinState(demand, world);
-
-        demand.open(world.player, oldMenu);
-
-        assertEquals(current, pinState(demand, world));
     }
 
     @Test
@@ -295,57 +280,20 @@ class OnDemandBlockContainersTest {
         Host host = world.installChest(chunk, POS);
         OnDemandBlockContainers demand = newService();
         var identities = new ArrayList<UUID>();
-        var nested = new ArrayList<PinState>();
         doAnswer(invocation -> {
             if (identities.isEmpty()) {
                 identities.add(host.chest().getExistingDataOrNull(LivingComponents.ON_DEMAND_HOST_ID.get()));
                 world.open(demand, host.chest());
-                nested.add(pinState(demand, world));
+                identities.add(host.chest().getExistingDataOrNull(LivingComponents.ON_DEMAND_HOST_ID.get()));
             }
             return null;
         }).when(world.level).updateNeighbourForOutputSignal(POS, Blocks.CHEST);
 
         world.open(demand, host.chest());
 
-        assertNotNull(identities.getFirst(), "The ID must be visible when notifying neighbours");
-        assertEquals(identities.getFirst(), host.chest().getExistingDataOrNull(LivingComponents.ON_DEMAND_HOST_ID.get()));
-        PinState current = pinState(demand, world);
-        assertEquals(nested.getFirst(), current, "The outer open must not replace the inner view");
-        var pinned = demand.handlePin(world.player, MENU_ID, current.token(), true);
-        assertNotNull(pinned);
-        assertTrue(pinned.pinned());
-        assertEquals(identities.getFirst(), chunk.records().getFirst().members().getFirst().id());
-    }
-
-    @Test
-    void pinRejectsStaleTokensAndRechecksPermissionOnEveryChange() {
-        World world = new World();
-        TestChunk chunk = world.loadChunkAt(POS);
-        Host host = world.installChest(chunk, POS);
-        OnDemandBlockContainers demand = newService();
-        var firstMenu = world.open(demand, host.chest());
-        PinState first = pinState(demand, world);
-        assertTrue(first.canPin());
-        assertFalse(first.pinned());
-        assertEquals(new PinState(first.token(), true, true),
-            demand.handlePin(world.player, MENU_ID, first.token(), true));
-        assertTrue(chunk.records().getFirst().pinned());
-        world.close(demand, firstMenu);
-
-        world.open(demand, host.chest());
-        PinState current = pinState(demand, world);
-        assertNotEquals(first.token(), current.token(), "A reused menu ID needs a fresh token");
-        assertNull(demand.handlePin(world.player, MENU_ID, first.token(), false));
-        assertNull(demand.handlePin(world.player, MENU_ID + 1, current.token(), false));
-        when(world.level.mayInteract(world.player, POS)).thenReturn(false);
-        assertEquals(new PinState(current.token(), true, false),
-            demand.handlePin(world.player, MENU_ID, current.token(), false));
-        assertTrue(chunk.records().getFirst().pinned());
-
-        when(world.level.mayInteract(world.player, POS)).thenReturn(true);
-        assertEquals(new PinState(current.token(), false, true),
-            demand.handlePin(world.player, MENU_ID, current.token(), false));
-        assertTrue(chunk.records().isEmpty());
+        assertEquals(identities.get(0), identities.get(1), "The nested open must reuse the installed host identity");
+        assertEquals(identities.get(0), host.chest().getExistingDataOrNull(LivingComponents.ON_DEMAND_HOST_ID.get()));
+        assertTrue(chunk.records().isEmpty(), "A view-only open must not persist a registration");
     }
 
     @Test
@@ -354,11 +302,7 @@ class OnDemandBlockContainersTest {
         TestChunk oldChunk = world.loadChunkAt(POS);
         Host oldHost = world.installChest(oldChunk, POS);
         OnDemandBlockContainers beforeReload = newService();
-        var menu = world.open(beforeReload, oldHost.chest());
-        PinState pin = pinState(beforeReload, world);
-        assertEquals(new PinState(pin.token(), true, true),
-            beforeReload.handlePin(world.player, MENU_ID, pin.token(), true));
-        world.close(beforeReload, menu);
+        assertEquals(Boolean.TRUE, beforeReload.togglePinAt(world.level, POS));
         var indexCodec = Registration.CODEC.listOf();
         var indexSnapshot = indexCodec.encodeStart(NbtOps.INSTANCE, oldChunk.records()).getOrThrow();
         var hostSnapshot = oldHost.chest().saveWithFullMetadata(RegistryAccess.EMPTY);
@@ -416,11 +360,7 @@ class OnDemandBlockContainersTest {
         Host left = world.installChest(leftChunk, leftChest, contents);
         Host right = world.installChest(rightChunk, rightChest, contents);
         OnDemandBlockContainers demand = newService();
-        var menu = world.open(demand, contents);
-        PinState pin = pinState(demand, world);
-        assertEquals(new PinState(pin.token(), true, true),
-            demand.handlePin(world.player, MENU_ID, pin.token(), true));
-        world.close(demand, menu);
+        assertEquals(Boolean.TRUE, demand.togglePinAt(world.level, leftPos));
         var saved = leftChunk.records().getFirst();
         assertEquals(List.of(leftPos, rightPos), saved.members().stream().map(Member::pos).toList());
         assertTrue(rightChunk.records().isEmpty());
@@ -461,21 +401,153 @@ class OnDemandBlockContainersTest {
         world.player.containerMenu = menu;
         assertNull(ContainerContexts.resolveDemandMenu(world.player, menu));
         demand.open(world.player, menu);
-        assertNull(demand.handlePin(world.player, MENU_ID, null, false));
         world.tick(demand);
         verifyNoInteractions(first.handler(), other.handler());
+        assertTrue(chunk.records().isEmpty());
+    }
+
+    @Test
+    void spectatorOpenDoesNotRegisterOrWriteHostId() {
+        World world = new World();
+        TestChunk chunk = world.loadChunkAt(POS);
+        Host host = world.installChest(chunk, POS);
+        OnDemandBlockContainers demand = newService();
+        when(world.player.isSpectator()).thenReturn(true);
+
+        world.open(demand, host.chest());
+        world.tick(demand);
+
+        assertNull(host.chest().getExistingDataOrNull(LivingComponents.ON_DEMAND_HOST_ID.get()));
+        assertTrue(chunk.records().isEmpty());
+        verify(world.level, never()).getCapability(eq(Capabilities.ItemHandler.BLOCK), eq(POS), any());
+    }
+
+    @Test
+    void missingCapabilityBacksOffAndStopsAfterEightFailures() {
+        World world = new World();
+        TestChunk chunk = world.loadChunkAt(POS);
+        Host host = world.installChest(chunk, POS);
+        OnDemandBlockContainers demand = newService();
+        AbstractContainerMenu menu = world.open(demand, host.chest());
+        world.close(demand, menu);
+        when(world.level.getCapability(eq(Capabilities.ItemHandler.BLOCK), eq(POS), any())).thenReturn(null);
+        clearInvocations(world.level);
+
+        for (int i = 0; i < 400; i++) world.tick(demand);
+
+        verify(world.level, times(8)).getCapability(Capabilities.ItemHandler.BLOCK, POS, null);
+        assertTrue(chunk.records().isEmpty(), "停试且无人看 / 无工作 / 未 pin ⇒ 不保留无效登记");
+    }
+
+    @Test
+    void zeroSlotsBacksOffAndPinToggleResets() {
+        World world = new World();
+        TestChunk chunk = world.loadChunkAt(POS);
+        Host host = world.installChest(chunk, new ChestBlockEntity(POS, Blocks.CHEST.defaultBlockState()),
+            new SimpleContainer(0));
+        OnDemandBlockContainers demand = newService();
+        assertEquals(Boolean.TRUE, demand.togglePinAt(world.level, POS));
+        clearInvocations(world.level);
+
+        for (int i = 0; i < 400; i++) world.tick(demand);
+        verify(world.level, times(8)).getCapability(Capabilities.ItemHandler.BLOCK, POS, null);
+        assertFalse(chunk.records().isEmpty(), "pin 的条目停试后必须保留");
+        assertTrue(chunk.records().getFirst().pinned());
+
+        clearInvocations(world.level);
+        world.open(demand, host.chest());
+        world.tick(demand);
+        verify(world.level, atLeastOnce()).getCapability(Capabilities.ItemHandler.BLOCK, POS, null);
+    }
+
+    @Test
+    void revisionOnlyTickKeepsEntryWithoutPersistingWorking() {
+        World world = new World();
+        TestChunk chunk = world.loadChunkAt(POS);
+        Host host = world.installChest(chunk, POS);
+        OnDemandBlockContainers demand = newService();
+        AbstractContainerMenu menu = world.open(demand, host.chest());
+        world.close(demand, menu);
+        clearInvocations(world.level, host.handler());
+
+        var savedHooks = ContainerTickHooks.snapshotForTest();
+        AtomicBoolean wrote = new AtomicBoolean();
+        ContainerTickHooks.replaceForTest(List.of(new ContainerTickHook() {
+            @Override
+            public void onWriteback(TickableContainerContext ctx, TickContext tick) {
+                if (wrote.compareAndSet(false, true)) {
+                    ctx.setItem(0, new ItemStack(Items.STONE));
+                }
+            }
+        }));
+        try {
+            world.tick(demand);
+            assertTrue(chunk.records().isEmpty(), "revision-only 不写 working=true");
+
+            clearInvocations(world.level, host.handler());
+            world.tick(demand);
+            assertTrue(chunk.records().isEmpty());
+
+            clearInvocations(world.level, host.handler());
+            world.tick(demand);
+            verify(world.level, never()).getCapability(eq(Capabilities.ItemHandler.BLOCK), eq(POS), any());
+        } finally {
+            ContainerTickHooks.replaceForTest(savedHooks);
+        }
+    }
+
+    @Test
+    void capabilityQueryExceptionCountsAsFailure() {
+        World world = new World();
+        TestChunk chunk = world.loadChunkAt(POS);
+        Host host = world.installChest(chunk, POS);
+        OnDemandBlockContainers demand = newService();
+        AbstractContainerMenu menu = world.open(demand, host.chest());
+        world.close(demand, menu);
+        when(world.level.getCapability(eq(Capabilities.ItemHandler.BLOCK), eq(POS), any()))
+            .thenThrow(new RuntimeException("boom"));
+        clearInvocations(world.level);
+
+        world.tick(demand);
+        clearInvocations(world.level);
+        world.tick(demand);
+        world.tick(demand);
+        world.tick(demand);
+
+        verify(world.level, never()).getCapability(eq(Capabilities.ItemHandler.BLOCK), eq(POS), any());
+    }
+
+    @Test
+    void togglePinAtCreatesAndRemovesIdleEntry() {
+        World world = new World();
+        TestChunk chunk = world.loadChunkAt(POS);
+        Host host = world.installChest(chunk, POS);
+        OnDemandBlockContainers demand = newService();
+
+        assertEquals(Boolean.TRUE, demand.togglePinAt(world.level, POS));
+        assertTrue(chunk.records().getFirst().pinned());
+        world.tick(demand);
+        verify(host.handler(), atLeastOnce()).getStackInSlot(0);
+
+        assertEquals(Boolean.FALSE, demand.togglePinAt(world.level, POS));
+        assertTrue(chunk.records().isEmpty(), "取消 pin 且无工作 / 查看者 ⇒ 移除登记");
+    }
+
+    @Test
+    void togglePinAtRejectsBlockWithoutItemHandler() {
+        World world = new World();
+        TestChunk chunk = world.loadChunkAt(POS);
+        world.installChest(chunk, POS);
+        OnDemandBlockContainers demand = newService();
+        when(world.level.getCapability(eq(Capabilities.ItemHandler.BLOCK), eq(POS), any())).thenReturn(null);
+
+        assertNull(demand.togglePinAt(world.level, POS));
         assertTrue(chunk.records().isEmpty());
     }
 
     private static OnDemandBlockContainers newService() {
         return new OnDemandBlockContainers(LivingComponents.ON_DEMAND_HOST_ID::get,
             LivingComponents.ON_DEMAND_REGISTRATIONS::get);
-    }
-
-    private static PinState pinState(OnDemandBlockContainers demand, World world) {
-        PinState state = demand.handlePin(world.player, MENU_ID, null, false);
-        assertNotNull(state, "The current menu must resolve to its live block host");
-        return state;
     }
 
     private record Host(ChestBlockEntity chest, InvWrapper handler) {}
@@ -532,6 +604,10 @@ class OnDemandBlockContainersTest {
             when(level.dimensionType()).thenReturn(dimensionType);
             when(level.getGameTime()).thenAnswer(invocation -> gameTime);
             when(level.getChunkSource()).thenReturn(source);
+            when(level.hasChunkAt(any(BlockPos.class))).thenAnswer(invocation -> {
+                BlockPos pos = invocation.getArgument(0);
+                return loaded.containsKey(new ChunkPos(pos).toLong());
+            });
             when(source.getChunkNow(anyInt(), anyInt())).thenAnswer(invocation -> {
                 TestChunk chunk = loaded.get(ChunkPos.asLong(invocation.getArgument(0), invocation.getArgument(1)));
                 return chunk == null ? null : chunk.levelChunk;

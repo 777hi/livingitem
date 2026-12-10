@@ -84,7 +84,7 @@ public final class GameplayConfig {
             .push("performance");
         SCAN_BLOCK_CONTAINERS = builder.comment(
                 "开启时扫描已加载区块内的方块容器，活物品无需开箱就能开始工作；容器多时开销较大。",
-                "关闭时只处理已打开、仍有工作，或通过活按钮单独开启的容器。",
+                "关闭时只处理已打开、仍有工作，或通过快捷键开启持续扫描的容器。",
                 "切换须重进存档或重启服务器后生效。")
             .translation("living_item.configuration.performance.scan_block_containers")
             .worldRestart()

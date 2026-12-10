@@ -459,6 +459,30 @@ class SophisticatedBackpackSourceTest {
     }
 
     @Test
+    @DisplayName("放置态顶层背包：逐槽解析只认存储槽并返回方块位置")
+    void slotResolver_placedTopLevelBackpack() {
+        BlockPos position = new BlockPos(3, 64, 5);
+        BackpackContainer menu = new BackpackContainer(
+            new BackpackContext.Block(BackpackWrapper.fromStack(livingBackpack()), position));
+        menu.appendSlot(new SlotItemHandler(new ItemStackHandler(9), 0, 0, 0));
+        menu.appendSlot(new Slot(new SimpleContainer(1), 0, 0, 0));
+        SophisticatedBackpackSource resolver = new SophisticatedBackpackSource();
+        Level level = mock(Level.class);
+
+        Slot storage = menu.slots.get(0);
+        assertTrue(menu.isStorageInventorySlot(storage.index));
+        assertEquals(List.of(position), resolver.resolve(menu, storage, level));
+
+        Slot playerSlot = menu.slots.get(1);
+        assertFalse(menu.isStorageInventorySlot(playerSlot.index));
+        assertEquals(List.of(), resolver.resolve(menu, playerSlot, level));
+
+        BackpackContainer itemMenu = menuOf(livingBackpack());
+        itemMenu.appendSlot(new SlotItemHandler(new ItemStackHandler(9), 0, 0, 0));
+        assertEquals(List.of(), resolver.resolve(itemMenu, itemMenu.slots.get(0), level));
+    }
+
+    @Test
     @DisplayName("外来菜单即使玩家只有一个活背包也不被认领")
     void contextOf_foreignMenuWithOneBackpack_returnsNull() {
         ItemStack stack = livingBackpack();

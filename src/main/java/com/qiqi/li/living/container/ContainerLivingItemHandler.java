@@ -698,7 +698,7 @@ public class ContainerLivingItemHandler {
             return processContext(context, level, observeWork);
         } catch (RuntimeException e) {
             FailureThrottle.report(contextKey(context), e);
-            return WorkResult.UNCONFIRMED;
+            return WorkResult.FAILED;
         }
     }
 
@@ -737,7 +737,20 @@ public class ContainerLivingItemHandler {
         processContext(context, level, false);
     }
 
-    enum WorkResult { WORKING, SETTLED, UNCONFIRMED }
+    enum WorkResult {
+        /** 成功处理并确认有活物品或持续工作。 */
+        WORKING,
+        /** 成功确认静息及必要收尾完成。 */
+        SETTLED,
+        /** 成功处理，只有收尾期间的槽位修订变化需要下一拍确认。 */
+        RECHECK,
+        /** 正常跳过 / 本拍结果已过期：去重、重入、缓存失效、宿主快照不匹配、上下文未成立。 */
+        UNCONFIRMED,
+        /** 仍有效的就绪宿主确实缺物品能力，或上下文报告零槽。 */
+        UNAVAILABLE,
+        /** 隔离捕获的运行时异常，或实际尝试中的取能力 / 解析 / 派发异常。 */
+        FAILED
+    }
 
     private static WorkResult processContext(TickableContainerContext context, Level level, boolean observeWork) {
         Set<TickableContainerContext> active = ACTIVE_CONTEXTS.get();
@@ -753,8 +766,12 @@ public class ContainerLivingItemHandler {
         long startNanos = System.nanoTime();
         String cacheKey = context.getCacheKey();
         ContainerEntry tickEntry = entry(context, cacheKey);
-        if (isInvalidated(tickEntry) || context.getSize() <= 0 || isInvalidated(tickEntry)) {
+        if (isInvalidated(tickEntry)) {
             return WorkResult.UNCONFIRMED;
+        }
+        if (context.getSize() <= 0) {
+            // 零槽按「不可用」计，但缓存已作废时只是本拍结果过期，不能算失败。
+            return isInvalidated(tickEntry) ? WorkResult.UNCONFIRMED : WorkResult.UNAVAILABLE;
         }
 
         // 监控使用不含维度前缀的稳定键。
@@ -851,13 +868,15 @@ public class ContainerLivingItemHandler {
         long flushSlotsEndNanos = System.nanoTime();
         PerfMetrics.recordPhase("flush_slots", flushSlotsEndNanos - stressEndNanos);
 
+        boolean recheck = false;
         if (observeWork && !hasWork) {
             // 收尾时可能新增持续工作；本模组写过槽则保留到下拍复检，不在此重扫。
-            hasWork = (tickEntry != null && tickEntry.revision != scannedRevision)
-                    || hasContinuousSelfSustainingWork(context);
+            boolean revisionChanged = tickEntry != null && tickEntry.revision != scannedRevision;
+            hasWork = hasContinuousSelfSustainingWork(context);
+            recheck = revisionChanged && !hasWork;
             if (discardInvalidatedScan(tickEntry, monitorKey)) return WorkResult.UNCONFIRMED;
         }
-        if (!hasWork && tickEntry != null) {
+        if (!hasWork && !recheck && tickEntry != null) {
             tickEntry.suffixSettled = true;
         }
 
@@ -867,6 +886,7 @@ public class ContainerLivingItemHandler {
             PerfMetrics.printReport();
         }
         if (isInvalidated(tickEntry)) return WorkResult.UNCONFIRMED;
+        if (recheck) return WorkResult.RECHECK;
         return hasWork ? WorkResult.WORKING : WorkResult.SETTLED;
     }
 
@@ -1089,7 +1109,16 @@ public class ContainerLivingItemHandler {
     static WorkResult processRegisteredAt(Level level, BlockPos pos, List<BlockEntity> hosts,
                                           IdentityHashMap<IItemHandler, Boolean> processedHandlers,
                                           Set<String> processedKeys) {
-        TickableContainerContext context = contextForDispatch(level, pos, null, processedHandlers, processedKeys);
+        IItemHandler handler;
+        try {
+            handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+        } catch (RuntimeException e) {
+            FailureThrottle.report("on_demand|" + pos.toShortString(), e);
+            return WorkResult.FAILED;
+        }
+        if (handler == null) return WorkResult.UNAVAILABLE;
+        TickableContainerContext context = contextForDispatch(level, pos, handler, processedHandlers, processedKeys);
+        // 传入了非空 handler ⇒ 这里的 null 只可能是同拍去重 / 战利品未开 / 上下文未成立。
         if (context == null) return WorkResult.UNCONFIRMED;
         var actualHosts = context.getDataHosts();
         if (actualHosts.size() != hosts.size()) return WorkResult.UNCONFIRMED;

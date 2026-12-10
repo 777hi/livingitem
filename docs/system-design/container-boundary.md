@@ -545,7 +545,9 @@ safe-by-construction 不改（逐条理由见 [TODO 物品传输](../TODO.md) §
   方块实体不是 `LidBlockEntity`、菜单槽 `container` 是共享 `emptyInventory`、BE 不是原版 `Container`
   ⇒ 活信标不开盖 / 按需调度不登记。把原版类型当判据会让它静默落到兜底 —— 功能看起来正常、实际不执行。
 - **现状**：活信标开盖已走 `LidOpeners`；按需调度走 `MenuSlotOwners.resolveBlockSlotOwners`
-  （只认结构化 + 注册逐槽解析器，不回落实体 / 菜单级位置）。剩余 `instanceof Container` 消费点按 I-C2 逐个回答。
+  （只认结构化 + 注册逐槽解析器，不回落实体 / 菜单级位置）。按需登记的支持矩阵与失败分类见
+  [基础设施 §方块容器按需调度](living-item-infrastructure.md#方块容器按需调度)。
+  剩余 `instanceof Container` 消费点按 I-C2 逐个回答。
 - **判据**：新增 / 修改容器相关路径时，检查每个 `instanceof` 失败分支是否有注册口兜底；
   守卫测试至少有一个「只实现能力面、不是原版类型」的假宿主。
 

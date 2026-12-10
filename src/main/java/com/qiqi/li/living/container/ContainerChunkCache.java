@@ -458,7 +458,7 @@ public class ContainerChunkCache {
     public String describeCacheStats(ServerLevel level) {
         int viewDistance = level.getServer().getPlayerList().getViewDistance();
         int baseline = (2 * viewDistance + 1) * (2 * viewDistance + 1);
-        return String.format("dim=%s 缓存区块=%d 可处理=%d loaded区块=%d 待重扫=%d（视距%d基准%d）",
+        String stats = String.format("dim=%s 缓存区块=%d 可处理=%d loaded区块=%d 待重扫=%d（视距%d基准%d）",
             level.dimension().location(),
             getCacheSize(level.dimension()),
             getProcessableChunks(level).size(),
@@ -466,5 +466,8 @@ public class ContainerChunkCache {
             pendingRescanCount(level.dimension()),
             viewDistance,
             baseline);
+        if (!onDemandMode.getAsBoolean()) return stats;
+        return stats + String.format(" 按需登记=%d（旧发现计数不适用）",
+            OnDemandBlockContainers.loadedEntryCount(level));
     }
 }

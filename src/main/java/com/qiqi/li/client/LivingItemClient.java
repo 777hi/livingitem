@@ -24,6 +24,7 @@ import com.qiqi.li.living.config.TlmClientConfig;
 import com.qiqi.li.living.config.ToolVisualConfig;
 import com.qiqi.li.living.util.WaxedCopperFamily;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -39,6 +40,7 @@ import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterItemDecorationsEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderTooltipEvent;
@@ -62,7 +64,13 @@ import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactori
 @EventBusSubscriber(modid = LivingItem.MOD_ID, value = Dist.CLIENT)
 public class LivingItemClient {
 
+    /** 持续扫描准心容器（默认不绑定，由玩家在控制里设置）。 */
+    public static final KeyMapping PIN_LOOKED_CONTAINER = new KeyMapping(
+        "key.livingitem.continuous_scan_container", org.lwjgl.glfw.GLFW.GLFW_KEY_UNKNOWN,
+        "key.categories.livingitem");
+
     public LivingItemClient(IEventBus modEventBus, ModContainer container) {
+        modEventBus.addListener((RegisterKeyMappingsEvent event) -> event.register(PIN_LOOKED_CONTAINER));
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         // 环动画参数：客户端本机视觉，Mod 菜单可改、保存后热重载（无软依赖，始终注册）
         container.registerConfig(ModConfig.Type.CLIENT, ToolVisualConfig.SPEC, ToolVisualConfig.FILE_NAME);
