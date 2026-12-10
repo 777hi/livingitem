@@ -2,7 +2,10 @@ package com.qiqi.li.client.gui;
 
 import com.mojang.logging.LogUtils;
 import com.qiqi.li.LivingItem;
+import com.qiqi.li.client.LivingItemClient;
 import com.qiqi.li.client.mixinsupport.MutableSpriteSpriteIconButton;
+import com.qiqi.li.network.ContainerPassiveScanQueryPacket;
+import com.qiqi.li.network.ContainerPassiveScanStatePacket;
 import com.qiqi.li.network.LivingTagPacket;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -39,8 +42,22 @@ public class LivingButton extends SpriteIconButton.CenteredIcon {
     private static final ResourceLocation SPRITE = LivingItem.id("living_button");
     private static final ResourceLocation HOVERED_SPRITE = LivingItem.id("living_button_hovered");
 
+    static {
+        ContainerPassiveScanStatePacket.registerClientReceiver(LivingButton::receiveScanState);
+    }
+
     private final AbstractContainerMenu menu;
     private final ContainerInfoSession containerInfo;
+    private final PassiveScanSession scan;
+
+    private static void receiveScanState(ContainerPassiveScanStatePacket packet) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!(mc.screen instanceof AbstractContainerScreen<?> screen)
+                || mc.player == null || screen.getMenu() != mc.player.containerMenu) return;
+        for (var child : screen.children()) {
+            if (child instanceof LivingButton button && button.menu == screen.getMenu()) button.scan.accept(packet);
+        }
+    }
 
     // ==================== 拖动改位置（2026-10-10，第二步） ====================
     // 规则：**光标空手**时按住左键拖动 ⇒ 移动按钮，松手写盘（按 Screen 类名分别记住）。
@@ -68,6 +85,7 @@ public class LivingButton extends SpriteIconButton.CenteredIcon {
         super(WIDTH, HEIGHT, ANNOTATION, SPRITE_WIDTH, SPRITE_HEIGHT, SPRITE, LivingButton::onPress, null);
         this.menu = menu;
         this.containerInfo = new ContainerInfoSession(menu.containerId);
+        this.scan = new PassiveScanSession(menu.containerId);
         // ⚠️ 应用保存的位置时**再夹一次**：拖动时的夹取只管当时那一次；
         // 之后缩小窗口 / 调大 GUI scale ⇒ 逻辑屏幕变小，而保存的偏移是相对 GUI 的
         // ⇒ 换算出的屏幕坐标可能落到屏外（按钮"消失"，2026-10-12 实测反馈）。
@@ -168,6 +186,8 @@ public class LivingButton extends SpriteIconButton.CenteredIcon {
         long now = Util.getMillis();
         var request = containerInfo.request(now, this.isHovered());
         if (request != null) PacketDistributor.sendToServer(request);
+        var scanQuery = scan.request(now, this.isHovered());
+        if (scanQuery != null) PacketDistributor.sendToServer(scanQuery);
 
         ((MutableSpriteSpriteIconButton) this).setSprite(this.isHovered() ? HOVERED_SPRITE : SPRITE);
         // 方向配置 HUD 可见时 → 按钮 tooltip 让位（信息已在 HUD 里，两个 tooltip 会重叠）
@@ -183,6 +203,18 @@ public class LivingButton extends SpriteIconButton.CenteredIcon {
     private Component buildTooltip() {
         MutableComponent tip = Component.empty()
             .append(Component.translatable("text.livingitem.living_button.tooltip"));
+        ContainerPassiveScanStatePacket scanState = scan.state();
+        if (scanState != null && scanState.onDemand()) {
+            tip.append("\n").append(Component.translatable(
+                "text.livingitem.living_button.passive_scan_hint",
+                LivingItemClient.PASSIVE_SCAN_CONTAINER.getTranslatedKeyMessage()));
+            String stateKey = !scanState.container()
+                ? "text.livingitem.living_button.passive_scan.unknown"
+                : scanState.passiveScan()
+                    ? "text.livingitem.living_button.passive_scan.on"
+                    : "text.livingitem.living_button.passive_scan.off";
+            tip.append("\n").append(Component.translatable(stateKey));
+        }
         ItemStack carried = menu.getCarried();
         if (!carried.isEmpty() && LivingItemManager.isLivingItem(carried)) {
             HasDirection dirFunc = null;

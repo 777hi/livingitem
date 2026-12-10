@@ -67,9 +67,12 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.properties.ChestType;
@@ -185,7 +188,7 @@ class OnDemandBlockContainersTest {
         assertEquals(Map.of(SOURCE_SLOT, Fluids.WATER.getFluidType()),
             host.chest().getData(WaterComponents.CONTAINER_FLUID_DATA).getGeneratedSources());
         assertTrue(chunk.records().getFirst().working());
-        assertFalse(chunk.records().getFirst().pinned());
+        assertFalse(chunk.records().getFirst().passiveScan());
         clearInvocations(host.handler());
         world.tick(demand);
         verify(host.handler(), atLeastOnce()).getStackInSlot(0);
@@ -238,7 +241,7 @@ class OnDemandBlockContainersTest {
         TestChunk chunk = world.loadChunkAt(POS);
         Host host = world.installChest(chunk, POS);
         OnDemandBlockContainers demand = newService();
-        assertEquals(Boolean.TRUE, demand.togglePinAt(world.level, POS));
+        assertEquals(Boolean.TRUE, demand.togglePassiveScanAt(world.level, POS));
         world.tick(demand);
         assertFalse(chunk.records().getFirst().working());
 
@@ -247,7 +250,7 @@ class OnDemandBlockContainersTest {
         host.chest().setItem(26, living);
         world.tick(demand);
         assertTrue(chunk.records().getFirst().working());
-        assertTrue(chunk.records().getFirst().pinned());
+        assertTrue(chunk.records().getFirst().passiveScan());
     }
 
     @Test
@@ -302,7 +305,7 @@ class OnDemandBlockContainersTest {
         TestChunk oldChunk = world.loadChunkAt(POS);
         Host oldHost = world.installChest(oldChunk, POS);
         OnDemandBlockContainers beforeReload = newService();
-        assertEquals(Boolean.TRUE, beforeReload.togglePinAt(world.level, POS));
+        assertEquals(Boolean.TRUE, beforeReload.togglePassiveScanAt(world.level, POS));
         var indexCodec = Registration.CODEC.listOf();
         var indexSnapshot = indexCodec.encodeStart(NbtOps.INSTANCE, oldChunk.records()).getOrThrow();
         var hostSnapshot = oldHost.chest().saveWithFullMetadata(RegistryAccess.EMPTY);
@@ -360,7 +363,7 @@ class OnDemandBlockContainersTest {
         Host left = world.installChest(leftChunk, leftChest, contents);
         Host right = world.installChest(rightChunk, rightChest, contents);
         OnDemandBlockContainers demand = newService();
-        assertEquals(Boolean.TRUE, demand.togglePinAt(world.level, leftPos));
+        assertEquals(Boolean.TRUE, demand.togglePassiveScanAt(world.level, leftPos));
         var saved = leftChunk.records().getFirst();
         assertEquals(List.of(leftPos, rightPos), saved.members().stream().map(Member::pos).toList());
         assertTrue(rightChunk.records().isEmpty());
@@ -446,13 +449,13 @@ class OnDemandBlockContainersTest {
         Host host = world.installChest(chunk, new ChestBlockEntity(POS, Blocks.CHEST.defaultBlockState()),
             new SimpleContainer(0));
         OnDemandBlockContainers demand = newService();
-        assertEquals(Boolean.TRUE, demand.togglePinAt(world.level, POS));
+        assertEquals(Boolean.TRUE, demand.togglePassiveScanAt(world.level, POS));
         clearInvocations(world.level);
 
         for (int i = 0; i < 400; i++) world.tick(demand);
         verify(world.level, times(8)).getCapability(Capabilities.ItemHandler.BLOCK, POS, null);
         assertFalse(chunk.records().isEmpty(), "pin 的条目停试后必须保留");
-        assertTrue(chunk.records().getFirst().pinned());
+        assertTrue(chunk.records().getFirst().passiveScan());
 
         clearInvocations(world.level);
         world.open(demand, host.chest());
@@ -518,18 +521,37 @@ class OnDemandBlockContainersTest {
     }
 
     @Test
+    void lookingAtContinuousScanReflectsPinnedState() {
+        World world = new World();
+        TestChunk chunk = world.loadChunkAt(POS);
+        world.installChest(chunk, POS);
+        OnDemandBlockContainers demand = newService();
+        when(world.player.getEyePosition()).thenReturn(new Vec3(0, 64, 0));
+        when(world.player.getLookAngle()).thenReturn(new Vec3(0, 0, 1));
+        when(world.player.blockInteractionRange()).thenReturn(5.0);
+        when(world.level.clip(any(ClipContext.class)))
+            .thenReturn(new BlockHitResult(new Vec3(POS.getX(), POS.getY(), POS.getZ()), Direction.UP, POS, false));
+
+        assertFalse(demand.isLookingAtPassiveScanInternal(world.player));
+        assertEquals(Boolean.TRUE, demand.togglePassiveScanAt(world.level, POS));
+        assertTrue(demand.isLookingAtPassiveScanInternal(world.player));
+        assertEquals(Boolean.FALSE, demand.togglePassiveScanAt(world.level, POS));
+        assertFalse(demand.isLookingAtPassiveScanInternal(world.player));
+    }
+
+    @Test
     void togglePinAtCreatesAndRemovesIdleEntry() {
         World world = new World();
         TestChunk chunk = world.loadChunkAt(POS);
         Host host = world.installChest(chunk, POS);
         OnDemandBlockContainers demand = newService();
 
-        assertEquals(Boolean.TRUE, demand.togglePinAt(world.level, POS));
-        assertTrue(chunk.records().getFirst().pinned());
+        assertEquals(Boolean.TRUE, demand.togglePassiveScanAt(world.level, POS));
+        assertTrue(chunk.records().getFirst().passiveScan());
         world.tick(demand);
         verify(host.handler(), atLeastOnce()).getStackInSlot(0);
 
-        assertEquals(Boolean.FALSE, demand.togglePinAt(world.level, POS));
+        assertEquals(Boolean.FALSE, demand.togglePassiveScanAt(world.level, POS));
         assertTrue(chunk.records().isEmpty(), "取消 pin 且无工作 / 查看者 ⇒ 移除登记");
     }
 
@@ -541,7 +563,7 @@ class OnDemandBlockContainersTest {
         OnDemandBlockContainers demand = newService();
         when(world.level.getCapability(eq(Capabilities.ItemHandler.BLOCK), eq(POS), any())).thenReturn(null);
 
-        assertNull(demand.togglePinAt(world.level, POS));
+        assertNull(demand.togglePassiveScanAt(world.level, POS));
         assertTrue(chunk.records().isEmpty());
     }
 

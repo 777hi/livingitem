@@ -32,7 +32,8 @@ src/test/java/com/qiqi/li/
 │   │   ├── ContainerInfoSessionTest.java  # ⚠️ 源码无类注释
 │   │   ├── ContainerInfoTooltipTest.java  # ⚠️ 源码无类注释
 │   │   ├── CreativeActivationSessionTest.java  # ⚠️ 源码无类注释
-│   │   └── LivingButtonLayoutTest.java  # 活按钮位置布局的纯逻辑守卫（2026-10-12）—— 覆盖「应用位置时的屏幕夹取」与「默认位分流」。
+│   │   ├── LivingButtonLayoutTest.java  # 活按钮位置布局的纯逻辑守卫（2026-10-12）—— 覆盖「应用位置时的屏幕夹取」与「默认位分流」。
+│   │   └── PassiveScanSessionTest.java  # 活按钮只读扫描状态的请求/回包配对（含首按不被哨兵挡住）。
 │   ├── icon/
 │   │   ├── DirectionalLivingModelTest.java  # ⚠️ 源码无类注释
 │   │   ├── LivingIconSpecTest.java  # ⚠️ 源码无类注释

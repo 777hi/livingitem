@@ -2,6 +2,8 @@ package com.qiqi.li.client.input;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,6 +47,16 @@ class LivingItemInputKeyMapTest {
                 Character.toUpperCase(LivingItemInputHandler.normalizeChar('\uFF57'))),
             () -> assertEquals('A', LivingItemInputHandler.normalizeChar('A')),
             () -> assertEquals('\u4E2D', LivingItemInputHandler.normalizeChar('\u4E2D'))
+        );
+    }
+
+    @Test
+    @DisplayName("持续扫描键去抖：首按可用，Long.MIN_VALUE 哨兵不能溢出成「永远是重复」")
+    void pinKeyDebounce() {
+        assertAll(
+            () -> assertTrue(LivingItemInputHandler.canSendPassiveScan(1000L, -1L)),
+            () -> assertFalse(LivingItemInputHandler.canSendPassiveScan(1000L, 900L)),
+            () -> assertTrue(LivingItemInputHandler.canSendPassiveScan(1200L, 900L))
         );
     }
 }

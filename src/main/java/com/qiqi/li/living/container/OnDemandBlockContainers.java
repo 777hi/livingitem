@@ -69,10 +69,11 @@ public final class OnDemandBlockContainers {
     }
 
     /** 只落盘常驻或已确认有工作的逻辑宿主；第一成员是规范锚点。 */
-    public record Registration(List<Member> members, boolean pinned, boolean working) {
+    public record Registration(List<Member> members, boolean passiveScan, boolean working) {
         public static final Codec<Registration> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Member.CODEC.listOf().fieldOf("members").forGetter(Registration::members),
-            Codec.BOOL.optionalFieldOf("pinned", false).forGetter(Registration::pinned),
+            // ⚠️ 存档键沿用 "pinned"（旧名），不随字段改名：老存档里的登记要能继续读出来。
+            Codec.BOOL.optionalFieldOf("pinned", false).forGetter(Registration::passiveScan),
             Codec.BOOL.optionalFieldOf("working", false).forGetter(Registration::working)
         ).apply(instance, Registration::new));
 
@@ -86,7 +87,7 @@ public final class OnDemandBlockContainers {
     private static final class Entry {
         final List<Member> members;
         final List<BlockPos> positions;
-        boolean pinned;
+        boolean passiveScan;
         boolean working;
         int viewers;
         List<Binding> bindings = List.of();
@@ -99,7 +100,7 @@ public final class OnDemandBlockContainers {
         Entry(Registration registration) {
             members = registration.members();
             positions = members.stream().map(Member::pos).toList();
-            pinned = registration.pinned();
+            passiveScan = registration.passiveScan();
             working = registration.working();
         }
 
@@ -108,7 +109,7 @@ public final class OnDemandBlockContainers {
         }
 
         Registration registration() {
-            return new Registration(members, pinned, working);
+            return new Registration(members, passiveScan, working);
         }
 
         void resetFailures() {
@@ -145,7 +146,7 @@ public final class OnDemandBlockContainers {
     private final Map<ResourceKey<Level>, WorldEntries> worlds = new HashMap<>();
     private final Map<UUID, View> views = new HashMap<>();
     /** 快捷键 toggle 的限频：玩家 → 上次成功处理的 gameTime。 */
-    private final Map<UUID, Long> lastPinAt = new HashMap<>();
+    private final Map<UUID, Long> lastPassiveScanAt = new HashMap<>();
 
     private final Supplier<AttachmentType<UUID>> hostIds;
     private final Supplier<AttachmentType<List<Registration>>> registrations;
@@ -180,7 +181,7 @@ public final class OnDemandBlockContainers {
     void clear() {
         views.clear();
         worlds.clear();
-        lastPinAt.clear();
+        lastPassiveScanAt.clear();
     }
 
     /** 只读区块自有的登记索引；加载事件中不查询世界、BE 或能力。 */
@@ -204,7 +205,7 @@ public final class OnDemandBlockContainers {
 
         // 无落盘记录的查看／关箱复检，可以等本次开服期间的下一次加载。
         List<Registration> probes = bucket.entries().values().stream()
-            .filter(entry -> !entry.pinned && !entry.working).map(Entry::registration).toList();
+            .filter(entry -> !entry.passiveScan && !entry.working).map(Entry::registration).toList();
         if (!probes.isEmpty()) state.pendingProbes.put(pos, probes);
     }
 
@@ -281,59 +282,90 @@ public final class OnDemandBlockContainers {
     }
 
     /**
-     * 快捷键入口：用服务端准心射线捕获方块容器，切换「持续扫描」。
+     * 快捷键入口：用服务端准心射线捕获方块容器，切换「被动扫描」。
      *
      * <p>客户端只发请求、不发坐标；射线、能力面、交互距离全部在服务端判定。</p>
      */
-    public static void togglePinLookedAt(ServerPlayer player) {
-        getInstance().togglePinLookedAtInternal(player);
+    public static void togglePassiveScanLookedAt(ServerPlayer player) {
+        getInstance().togglePassiveScanLookedAtInternal(player);
     }
 
-    private void togglePinLookedAtInternal(ServerPlayer player) {
+    private void togglePassiveScanLookedAtInternal(ServerPlayer player) {
         if (player.isSpectator()) {
-            message(player, "message.livingitem.continuous_scan.not_allowed");
+            message(player, "message.livingitem.passive_scan.not_allowed");
             return;
         }
         ServerLevel level = player.serverLevel();
         long now = level.getGameTime();
-        Long last = lastPinAt.get(player.getUUID());
+        Long last = lastPassiveScanAt.get(player.getUUID());
         if (last != null && now - last < 5) return;   // 连按限频
-        lastPinAt.put(player.getUUID(), now);
+        lastPassiveScanAt.put(player.getUUID(), now);
 
-        Vec3 eye = player.getEyePosition();
-        Vec3 end = eye.add(player.getLookAngle().scale(player.blockInteractionRange()));
-        BlockHitResult hit = level.clip(new ClipContext(eye, end,
-            ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
-        if (hit.getType() != HitResult.Type.BLOCK) {
-            message(player, "message.livingitem.continuous_scan.none");
+        BlockHitResult hit = lookedAtBlock(player);
+        if (hit == null || hit.getType() != HitResult.Type.BLOCK) {
+            message(player, "message.livingitem.passive_scan.none");
             return;
         }
         BlockPos pos = hit.getBlockPos();
         if (level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null) == null) {
-            message(player, "message.livingitem.continuous_scan.not_container");
+            message(player, "message.livingitem.passive_scan.not_container");
             return;
         }
         if (!player.canInteractWithBlock(pos, 1.0) || !level.mayInteract(player, pos)) {
-            message(player, "message.livingitem.continuous_scan.not_allowed");
+            message(player, "message.livingitem.passive_scan.not_allowed");
             return;
         }
-        Boolean pinned = togglePinAt(level, pos);
-        if (pinned == null) {
-            message(player, "message.livingitem.continuous_scan.not_container");
+        Boolean passiveScan = togglePassiveScanAt(level, pos);
+        if (passiveScan == null) {
+            message(player, "message.livingitem.passive_scan.not_container");
             return;
         }
         player.displayClientMessage(Component.translatable(
-            pinned ? "message.livingitem.continuous_scan.on" : "message.livingitem.continuous_scan.off",
+            passiveScan ? "message.livingitem.passive_scan.on" : "message.livingitem.passive_scan.off",
             level.getBlockState(pos).getBlock().getName()), true);
     }
 
+    /** 服务端准心射线；null = 射线未命中方块。 */
+    @Nullable
+    public static BlockHitResult lookedAtBlock(ServerPlayer player) {
+        Vec3 eye = player.getEyePosition();
+        Vec3 end = eye.add(player.getLookAngle().scale(player.blockInteractionRange()));
+        return player.serverLevel().clip(new ClipContext(eye, end,
+            ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+    }
+
+    /** 准心方块是否处于被动扫描；无登记 / 未加载 / 非容器均返回 false。只读，不写附件。 */
+    public static boolean isLookingAtPassiveScan(ServerPlayer player) {
+        return getInstance().isLookingAtPassiveScanInternal(player);
+    }
+
+    /** 包级可见供单测直接驱动，避免静态实例与测试实例不一致。 */
+    boolean isLookingAtPassiveScanInternal(ServerPlayer player) {
+        BlockHitResult hit = lookedAtBlock(player);
+        if (hit == null || hit.getType() != HitResult.Type.BLOCK) return false;
+        BlockPos hitPos = hit.getBlockPos();
+        ServerLevel level = player.serverLevel();
+        if (!level.hasChunkAt(hitPos)
+                || level.getCapability(Capabilities.ItemHandler.BLOCK, hitPos, null) == null) return false;
+        List<BlockPos> halves = DoubleChestPositions.find(level, hitPos);
+        BlockPos anchor = halves.isEmpty() ? hitPos : halves.getFirst();
+        if (!level.hasChunkAt(anchor)) return false;
+        LevelChunk chunk = chunkNow(level, new ChunkPos(anchor));
+        if (chunk == null) return false;
+        WorldEntries state = worlds.get(level.dimension());
+        if (state == null) return false;
+        Bucket bucket = state.loaded.get(chunk.getPos());
+        Entry entry = bucket == null ? null : bucket.entries().get(anchor);
+        return entry != null && entry.passiveScan;
+    }
+
     /**
-     * 切换一个方块容器的持续扫描；返回新状态，无法作为方块容器登记时返回 {@code null}。
+     * 切换一个方块容器的被动扫描；返回新状态，无法作为方块容器登记时返回 {@code null}。
      *
      * <p>包级可见供单测直接驱动（射线本身靠游戏内验证）。</p>
      */
     @Nullable
-    Boolean togglePinAt(ServerLevel level, BlockPos hitPos) {
+    Boolean togglePassiveScanAt(ServerLevel level, BlockPos hitPos) {
         List<BlockPos> halves = DoubleChestPositions.find(level, hitPos);
         List<BlockPos> positions = halves.isEmpty() ? List.of(hitPos) : halves;
         List<BlockEntity> hosts = new ArrayList<>(positions.size());
@@ -364,14 +396,14 @@ public final class OnDemandBlockContainers {
             save(bucket, entry);
             return true;
         }
-        entry.pinned = !entry.pinned;
+        entry.passiveScan = !entry.passiveScan;
         entry.resetFailures();
         save(bucket, entry);
-        if (!entry.pinned && !entry.working && entry.viewers == 0) {
+        if (!entry.passiveScan && !entry.working && entry.viewers == 0) {
             bucket.entries().remove(anchor, entry);
             writeRegistration(chunk, anchor, null);
         }
-        return entry.pinned;
+        return entry.passiveScan;
     }
 
     private static void message(ServerPlayer player, String key) {
@@ -457,7 +489,7 @@ public final class OnDemandBlockContainers {
             case SETTLED -> {
                 entry.resetFailures();
                 updateWorking(bucket, entry, false);
-                if (!entry.working && !entry.pinned && entry.viewers == 0) {
+                if (!entry.working && !entry.passiveScan && entry.viewers == 0) {
                     bucket.entries().remove(entry.anchor(), entry);
                 }
             }
@@ -468,7 +500,7 @@ public final class OnDemandBlockContainers {
             case UNAVAILABLE, FAILED -> {
                 entry.recordFailure(gameTime);
                 // 停试后无人查看、没有已确认工作、也没 pin ⇒ 不再保留这条无效登记。
-                if (entry.stopped() && !entry.pinned && !entry.working && entry.viewers == 0) {
+                if (entry.stopped() && !entry.passiveScan && !entry.working && entry.viewers == 0) {
                     discard(bucket, entry);
                 }
             }
@@ -561,7 +593,7 @@ public final class OnDemandBlockContainers {
     }
 
     private void save(Bucket bucket, Entry entry) {
-        writeRegistration(bucket.chunk(), entry.anchor(), entry.working || entry.pinned ? entry.registration() : null);
+        writeRegistration(bucket.chunk(), entry.anchor(), entry.working || entry.passiveScan ? entry.registration() : null);
     }
 
     private void writeRegistration(LevelChunk chunk, BlockPos anchor, @Nullable Registration registration) {

@@ -714,9 +714,15 @@ public class LivingItem {
         registrar.playToClient(com.qiqi.li.network.ContainerMenuInfoPacket.TYPE,
             com.qiqi.li.network.ContainerMenuInfoPacket.STREAM_CODEC,
             com.qiqi.li.network.ContainerMenuInfoPacket::handle);
-        registrar.playToServer(com.qiqi.li.network.ContainerPinLookPacket.TYPE,
-            com.qiqi.li.network.ContainerPinLookPacket.STREAM_CODEC,
-            com.qiqi.li.network.ContainerPinLookPacket::handle);
+        registrar.playToServer(com.qiqi.li.network.ContainerPassiveScanTogglePacket.TYPE,
+            com.qiqi.li.network.ContainerPassiveScanTogglePacket.STREAM_CODEC,
+            com.qiqi.li.network.ContainerPassiveScanTogglePacket::handle);
+        registrar.playToServer(com.qiqi.li.network.ContainerPassiveScanQueryPacket.TYPE,
+            com.qiqi.li.network.ContainerPassiveScanQueryPacket.STREAM_CODEC,
+            com.qiqi.li.network.ContainerPassiveScanQueryPacket::handle);
+        registrar.playToClient(com.qiqi.li.network.ContainerPassiveScanStatePacket.TYPE,
+            com.qiqi.li.network.ContainerPassiveScanStatePacket.STREAM_CODEC,
+            com.qiqi.li.network.ContainerPassiveScanStatePacket::handle);
         registrar.playToClient(CarriedUpdatePacket.TYPE, CarriedUpdatePacket.STREAM_CODEC, CarriedUpdatePacket::handle);
         registrar.playToClient(EnderChannelSyncPacket.TYPE, EnderChannelSyncPacket.STREAM_CODEC, EnderChannelSyncPacket::handle);
         registrar.playToClient(LivingMapMetadataPacket.TYPE, LivingMapMetadataPacket.STREAM_CODEC, LivingMapMetadataPacket::handle);

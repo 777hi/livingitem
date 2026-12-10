@@ -64,13 +64,17 @@ import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactori
 @EventBusSubscriber(modid = LivingItem.MOD_ID, value = Dist.CLIENT)
 public class LivingItemClient {
 
-    /** 持续扫描准心容器（默认不绑定，由玩家在控制里设置）。 */
-    public static final KeyMapping PIN_LOOKED_CONTAINER = new KeyMapping(
-        "key.livingitem.continuous_scan_container", org.lwjgl.glfw.GLFW.GLFW_KEY_UNKNOWN,
+    /** 被动扫描准心容器（默认不绑定，由玩家在控制里设置）。 */
+    public static final KeyMapping PASSIVE_SCAN_CONTAINER = new KeyMapping(
+        "key.livingitem.passive_scan_container", org.lwjgl.glfw.GLFW.GLFW_KEY_UNKNOWN,
         "key.categories.livingitem");
 
+    private static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
+        event.register(PASSIVE_SCAN_CONTAINER);
+    }
+
     public LivingItemClient(IEventBus modEventBus, ModContainer container) {
-        modEventBus.addListener((RegisterKeyMappingsEvent event) -> event.register(PIN_LOOKED_CONTAINER));
+        modEventBus.addListener(LivingItemClient::onRegisterKeyMappings);
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         // 环动画参数：客户端本机视觉，Mod 菜单可改、保存后热重载（无软依赖，始终注册）
         container.registerConfig(ModConfig.Type.CLIENT, ToolVisualConfig.SPEC, ToolVisualConfig.FILE_NAME);

@@ -17,7 +17,9 @@
 
 ## 2026-12-10
 
-- 🔧 **主动扫描改为准心快捷键** —— 活按钮右键开关与 `ContainerDemandQuery/Pin/State` 协议整套退役；新增「持续扫描准心容器」快捷键（默认不绑定），服务端用玩家视线射线定位方块、验证能力面与交互距离，双箱展开两半，动作栏反馈；`OnDemandBlockContainers` 增加 `togglePinAt`。活按钮只保留左键活化 / 拖动。
+- 🐛 **活按钮扫描提示按配置显示 + 显示当前容器状态** —— 悬停活按钮仅在「主动扫描方块容器」关闭时显示被动扫描快捷键与当前准心容器的被动扫描状态；新增只读状态查询（服务端视线射线 + 布尔回包），1 秒刷新 / 5 秒超时 / 只接本菜单最新请求。配置文案改用「主动扫描 / 被动扫描」对照，说明关闭后只被动扫描玩家打开过且含活物品的容器。
+- 🐛 **被动扫描快捷键首按无效修复** —— 去抖初值 `Long.MIN_VALUE` 让 `now - last` 溢出成负数，每次按键都被判为自动重复、在发包前被丢弃（按钮提示正常但按键无反应）；初值改为 `-1L`，补 `pinKeyDebounce` 守卫测试。
+- 🔧 **主动扫描改为准心快捷键** —— 活按钮右键开关与 `ContainerDemandQuery/Pin/State` 协议整套退役；新增「被动扫描准心容器」快捷键（默认不绑定），服务端用玩家视线射线定位方块、验证能力面与交互距离，双箱展开两半，动作栏反馈；`OnDemandBlockContainers` 增加 `togglePassiveScanAt`。活按钮只保留左键活化 / 拖动。
 - 🐛 **精妙存储等模组容器可用活按钮单独开启主动扫描** —— `canPinDemandMenu` 原先要求菜单 / BE 类型都在 `minecraft` 命名空间且宿主实现原版 `Container`，精妙存储箱子被挡在 `canPin=false`（右键活按钮无反应、tooltip 只显示只读状态）。改为能力面 + 交互校验：`ItemHandler.BLOCK` 非空、非旁观者、`canInteractWithBlock` / `mayInteract` 通过；原版容器仍过 `Container#stillValid`。开箱登记路径不再顺带算 pin（`resolveDemandMenu(..., false)`），避免多一次能力查询。`ContainerContextsDemandMenuTest` 补「非原版宿主可 pin」断言。
 - 🐛 **按需调度失败退避与结果分类** —— `WorkResult` 拆为 `WORKING/SETTLED/RECHECK/UNCONFIRMED/UNAVAILABLE/FAILED`：只有缺能力、零槽、隔离异常计入失败，去重 / 重入 / 缓存失效 / 宿主快照不匹配 / 战利品未开只算正常跳过；已登记条目按 4/8/16/32/64/64/64 tick 退避，第 8 次停试，停试后未 pin、无已确认工作、无人查看的条目丢弃；查看变化、重绑、成功、pin 切换复位；派发结果用代次校验，避免过期结果覆盖复位。
 - 🐛 **按需登记：旁观开箱不登记、revision-only 不落盘** —— `open` 在写宿主 UUID 前跳过旁观者；`processContextOnce` 只有确认活物品 / 持续工作才报 `WORKING`，仅槽位修订变化报 `RECHECK`（不写 `working=true`、不设静息、下一拍确认）。

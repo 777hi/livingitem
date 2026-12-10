@@ -27,12 +27,13 @@ import com.qiqi.li.living.model.SlotMapping;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import com.qiqi.li.LivingItem;
 import com.qiqi.li.client.LivingItemClient;
-import com.qiqi.li.network.ContainerPinLookPacket;
+import com.qiqi.li.network.ContainerPassiveScanTogglePacket;
 import com.qiqi.li.network.HopperDirectionPacket;
 import com.qiqi.li.network.SlotDirectionPacket;
 import com.qiqi.li.network.ToolMemoryClearPacket;
@@ -101,9 +102,9 @@ public class LivingItemInputHandler {
     /** 同一方向键两次有效按下的最小间隔（毫秒）—— 低于此值视为自动重复。 */
     private static final long KEY_REPEAT_MS = 250L;
 
-    /** 准心固定键的去抖：InputEvent 与 ScreenEvent 可能同一次按下都触发。 */
-    private static long lastPinKeyAt = Long.MIN_VALUE;
-    private static final long PIN_KEY_DEBOUNCE_MS = 250L;
+    /** 准心被动扫描键的去抖：InputEvent / ScreenEvent / 轮询三条通道共享。 */
+    private static long lastPassiveScanKeyAt = -1L;   // ⚠️ 不能用 Long.MIN_VALUE：now - MIN 溢出成负数 ⇒ 首按恒被判为重复
+    private static final long PASSIVE_SCAN_DEBOUNCE_MS = 250L;
 
     /**
      * 断开连接时清空活地图元数据缓存，避免切换存档/服务器后残留旧 mapId 的中心坐标。
@@ -213,31 +214,50 @@ public class LivingItemInputHandler {
         pendingCharAt = now;
     }
 
-    /** 准心持续扫描键：世界与容器界面都可用；服务端自己射线定位，客户端只发请求。 */
+    /** 准心被动扫描键：世界与容器界面都可用；服务端自己射线定位，客户端只发请求。 */
     @SubscribeEvent
     public static void onPinKey(InputEvent.Key event) {
         if (event.getAction() != GLFW.GLFW_PRESS) return;
-        if (!LivingItemClient.PIN_LOOKED_CONTAINER.matches(event.getKey(), event.getScanCode())) return;
-        trySendPinLookRequest();
+        if (!LivingItemClient.PASSIVE_SCAN_CONTAINER.matches(event.getKey(), event.getScanCode())) return;
+        trySendPassiveScanRequest();
+    }
+
+    /**
+     * 第三条通道：世界内 vanilla 键位由 {@code KeyMapping.click} 消费，不依赖 Raw Input 事件时序。
+     * 与 InputEvent / ScreenEvent 共享去抖，同一次按下只会发一个请求。
+     */
+    @SubscribeEvent
+    public static void onPinKeyPolling(ClientTickEvent.Post event) {
+        if (Minecraft.getInstance().level == null) return;
+        while (LivingItemClient.PASSIVE_SCAN_CONTAINER.consumeClick()) {
+            trySendPassiveScanRequest();
+        }
     }
 
     /** GUI 内 InputEvent 不触发时的兜底；与 InputEvent 共享去抖，不会双发。 */
     @SubscribeEvent
     public static void onPinKeyInScreen(ScreenEvent.KeyPressed.Pre event) {
-        if (!LivingItemClient.PIN_LOOKED_CONTAINER.matches(event.getKeyCode(), event.getScanCode())) return;
-        if (trySendPinLookRequest()) event.setCanceled(true);
+        if (!LivingItemClient.PASSIVE_SCAN_CONTAINER.matches(event.getKeyCode(), event.getScanCode())) return;
+        if (trySendPassiveScanRequest()) event.setCanceled(true);
     }
 
-    private static boolean trySendPinLookRequest() {
+    private static boolean trySendPassiveScanRequest() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.getConnection() == null) return false;
         if (mc.screen != null && !(mc.screen instanceof AbstractContainerScreen<?>)) return false;
         if (mc.screen != null && mc.screen.getFocused() instanceof EditBox) return false;
         long now = Util.getMillis();
-        if (now - lastPinKeyAt < PIN_KEY_DEBOUNCE_MS) return false;
-        lastPinKeyAt = now;
-        PacketDistributor.sendToServer(ContainerPinLookPacket.INSTANCE);
+        if (!canSendPassiveScan(now, lastPassiveScanKeyAt)) return false;
+        lastPassiveScanKeyAt = now;
+        LOGGER.debug("[LivingItem] 被动扫描快捷键发包 menu={}",
+            mc.screen == null ? "world" : mc.screen.getClass().getSimpleName());
+        PacketDistributor.sendToServer(ContainerPassiveScanTogglePacket.INSTANCE);
         return true;
+    }
+
+    /** 包级可见供单测钉住「首按不被 Long.MIN_VALUE 溢出挡掉」。 */
+    static boolean canSendPassiveScan(long now, long last) {
+        return now - last >= PASSIVE_SCAN_DEBOUNCE_MS;
     }
 
     /**

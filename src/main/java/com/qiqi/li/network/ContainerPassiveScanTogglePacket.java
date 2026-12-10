@@ -10,15 +10,15 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
- * 快捷键「持续扫描准心容器」请求 —— 空载荷；服务端自己用准心射线定位方块。
+ * 快捷键「被动扫描准心容器」请求 —— 空载荷；服务端自己用准心射线定位方块。
  *
  * <p>客户端不发坐标：位置、能力面、交互距离全部由服务端判定（不信任客户端坐标）。</p>
  */
-public record ContainerPinLookPacket() implements CustomPacketPayload {
-    public static final ContainerPinLookPacket INSTANCE = new ContainerPinLookPacket();
+public record ContainerPassiveScanTogglePacket() implements CustomPacketPayload {
+    public static final ContainerPassiveScanTogglePacket INSTANCE = new ContainerPassiveScanTogglePacket();
     public static final ResourceLocation ID = LivingItem.id("container_pin_look");
-    public static final Type<ContainerPinLookPacket> TYPE = new Type<>(ID);
-    public static final StreamCodec<FriendlyByteBuf, ContainerPinLookPacket> STREAM_CODEC =
+    public static final Type<ContainerPassiveScanTogglePacket> TYPE = new Type<>(ID);
+    public static final StreamCodec<FriendlyByteBuf, ContainerPassiveScanTogglePacket> STREAM_CODEC =
         StreamCodec.of((buf, packet) -> { }, buf -> INSTANCE);
 
     @Override
@@ -26,10 +26,10 @@ public record ContainerPinLookPacket() implements CustomPacketPayload {
         return TYPE;
     }
 
-    public static void handle(ContainerPinLookPacket packet, IPayloadContext context) {
+    public static void handle(ContainerPassiveScanTogglePacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player) {
-                OnDemandBlockContainers.togglePinLookedAt(player);
+                OnDemandBlockContainers.togglePassiveScanLookedAt(player);
             }
         });
     }
