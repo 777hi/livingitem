@@ -216,7 +216,7 @@ public class LivingItemInputHandler {
 
     /** 准心被动扫描键：世界与容器界面都可用；服务端自己射线定位，客户端只发请求。 */
     @SubscribeEvent
-    public static void onPinKey(InputEvent.Key event) {
+    public static void onPassiveScanKey(InputEvent.Key event) {
         if (event.getAction() != GLFW.GLFW_PRESS) return;
         if (!LivingItemClient.PASSIVE_SCAN_CONTAINER.matches(event.getKey(), event.getScanCode())) return;
         trySendPassiveScanRequest();
@@ -227,7 +227,7 @@ public class LivingItemInputHandler {
      * 与 InputEvent / ScreenEvent 共享去抖，同一次按下只会发一个请求。
      */
     @SubscribeEvent
-    public static void onPinKeyPolling(ClientTickEvent.Post event) {
+    public static void onPassiveScanKeyPolling(ClientTickEvent.Post event) {
         if (Minecraft.getInstance().level == null) return;
         while (LivingItemClient.PASSIVE_SCAN_CONTAINER.consumeClick()) {
             trySendPassiveScanRequest();
@@ -236,7 +236,7 @@ public class LivingItemInputHandler {
 
     /** GUI 内 InputEvent 不触发时的兜底；与 InputEvent 共享去抖，不会双发。 */
     @SubscribeEvent
-    public static void onPinKeyInScreen(ScreenEvent.KeyPressed.Pre event) {
+    public static void onPassiveScanKeyInScreen(ScreenEvent.KeyPressed.Pre event) {
         if (!LivingItemClient.PASSIVE_SCAN_CONTAINER.matches(event.getKeyCode(), event.getScanCode())) return;
         if (trySendPassiveScanRequest()) event.setCanceled(true);
     }

@@ -63,7 +63,7 @@
 | `FluidClientCacheCleanup` | `onLoggingOut`(`LoggingOut`) |
 | `LivingContainerOverlaySubscriber` | `onRenderForeground`(`Foreground`) |
 | `LivingItemClient` | `onBakingCompleted`(`BakingCompleted`) `onClientLoggingOut`(`LoggingOut`) `onClientLogin`(`LoggingIn`) `onClientSetup`(`FMLClientSetupEvent`) `onGatherTooltipComponents`(`GatherComponents`) `onModifyBakingResult`(`ModifyBakingResult`) `onRegisterAdditionalModels`(`RegisterAdditional`) `onRegisterItemDecorations`(`RegisterItemDecorationsEvent`) `onRegisterTooltipComponentFactories`(`RegisterClientTooltipComponentFactoriesEvent`) `onRenderLevelStage`(`RenderLevelStageEvent`) `onSaplingDataMapsUpdated`(`DataMapsUpdatedEvent`) |
-| `LivingItemInputHandler` | `onCharTyped`(`Pre`) `onClientLoggingOut`(`LoggingOut`) `onKeyPressed`(`Pre`) `onLeftClickEmpty`(`LeftClickEmpty`) `onLevelTick`(`Post`) `onMouseDragged`(`Pre`) `onPinKeyInScreen`(`Pre`) `onPinKeyPolling`(`Post`) `onPinKey`(`Key`) `onScreenClosing`(`Closing`) |
+| `LivingItemInputHandler` | `onCharTyped`(`Pre`) `onClientLoggingOut`(`LoggingOut`) `onKeyPressed`(`Pre`) `onLeftClickEmpty`(`LeftClickEmpty`) `onLevelTick`(`Post`) `onMouseDragged`(`Pre`) `onPassiveScanKeyInScreen`(`Pre`) `onPassiveScanKeyPolling`(`Post`) `onPassiveScanKey`(`Key`) `onScreenClosing`(`Closing`) |
 | `LivingItemTooltip` | `onItemTooltip`(`ItemTooltipEvent`) |
 | `LivingSoulSlabSlotPreview` | `onClientSetup`(`FMLClientSetupEvent`) `onRegisterReloadListeners`(`RegisterClientReloadListenersEvent`) |
 

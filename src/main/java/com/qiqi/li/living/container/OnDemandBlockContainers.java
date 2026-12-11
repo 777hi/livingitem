@@ -72,8 +72,7 @@ public final class OnDemandBlockContainers {
     public record Registration(List<Member> members, boolean passiveScan, boolean working) {
         public static final Codec<Registration> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Member.CODEC.listOf().fieldOf("members").forGetter(Registration::members),
-            // ⚠️ 存档键沿用 "pinned"（旧名），不随字段改名：老存档里的登记要能继续读出来。
-            Codec.BOOL.optionalFieldOf("pinned", false).forGetter(Registration::passiveScan),
+            Codec.BOOL.optionalFieldOf("passive_scan", false).forGetter(Registration::passiveScan),
             Codec.BOOL.optionalFieldOf("working", false).forGetter(Registration::working)
         ).apply(instance, Registration::new));
 

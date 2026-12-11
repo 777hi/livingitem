@@ -4,8 +4,39 @@
 # 失败时逐项打印「下一步」；基线更新（--update-baseline）必须是有意识的架构决策。
 set -u
 
-PY=python
-command -v "$PY" >/dev/null 2>&1 || PY=python3
+# ⚠️ 解释器探测只看「能不能真跑」，不能只看 command -v：
+# Windows 上 `python` 常是应用商店的应用执行别名（文件存在但一跑就报
+# "Python was not found" 并非零退出）⇒ 用它会让七道门禁全部误判为失败。
+# 顺序：$PYTHON 环境变量 → python3 → python → py -3（Windows 启动器）。
+PY_PROG=""
+PY_EXTRA=""
+
+probe_python() {
+  # $1 = 解释器程序名，$2... = 附加参数（如 py -3 的 "-3"）
+  prog="$1"; shift
+  if "$prog" "$@" -c "import sys" >/dev/null 2>&1; then
+    PY_PROG="$prog"
+    PY_EXTRA="$*"
+    return 0
+  fi
+  return 1
+}
+
+if [ -n "${PYTHON:-}" ]; then
+  if ! probe_python "$PYTHON"; then
+    echo "[pre-commit] PYTHON=$PYTHON 不是可用的 Python 3 解释器" >&2
+    exit 1
+  fi
+elif probe_python python3; then
+  :
+elif probe_python python; then
+  :
+elif probe_python py -3; then
+  :
+else
+  echo "[pre-commit] 找不到可用的 Python 3：装好后确保 python / python3 / py -3 之一可用，或用 PYTHON 环境变量指定。" >&2
+  exit 1
+fi
 
 fail=0
 failed=""
@@ -15,7 +46,7 @@ run_gate() {
   script=$2
   hint=$3
   echo "[pre-commit] $label"
-  if "$PY" "$script"; then
+  if "$PY_PROG" $PY_EXTRA "$script"; then
     return 0
   fi
   fail=1

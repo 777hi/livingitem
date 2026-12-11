@@ -52,6 +52,7 @@ import com.qiqi.li.living.domain.water.WaterComponents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
@@ -160,7 +161,7 @@ class OnDemandBlockContainersTest {
 
         host.chest().setItem(0, ItemStack.EMPTY);
         world.tick(demand);
-        assertTrue(chunk.records().isEmpty(), "The first successful idle tick must remove unpinned work");
+        assertTrue(chunk.records().isEmpty(), "The first successful idle tick must remove idle work");
         clearInvocations(world.level, chunk.levelChunk, host.handler());
         world.tick(demand);
         verifyNoInteractions(chunk.levelChunk, host.handler());
@@ -236,7 +237,7 @@ class OnDemandBlockContainersTest {
     }
 
     @Test
-    void pinnedEmptyChestStartsWhenAutomationInsertsTheFirstLivingItem() {
+    void passiveScanEmptyChestStartsWhenAutomationInsertsTheFirstLivingItem() {
         World world = new World();
         TestChunk chunk = world.loadChunkAt(POS);
         Host host = world.installChest(chunk, POS);
@@ -443,7 +444,7 @@ class OnDemandBlockContainersTest {
     }
 
     @Test
-    void zeroSlotsBacksOffAndPinToggleResets() {
+    void zeroSlotsBacksOffAndPassiveScanToggleResets() {
         World world = new World();
         TestChunk chunk = world.loadChunkAt(POS);
         Host host = world.installChest(chunk, new ChestBlockEntity(POS, Blocks.CHEST.defaultBlockState()),
@@ -521,7 +522,7 @@ class OnDemandBlockContainersTest {
     }
 
     @Test
-    void lookingAtContinuousScanReflectsPinnedState() {
+    void lookingAtPassiveScanReflectsState() {
         World world = new World();
         TestChunk chunk = world.loadChunkAt(POS);
         world.installChest(chunk, POS);
@@ -540,7 +541,17 @@ class OnDemandBlockContainersTest {
     }
 
     @Test
-    void togglePinAtCreatesAndRemovesIdleEntry() {
+    void registrationStoresPassiveScanUnderItsOwnKey() {
+        var registration = new Registration(List.of(new Member(POS, new UUID(1, 2))), true, false);
+        var tag = (CompoundTag) Registration.CODEC.encodeStart(NbtOps.INSTANCE, registration).getOrThrow();
+
+        assertTrue(tag.contains("passive_scan"));
+        assertFalse(tag.contains("pinned"), "存档键随字段改名，不保留旧键");
+        assertTrue(tag.getBoolean("passive_scan"));
+    }
+
+    @Test
+    void togglePassiveScanAtCreatesAndRemovesIdleEntry() {
         World world = new World();
         TestChunk chunk = world.loadChunkAt(POS);
         Host host = world.installChest(chunk, POS);
@@ -556,7 +567,7 @@ class OnDemandBlockContainersTest {
     }
 
     @Test
-    void togglePinAtRejectsBlockWithoutItemHandler() {
+    void togglePassiveScanAtRejectsBlockWithoutItemHandler() {
         World world = new World();
         TestChunk chunk = world.loadChunkAt(POS);
         world.installChest(chunk, POS);

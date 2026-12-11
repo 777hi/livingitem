@@ -307,6 +307,12 @@
 python tools/doc_check.py        # 退出码 0 = 通过
 ```
 
+> 🪟 **Windows 上 `python` 可能不是解释器**：Microsoft Store 的应用执行别名（`WindowsApps\python.exe`）
+> **文件存在但一跑就报「Python was not found」并非零退出** ⇒ 只看「命令存在」会误判。
+> 仓库内 [pre-commit](../.githooks/pre-commit) 因此**实际执行一次探测**，顺序为
+> `$PYTHON` 环境变量 → `python3` → `python` → `py -3`（Windows 启动器）；
+> 手跑脚本时同理用 `py -3 tools/xxx.py`，或设 `PYTHON` 指向真实解释器。
+
 | 检查 | 说明 |
 |---|---|
 | 1. 路径真实性 | 文档里的相对链接 / `file://` 链接 / `docs/…`·`src/…` 提及是否真实存在（**归档层豁免**；含「未建 / 待建 / 已删除」的行豁免）。⚠️ 2026-10-31 起相对链接按**所在目录**解析（渲染器口径）——仓库根相对写法（目标存在但点击 404）降为**警告**，此前 ROOT 兜底曾掩盖 tech 层真断链；另校验全局索引 `glossary.md` 出处列的 `.md` 指针**必须能从 `docs/` 出发解析**（裸名、多套一层 `docs/` 前缀都会报红；`同上` / `D-xxx` 的体例见 `glossary.md` 头部。`decisions.md` 已归档，退出此项校验） |
