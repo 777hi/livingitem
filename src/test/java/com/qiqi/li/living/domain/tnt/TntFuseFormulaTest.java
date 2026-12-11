@@ -71,4 +71,17 @@ class TntFuseFormulaTest {
         assertEquals(Mode.HIGH_YIELD, ExplosionComponent.modeFor(3456));
         assertEquals(Mode.SUPER, ExplosionComponent.modeFor(3457));
     }
+
+    @Test
+    @DisplayName("爆炸半径 = baseRadius×√N，直径 = 2×半径（tooltip 与 ignite 同一函数）")
+    void radiusMatchesBlastFormula() {
+        assertEquals(4.0, ExplosionComponent.radiusFor(1, ExplosionComponent.DEFAULT_BASE_RADIUS), 1e-9,
+            "1 颗 ⇒ 半径恒为 baseRadius");
+        assertEquals(8.0, ExplosionComponent.radiusFor(4, ExplosionComponent.DEFAULT_BASE_RADIUS), 1e-9,
+            "4 颗 ⇒ 4×2");
+        assertEquals(235.15, ExplosionComponent.radiusFor(3456, ExplosionComponent.DEFAULT_BASE_RADIUS), 0.01,
+            "3456 颗 ⇒ 4×√3456 ≈ 235.15 格（直径约 470 格）");
+        assertEquals(0.0, ExplosionComponent.radiusFor(0, ExplosionComponent.DEFAULT_BASE_RADIUS),
+            "零当量不产生半径，不返回非法值");
+    }
 }

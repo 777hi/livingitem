@@ -63,7 +63,8 @@ public class LivingTntFunction implements LivingItemFunction {
         TntSegment.TntRuntime tntRuntime = totalTnt <= 0 ? null
             : new TntSegment.TntRuntime(totalTnt,
                 ExplosionComponent.modeFor(totalTnt).ordinal(),
-                ExplosionComponent.fuseTicksFor(totalTnt));
+                ExplosionComponent.fuseTicksFor(totalTnt),
+                ExplosionComponent.radiusFor(totalTnt, ExplosionComponent.DEFAULT_BASE_RADIUS));
 
         for (SlotEntry entry : entries) {
             int slot = entry.slotIndex();
@@ -154,6 +155,8 @@ public class LivingTntFunction implements LivingItemFunction {
                 runtime.totalTnt()));
             tooltipAdder.accept(Component.translatable("tooltip.livingitem.tnt.mode",
                 Component.translatable(modeKey(runtime.mode()))));
+            tooltipAdder.accept(Component.translatable("tooltip.livingitem.tnt.diameter",
+                formatBlocks(runtime.radius() * 2.0)));
         }
 
         if (explosion.ignited()) {
@@ -179,6 +182,17 @@ public class LivingTntFunction implements LivingItemFunction {
             case 1 -> "tooltip.livingitem.tnt.mode.high_yield";
             default -> "tooltip.livingitem.tnt.mode.super";
         };
+    }
+
+    /**
+     * 格数 → 可读文本。小范围给整数格，大范围用「千格 / 万格」，避免一眼数不清位数。
+     */
+    private static String formatBlocks(double blocks) {
+        if (blocks < 1000.0) return String.format(java.util.Locale.ROOT, "%.0f 格", blocks);
+        if (blocks < 100_000.0) {
+            return String.format(java.util.Locale.ROOT, "%.1f 千格", blocks / 1000.0);
+        }
+        return String.format(java.util.Locale.ROOT, "%.1f 万格", blocks / 10_000.0);
     }
 
     /**

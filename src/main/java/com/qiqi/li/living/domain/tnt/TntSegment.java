@@ -34,19 +34,22 @@ public final class TntSegment implements RuntimeSegmentType<TntSegment.TntRuntim
     }
 
     /**
-     * 活 TNT 运行时：容器当量、按当量推出的破坏模式、以及未点燃时的预计引信。
+     * 活 TNT 运行时：容器当量、按当量推出的破坏模式、未点燃时的预计引信、以及爆炸半径。
      *
      * @param totalTnt  容器内活 TNT 总堆叠数
      * @param mode      按 {@link ExplosionComponent#modeFor(long)} 推出的破坏模式序数
      * @param expectedFuse 若现在点火将得到的引信（tick）；已点燃时该值不展示
+     * @param radius    按 {@link ExplosionComponent#radiusFor} 推出的爆炸半径（格）；
+     *                  tooltip 显示直径 = 2 × radius
      */
-    public record TntRuntime(long totalTnt, int mode, int expectedFuse) {
+    public record TntRuntime(long totalTnt, int mode, int expectedFuse, double radius) {
 
         public static final StreamCodec<RegistryFriendlyByteBuf, TntRuntime> STREAM_CODEC =
             StreamCodec.composite(
                 ByteBufCodecs.VAR_LONG, TntRuntime::totalTnt,
                 ByteBufCodecs.VAR_INT, TntRuntime::mode,
                 ByteBufCodecs.VAR_INT, TntRuntime::expectedFuse,
+                ByteBufCodecs.DOUBLE, TntRuntime::radius,
                 TntRuntime::new
             );
     }

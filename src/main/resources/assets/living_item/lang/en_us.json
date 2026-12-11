@@ -27,6 +27,7 @@
   "tooltip.livingitem.tnt.status": "§cLiving TNT§r",
   "tooltip.livingitem.tnt.amount": "  §7Yield: §e%d§r",
   "tooltip.livingitem.tnt.mode": "  §7Mode: %s§r",
+  "tooltip.livingitem.tnt.diameter": "  §7Blast diameter: §c%s§r",
   "tooltip.livingitem.tnt.mode.normal": "§bNormal§r",
   "tooltip.livingitem.tnt.mode.high_yield": "§eHigh-yield§r",
   "tooltip.livingitem.tnt.mode.super": "§cSuper§r",

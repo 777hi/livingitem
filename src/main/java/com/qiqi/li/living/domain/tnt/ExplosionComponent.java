@@ -103,7 +103,8 @@ public class ExplosionComponent {
 
     public static final String ID = "explosion";
 
-    private static final float DEFAULT_BASE_RADIUS = 4.0f;
+    /** 生产路径的基础半径；tooltip 遥测也用它算直径，保证与 ignite 同一份。 */
+    static final float DEFAULT_BASE_RADIUS = 4.0f;
     private static final boolean DEFAULT_VANILLA_DROPS = true;
 
     /** ≤ 此数量走普通模式（逐个 setBlock）。 */
@@ -127,6 +128,19 @@ public class ExplosionComponent {
         return totalTntCount <= NORMAL_THRESHOLD ? ExplosionParams.Mode.NORMAL
             : totalTntCount <= SUPER_EXPLOSION_THRESHOLD ? ExplosionParams.Mode.HIGH_YIELD
             : ExplosionParams.Mode.SUPER;
+    }
+
+    /**
+     * 当量 → 爆炸半径（格）。**ignite 与 tooltip 的「爆炸直径」共用**。
+     *
+     * <p>{@code radius = baseRadius × √N}：与引信公式的 √N 同阶，等待时长与破坏范围同步增长。</p>
+     *
+     * @param totalTntCount 容器内活 TNT 总堆叠数
+     * @param baseRadius    基础半径（生产路径恒为 {@link #DEFAULT_BASE_RADIUS}）
+     */
+    static double radiusFor(long totalTntCount, float baseRadius) {
+        if (totalTntCount <= 0L) return 0.0;
+        return baseRadius * Math.sqrt((double) totalTntCount);
     }
 
     /**
@@ -249,7 +263,7 @@ public class ExplosionComponent {
         }
         if (!(level instanceof ServerLevel serverLevel)) return false;
 
-        double radius = baseRadius * Math.sqrt(totalTntCount);
+        double radius = radiusFor(totalTntCount, baseRadius);
         ExplosionParams.Mode mode = modeFor(totalTntCount);
         ExplosionParams params;
         try {

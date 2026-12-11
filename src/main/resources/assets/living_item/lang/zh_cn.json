@@ -27,6 +27,7 @@
   "tooltip.livingitem.tnt.status": "§c活TNT§r",
   "tooltip.livingitem.tnt.amount": "  §7当量: §e%d§7 颗§r",
   "tooltip.livingitem.tnt.mode": "  §7模式: %s§r",
+  "tooltip.livingitem.tnt.diameter": "  §7爆炸直径: §c%s§r",
   "tooltip.livingitem.tnt.mode.normal": "§b常规§r",
   "tooltip.livingitem.tnt.mode.high_yield": "§e高当量§r",
   "tooltip.livingitem.tnt.mode.super": "§c超级§r",
