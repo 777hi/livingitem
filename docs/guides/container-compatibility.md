@@ -230,9 +230,12 @@ MOD版本和玩家配置文件的格式是相同的，可以直接复制内容�
 | `/livingitem container register <columns> <size>` | 手动指定槽位数（自动检测不准时纠错） |
 | `/livingitem container register <columns> <containerId>` | 手动指定容器 ID |
 | `/livingitem container register <columns> <size> <containerId>` | 全手动指定 |
-| `/livingitem container inspect` | 查看实际上下文的**生效列数**，并单独列出注册规则及其来源；未开战利品容器明确提示当前不处理 |
+| `/livingitem container inspect` | 查看实际上下文的**生效列数**与**生效来源**，并单独列出注册规则、自动学习列数；未开战利品容器明确提示当前不处理 |
 | `/livingitem container list` | 列出所有已注册的规则（`+` = 玩家注册，`*` = 玩家覆盖内置） |
+| `/livingitem container list learned` | 列出全部自动学习记录；歧义锁定项单独标注，不再接受学习 |
 | `/livingitem container remove <containerId>` | 移除指定规则（删内置规则会记入 `removed`，重启不复活） |
+| `/livingitem container remove learned <containerId> <size>` | 摘除单条自动学习记录（同时解除其歧义锁定，之后可重新学习） |
+| `/livingitem container remove learned all` | 清空全部自动学习记录（等价于删除 `learned_layouts.json`） |
 | `/livingitem container reload` | 从配置文件重新加载（幂等，会重建全部状态） |
 | `/livingitem container export` | **开发期**：导出**全量生效规则快照**到 `config/living_item/exported_rules.json` |
 
@@ -365,6 +368,18 @@ src/main/resources/assets/living_item/container_rules.json
 ```bash
 /livingitem container list
 ```
+
+### Q: 自动学到的列数不对，怎么清除学习记录？
+
+自动学习记录按 `(容器 ID, 槽位数)` 存在 `config/living_item/learned_layouts.json`。先 `list learned` 查看，再按需摘除：
+
+```bash
+/livingitem container list learned
+/livingitem container remove learned minecraft:chest 27   # 摘单条（含歧义锁定）
+/livingitem container remove learned all                  # 清空全部
+```
+
+摘除歧义锁定后该容器之后开门可重新学习；要永久锁定正确列数，再 `register` 一条规则（规则层优先于学习层）。
 
 ### Q: 哪些容器需要注册？
 

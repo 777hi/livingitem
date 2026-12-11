@@ -190,4 +190,60 @@ class LivingItemContainerCommandTest {
         assertTrue(output().contains("生效列数: §f6 (9行)"), output());
         verify(level, atLeastOnce()).getBlockEntity(leftPos);
     }
+
+    @Test
+    void inspect_showsLearnedWidthAlongsideRule() throws Exception {
+        target(new CrafterBlockEntity(POS, Blocks.CRAFTER.defaultBlockState()), 9);
+        LearnedLayouts.learn(ID, 9, 3);
+        LivingItemContainerCommand.inspectContainer(command);
+        assertTrue(output().contains("生效列数: §f3 (3行)"), output());
+        assertTrue(output().contains("学习列数: §f3"), output());
+    }
+
+    @Test
+    void listLearned_listsEntriesIncludingAmbiguous() {
+        target(new CrafterBlockEntity(POS, Blocks.CRAFTER.defaultBlockState()), 9);
+        LearnedLayouts.learn(ID, 9, 3);
+        LearnedLayouts.markAmbiguous(ResourceLocation.withDefaultNamespace("chest"), 27);
+
+        assertEquals(1, LivingItemContainerCommand.listLearned(command));
+        assertTrue(output().contains(ID.toString()), output());
+        assertTrue(output().contains("3 cols"), output());
+        assertTrue(output().contains("minecraft:chest"), output());
+    }
+
+    @Test
+    void listLearned_emptyWhenNothingLearned() {
+        assertEquals(0, LivingItemContainerCommand.listLearned(command));
+        assertTrue(output().contains("learned_list_empty"), output());
+    }
+
+    @Test
+    void removeLearnedOne_removesEntry() throws Exception {
+        target(new CrafterBlockEntity(POS, Blocks.CRAFTER.defaultBlockState()), 9);
+        LearnedLayouts.learn(ID, 9, 3);
+        when(command.getArgument("containerId", ResourceLocation.class)).thenReturn(ID);
+        when(command.getArgument("size", int.class)).thenReturn(9);
+
+        assertEquals(1, LivingItemContainerCommand.removeLearnedOne(command));
+        assertEquals(0, LearnedLayouts.columnsOf(ID, 9));
+    }
+
+    @Test
+    void removeLearnedOne_missingReportsNotFound() throws Exception {
+        when(command.getArgument("containerId", ResourceLocation.class)).thenReturn(ID);
+        when(command.getArgument("size", int.class)).thenReturn(9);
+
+        assertEquals(0, LivingItemContainerCommand.removeLearnedOne(command));
+        assertEquals(0, LearnedLayouts.columnsOf(ID, 9));
+    }
+
+    @Test
+    void clearLearned_clearsAllEntries() {
+        LearnedLayouts.learn(ID, 9, 3);
+        LearnedLayouts.learn(ResourceLocation.withDefaultNamespace("chest"), 27, 9);
+
+        assertEquals(1, LivingItemContainerCommand.clearLearned(command));
+        assertTrue(LearnedLayouts.entries().isEmpty());
+    }
 }

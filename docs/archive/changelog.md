@@ -19,6 +19,7 @@
 
 - 🐛 **主动扫描模式下被动扫描快捷键误写登记修复** —— 切换包原先不判全局模式，主动扫描（默认全覆盖）下按准心容器快捷键仍会写入被动扫描登记并落盘区块附件，动作栏还回「已开启」造成误导；现服务端入口在 `scanBlockContainers=true` 时早退并提示，不登记、不写附件。补 `ContainerPassiveScanTogglePacketTest` 两例（主动早退不委托 / 按需正常派发）。
 - 🐛 **主动模式维度卸载残留缓存键清理** —— `onLevelUnload` 原先只接按需分支，主动模式下发现缓存、兜底清理时间戳、待重扫队列的维度键随维度卸载留在内存里（兜底清理不再被该维度 tick 触发）；现主动分支按维度摘除三张表键，与按需分支对称。补 `levelUnload_dropsAllDimensionScopedRecords` 用例守三张表均无残留。
+- 🔧 **容器学习记录补查看 / 清除入口** —— `list learned` 列全部自动学习记录（歧义锁定项单列）；`remove learned <id> <size>` 摘单条并解除歧义锁定（之后可重新学习）、`remove learned all` 清空整表；`inspect` 无规则分支也显示学习列数并标注生效来源。`LearnedLayouts` 补 `entries / remove / clear` 生产方法，补 `LearnedLayoutsTest` 与命令守卫用例。
 
 ## 2026-12-10
 

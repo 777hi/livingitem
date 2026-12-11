@@ -1360,16 +1360,19 @@ BE、玩家库存、宿主实体或内容来源的实例列数，不再在子类
 `layouts` 和 `ambiguous`。同键观察冲突则删除有效值并保存歧义状态；加载时歧义优先，
 不得从矛盾输入里返回同键布局。写盘失败不回退内存态，但记录未保存状态，后续同值学习
 和歧义拒绝分支均能重试整表；不增加停止时 flush 或批处理生命周期。
-玩家需重置学习时删除该文件并重启进程；内存状态不会因同 JVM 换存档自动清空。
+玩家重置学习走指令：`list learned` 查看、`remove learned <id> <size>` 摘单条（解除歧义
+锁定）、`remove learned all` 清空整表；兜底仍是删该文件并重启进程。内存状态不会因
+同 JVM 换存档自动清空。
 
 **诊断同源**：`container inspect` 复用 `ContainerLivingItemHandler.resolveContextAt`
-的上下文，展示实际槽数与 `getWidth()` 的生效列数，注册规则另列。行数向上取整；未开
-战利品等没有可处理上下文时明确说明，不独立启发推断。用法见
+的上下文，展示实际槽数、生效列数、生效来源与学习列数，注册规则另列。行数向上取整；
+未开战利品等没有可处理上下文时明确说明，不独立启发推断。用法见
 [容器兼容性指南](../guides/container-compatibility.md)。
 
 **验证入口**：`ContainerLayoutResolverTest` 守共同顺序、子类禁止重排、来源现取/结果复用、
 首个 Container 的旧回落语义与家族子类；`ContainerLayoutLearnerTest` 守菜单入口准入、
-冲突/重启、失败重试与优先级；`LivingItemContainerCommandTest` 守实际命令入口的学习值、
+冲突/重启、失败重试与优先级；`LearnedLayoutsTest` 守条目快照、单条摘除/歧义解锁与清空落盘；
+`LivingItemContainerCommandTest` 守实际命令入口的学习值、
 来源覆盖规则、大箱规范化、末行与未开战利品。判据不能只靠测试名：移除保护时对应用例必须 FAIL。
 
 ### 6.3 SlotResolver — 槽位方向解析

@@ -15,7 +15,8 @@
 /livingitem
 ├── container                      # 容器大小兼容规则
 │   ├── register / inspect
-│   ├── list / remove
+│   ├── list / list learned
+│   ├── remove <id> | remove learned <id> <size> | remove learned all
 │   └── reload / export
 ├── activation                     # 活化规则
 │   ├── reload / list / test

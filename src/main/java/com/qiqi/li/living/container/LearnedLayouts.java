@@ -3,6 +3,8 @@ package com.qiqi.li.living.container;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -153,6 +155,58 @@ public final class LearnedLayouts {
         AMBIGUOUS.clear();
         configFile = null;
         diskStale = false;
+    }
+
+    /** 一条学习记录；歧义键 {@code columns} 为 0、{@code ambiguous} 为 true。 */
+    public record Entry(ResourceLocation id, int size, int columns, boolean ambiguous) {}
+
+    /** 全部记录的不可变快照（按 id、容量排序）；歧义键单列，不再接受学习。 */
+    public static List<Entry> entries() {
+        List<Entry> out = new ArrayList<>();
+        LEARNED.forEach((k, columns) -> {
+            ParsedKey parsed = parseKey(k);
+            if (parsed != null) out.add(new Entry(parsed.id(), parsed.size(), columns, false));
+        });
+        AMBIGUOUS.forEach(k -> {
+            ParsedKey parsed = parseKey(k);
+            if (parsed != null) out.add(new Entry(parsed.id(), parsed.size(), 0, true));
+        });
+        out.sort(Comparator.comparing(Entry::id).thenComparingInt(Entry::size));
+        return List.copyOf(out);
+    }
+
+    /** 摘除单条记录（同时摘歧义标记）；返回是否存在。摘掉歧义键后可重新学习。 */
+    public static boolean remove(ResourceLocation id, int size) {
+        String k = key(id, size);
+        boolean existed = LEARNED.remove(k) != null || AMBIGUOUS.remove(k);
+        if (existed) save();
+        return existed;
+    }
+
+    /** 清空全部记录并落盘；返回摘除条数。 */
+    public static int clear() {
+        int count = LEARNED.size() + AMBIGUOUS.size();
+        LEARNED.clear();
+        AMBIGUOUS.clear();
+        save();
+        return count;
+    }
+
+    private record ParsedKey(ResourceLocation id, int size) {}
+
+    @Nullable
+    private static ParsedKey parseKey(String k) {
+        int sep = k.lastIndexOf('|');
+        if (sep < 0) return null;
+        ResourceLocation id = ResourceLocation.tryParse(k.substring(0, sep));
+        if (id == null) return null;
+        int size;
+        try {
+            size = Integer.parseInt(k.substring(sep + 1));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return new ParsedKey(id, size);
     }
 
     private static void save() {

@@ -147,6 +147,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── ItemFormContainerContextTest.java  # 物品形态容器的两块地基（2026-10-22，活背包）： ItemFormContainers（来源注册口）与 ItemFormContainerContext（ctx 的 SavedData 覆写）…
 │   │   ├── ItemFormLiveViewsTest.java  # 物品形态容器的「活视图」登记表（2026-10-28）。
 │   │   ├── ItemFormSlotSyncTest.java  # 物品形态容器（活背包）的槽位直发通道（2026-10-31，活水车转向不刷新的根因修复）。
+│   │   ├── LearnedLayoutsTest.java  # ⚠️ 源码无类注释
 │   │   ├── LidOpenersTest.java  # 开盖注册口回归：注册口优先、原版 LidBlockEntity 兜底、未命中回落 blockEvent(1, ·)。
 │   │   ├── MenuSlotOwnersTest.java  # 「菜单槽 → 容器位置」解析守卫（契约 I-C5 / 专题 S3 / `D-container-09`）。
 │   │   ├── OnDemandBlockContainersTest.java  # ⚠️ 源码无类注释

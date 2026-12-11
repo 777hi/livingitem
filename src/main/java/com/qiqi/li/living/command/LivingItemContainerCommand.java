@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import com.qiqi.li.living.container.ContainerLayout;
 import com.qiqi.li.living.container.ContainerLivingItemHandler;
 import com.qiqi.li.living.container.LearnedLayouts;
 import com.qiqi.li.living.transfer.ContainerCompatibilityConfig;
@@ -15,6 +16,7 @@ import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Container;
 import net.minecraft.world.level.ClipContext;
@@ -101,11 +103,19 @@ public class LivingItemContainerCommand {
                     )
                     .then(Commands.literal("list")
                         .executes(LivingItemContainerCommand::listRules)
+                        .then(Commands.literal("learned")
+                            .executes(LivingItemContainerCommand::listLearned))
                     )
                     .then(Commands.literal("remove")
-                        .then(Commands.argument("containerId", ResourceLocationArgument.id())
-                            .executes(LivingItemContainerCommand::removeRule)
+                        .then(Commands.literal("learned")
+                            .then(Commands.literal("all")
+                                .executes(LivingItemContainerCommand::clearLearned))
+                            .then(Commands.argument("containerId", ResourceLocationArgument.id())
+                                .then(Commands.argument("size", IntegerArgumentType.integer(1, 256))
+                                    .executes(LivingItemContainerCommand::removeLearnedOne)))
                         )
+                        .then(Commands.argument("containerId", ResourceLocationArgument.id())
+                            .executes(LivingItemContainerCommand::removeRule))
                     )
                     .then(Commands.literal("reload")
                         .executes(LivingItemContainerCommand::reloadRules)
@@ -209,12 +219,21 @@ public class LivingItemContainerCommand {
             return 1;
         }
         int actualSize = containerContext.getSize();
-        int columns = containerContext.getWidth();
+        var layout = containerContext.getLayout();
+        int columns = layout.columns();
         long rows = ((long) actualSize + columns - 1) / columns;
         source.sendSuccess(() -> Component.literal(
             String.format("  §7槽位: §f%d§r", actualSize)), false);
         source.sendSuccess(() -> Component.literal(
             String.format("  §7生效列数: §f%d (%d行)§r", columns, rows)), false);
+        source.sendSuccess(() -> Component.translatable(
+            "command.livingitem.inspect_source", sourceName(layout.source())), false);
+
+        Integer learned = LearnedLayouts.peek(containerId, actualSize);
+        if (learned != null) {
+            source.sendSuccess(() -> Component.literal(
+                String.format("  §7学习列数: §f%d§r", learned)), false);
+        }
 
         // 注册规则是配置值，不一定是生效值；联动来源可以优先于它。
         var existingRule = ContainerCompatibilityConfig.findRule(containerId, actualSize);
@@ -234,7 +253,6 @@ public class LivingItemContainerCommand {
             source.sendSuccess(() -> Component.literal(
                 String.format("  §7描述: §f%s§r", rule.description())), false);
 
-            Integer learned = LearnedLayouts.peek(containerId, actualSize);
             if (learned != null && learned != rule.columns()) {
                 source.sendSuccess(() -> Component.literal(String.format(
                     "  §e提示: 学习列数 §f%d§e 与规则列数 §f%d§e 冲突；规则层优先于学习层，实际值以上方生效列数为准§r",
@@ -289,6 +307,66 @@ public class LivingItemContainerCommand {
         source.sendSuccess(() -> Component.literal(
             "§8  §a+§8 = 玩家注册   §6*§8 = 玩家覆盖内置§r"), false);
         return 1;
+    }
+
+    /** 列出全部自动学习记录（含歧义锁定项）。 */
+    static int listLearned(CommandContext<CommandSourceStack> ctx) {
+        CommandSourceStack source = ctx.getSource();
+        var entries = LearnedLayouts.entries();
+
+        if (entries.isEmpty()) {
+            source.sendSuccess(() -> Component.translatable(
+                "command.livingitem.learned_list_empty"), false);
+            return 0;
+        }
+
+        source.sendSuccess(() -> Component.translatable(
+            "command.livingitem.learned_list_header", entries.size()), false);
+
+        for (var entry : entries) {
+            String mark = entry.ambiguous() ? "§6⚑§r" : " ";
+            MutableComponent line = Component.literal(String.format(
+                " %s§e%s§r: %d slots",
+                mark, entry.id(), entry.size()));
+            if (entry.ambiguous()) {
+                line.append(Component.translatable("command.livingitem.learned_ambiguous"));
+            } else {
+                line.append(Component.literal(String.format(", %d cols", entry.columns())));
+            }
+            source.sendSuccess(() -> line, false);
+        }
+        return 1;
+    }
+
+    /** 移除单条自动学习记录。 */
+    static int removeLearnedOne(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        ResourceLocation containerId = ResourceLocationArgument.getId(ctx, "containerId");
+        int size = IntegerArgumentType.getInteger(ctx, "size");
+
+        if (LearnedLayouts.remove(containerId, size)) {
+            source.sendSuccess(() -> Component.translatable(
+                "command.livingitem.learned_removed", containerId.toString(), size), true);
+            return 1;
+        }
+        source.sendFailure(Component.translatable(
+            "command.livingitem.learned_not_found", containerId.toString(), size));
+        return 0;
+    }
+
+    /** 清空全部自动学习记录。 */
+    static int clearLearned(CommandContext<CommandSourceStack> ctx) {
+        CommandSourceStack source = ctx.getSource();
+        int count = LearnedLayouts.clear();
+        source.sendSuccess(() -> Component.translatable(
+            "command.livingitem.learned_cleared", count), true);
+        return 1;
+    }
+
+    /** 布局来源枚举 → 与 tooltip 同源的文案键。 */
+    private static Component sourceName(ContainerLayout.Source source) {
+        return Component.translatable("text.livingitem.container_info.source."
+            + source.name().toLowerCase(java.util.Locale.ROOT));
     }
 
     /** 移除指定容器规则 */
