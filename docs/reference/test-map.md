@@ -365,6 +365,7 @@ src/test/java/com/qiqi/li/
 │       └── PerLevelCacheTest.java  # PerLevelCache 的维度隔离契约：读写都只能按维度，永不出现全服单表语义。
 ├── network/
 │   ├── ContainerMenuInfoPacketTest.java  # ⚠️ 源码无类注释
+│   ├── ContainerPassiveScanTogglePacketTest.java  # 被动扫描切换包：主动扫描全覆盖时必须早退，不登记、不写附件。
 │   ├── GuiInteractionDispatchTest.java  # 真实服务端分发与桶源账本；世界门面维护在静态边界隔离。
 │   ├── GuiInteractionPacketTest.java  # ⚠️ 源码无类注释
 │   ├── GuiInteractionTargetGuardTest.java  # GUI 交互包的 服务端目标身份复验 （2026-10-27 审查 P3-2）。

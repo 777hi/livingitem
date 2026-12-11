@@ -340,6 +340,7 @@
   "message.livingitem.passive_scan.none": "No block in sight",
   "message.livingitem.passive_scan.not_container": "That block is not a container",
   "message.livingitem.passive_scan.not_allowed": "Cannot use that container",
+  "message.livingitem.passive_scan.global_scan_on": "Global active scanning is on; per-container toggle not needed",
   "message.livingitem.passive_scan.on": "Passive scan enabled: %s",
   "message.livingitem.passive_scan.off": "Passive scan disabled: %s",
   "text.livingitem.living_button.direction_hint": "§eHover and press Q W E / A S D / Z C to set directions§r",

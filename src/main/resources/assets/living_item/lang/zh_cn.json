@@ -340,6 +340,7 @@
   "message.livingitem.passive_scan.none": "准心没有方块",
   "message.livingitem.passive_scan.not_container": "准心不是方块容器",
   "message.livingitem.passive_scan.not_allowed": "无法操作这个容器",
+  "message.livingitem.passive_scan.global_scan_on": "全局主动扫描已开启，无需单独设置",
   "message.livingitem.passive_scan.on": "已开启被动扫描：%s",
   "message.livingitem.passive_scan.off": "已关闭被动扫描：%s",
   "text.livingitem.living_button.direction_hint": "§e悬停时按 Q W E / A S D / Z C 配置方向§r",

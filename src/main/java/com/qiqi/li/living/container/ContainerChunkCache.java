@@ -158,9 +158,19 @@ public class ContainerChunkCache {
 
     @SubscribeEvent
     public void onLevelUnload(LevelEvent.Unload event) {
-        if (onDemandMode.getAsBoolean() && event.getLevel() instanceof ServerLevel level) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        if (onDemandMode.getAsBoolean()) {
             OnDemandBlockContainers.getInstance().onLevelUnload(level);
+        } else {
+            removeDimension(level.dimension());
         }
+    }
+
+    /** 维度卸载：摘除本维度在发现缓存、清理时间戳、待重扫队列中的全部记录。 */
+    private void removeDimension(ResourceKey<Level> dim) {
+        chunkCache.remove(dim);
+        lastCleanupTick.remove(dim);
+        pendingRescans.remove(dim);
     }
 
     /** 自动模式在下一 tick 发现新宿主；放置事件中不提前查询能力。 */
@@ -441,6 +451,11 @@ public class ContainerChunkCache {
     public int pendingRescanCount(ResourceKey<Level> dim) {
         var pending = pendingRescans.get(dim);
         return pending == null ? 0 : pending.size();
+    }
+
+    /** 指定维度是否还留有兜底清理时间戳（只读；维度卸载回收守卫生成）。 */
+    public boolean hasCleanupTimestamp(ResourceKey<Level> dim) {
+        return lastCleanupTick.containsKey(dim);
     }
 
     /**

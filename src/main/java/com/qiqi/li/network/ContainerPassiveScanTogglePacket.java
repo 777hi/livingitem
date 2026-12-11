@@ -1,9 +1,11 @@
 package com.qiqi.li.network;
 
 import com.qiqi.li.LivingItem;
+import com.qiqi.li.living.config.GameplayConfig;
 import com.qiqi.li.living.container.OnDemandBlockContainers;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -28,9 +30,14 @@ public record ContainerPassiveScanTogglePacket() implements CustomPacketPayload 
 
     public static void handle(ContainerPassiveScanTogglePacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer player) {
-                OnDemandBlockContainers.togglePassiveScanLookedAt(player);
+            if (!(context.player() instanceof ServerPlayer player)) return;
+            // 主动扫描全覆盖时单独被动扫描不生效：早退，不写登记与附件。
+            if (GameplayConfig.scanBlockContainers()) {
+                player.displayClientMessage(Component.translatable(
+                    "message.livingitem.passive_scan.global_scan_on"), true);
+                return;
             }
+            OnDemandBlockContainers.togglePassiveScanLookedAt(player);
         });
     }
 }

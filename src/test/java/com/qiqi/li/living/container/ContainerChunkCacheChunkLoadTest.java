@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.items.IItemHandler;
 
 /**
@@ -441,6 +442,31 @@ class ContainerChunkCacheChunkLoadTest {
 
         assertEquals(0, cache.getCacheSize(Level.OVERWORLD),
             "已卸载的区块必须被兜底清理，否则缓存与每 tick 遍历都会永久残留");
+    }
+
+    @Test
+    @DisplayName("维度卸载：主动模式摘除发现缓存、清理时间戳与待重扫队列的本维度记录")
+    void levelUnload_dropsAllDimensionScopedRecords() {
+        ServerLevel level = mockLevel();
+        mockGameTime(level);
+        ChunkPos discovered = new ChunkPos(3, 7);
+        ChunkPos pending = new ChunkPos(4, 7);
+        Map<Long, LevelChunk> loaded = new HashMap<>();
+        loaded.put(discovered.toLong(), containerChunk(level, discovered));
+        mockChunkSource(level, loaded);
+
+        fireChunkLoad(level, discovered);
+        fireChunkLoad(level, pending); // 不在 loaded 里：留队待重扫
+        cache.maintain(level);
+        assertEquals(1, cache.getCacheSize(Level.OVERWORLD));
+        assertEquals(1, cache.pendingRescanCount(Level.OVERWORLD));
+        assertTrue(cache.hasCleanupTimestamp(Level.OVERWORLD));
+
+        cache.onLevelUnload(new LevelEvent.Unload(level));
+
+        assertEquals(0, cache.getCacheSize(Level.OVERWORLD), "发现缓存不得残留维度键");
+        assertEquals(0, cache.pendingRescanCount(Level.OVERWORLD), "待重扫队列不得残留维度键");
+        assertFalse(cache.hasCleanupTimestamp(Level.OVERWORLD), "清理时间戳不得残留维度键");
     }
 
     @Test
