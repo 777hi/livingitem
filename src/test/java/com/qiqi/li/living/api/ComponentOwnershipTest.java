@@ -44,6 +44,8 @@ import com.qiqi.li.living.domain.tnt.LivingTntFunction;
 import com.qiqi.li.living.domain.tools.LivingToolFunction;
 import com.qiqi.li.living.domain.water.LivingBucketFunction;
 import com.qiqi.li.living.domain.water.LivingWaterWheelFunction;
+import com.qiqi.li.living.domain.stalk.LivingStalkFunction;
+import com.qiqi.li.living.domain.stalk.StalkComponents;
 import com.qiqi.li.living.function.LivingFlintAndSteelFunction;
 
 import net.minecraft.core.component.DataComponentType;
@@ -135,7 +137,8 @@ class ComponentOwnershipTest {
             new LivingSpongeFunction(),
             new com.qiqi.li.living.domain.beacon.BeaconFunction(),
             new com.qiqi.li.living.domain.piston.LivingPistonFunction(),
-            new com.qiqi.li.living.domain.maid.LivingSoulSlabFunction()
+            new com.qiqi.li.living.domain.maid.LivingSoulSlabFunction(),
+            new LivingStalkFunction()
         );
     }
 
@@ -156,7 +159,8 @@ class ComponentOwnershipTest {
         for (Class<?> holder : List.of(LivingComponents.class, LivingItemManager.class,
                 com.qiqi.li.living.domain.beacon.BeaconComponents.class,
                 com.qiqi.li.living.domain.piston.PistonComponents.class,
-                com.qiqi.li.living.domain.maid.MaidComponents.class)) {
+                com.qiqi.li.living.domain.maid.MaidComponents.class,
+                StalkComponents.class)) {
             for (Field f : holder.getFields()) {
                 if (!Modifier.isStatic(f.getModifiers()) || f.getType() != DeferredHolder.class) {
                     continue;
@@ -261,6 +265,22 @@ class ComponentOwnershipTest {
         assertFalse(stack.has(com.qiqi.li.living.domain.beacon.BeaconComponents.BEACON_CONFIG.value()),
             "BEACON_CONFIG 已由 BeaconFunction 声明归属，取消活化时必须被清除"
             + "（设计稿 §2.5「取消活化清空」）；漏声明时它会变成孤儿数据，再次活化读到脏旧值");
+        assertFalse(stack.has(LivingComponents.IS_LIVING.value()));
+    }
+
+    @Test
+    @DisplayName("⑤ 可生长标志（LIVING_STALK_GROWABLE）取消活化即清")
+    void stalkGrowableClearedOnDeactivation() {
+        ItemStack stack = new ItemStack(Items.SUGAR_CANE);
+        LivingItemManager.setLiving(stack, true);
+        StalkComponents.setGrowable(stack, true);
+        assertTrue(stack.has(StalkComponents.LIVING_STALK_GROWABLE.value()),
+            "前提：可生长标志已写入组件");
+
+        LivingItemManager.setLiving(stack, false);
+
+        assertFalse(stack.has(StalkComponents.LIVING_STALK_GROWABLE.value()),
+            "LIVING_STALK_GROWABLE 已由 LivingStalkFunction 声明归属，取消活化时必须被清除");
         assertFalse(stack.has(LivingComponents.IS_LIVING.value()));
     }
 }

@@ -272,6 +272,8 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── WaxedCopperOscillatorIT.java  # 阶段二集成测试（v3 —— 相位事件总线）：单振荡器 → 发电机锁相 → RE 记账。
 │   │   │   ├── WaxedCopperStorageTest.java  # 阶段四储能测试 —— 铜灯 = 唯一储存（无容器池）+ 对外取电（模组兼容面）。
 │   │   │   └── WaxedGeneratorFeedChainTest.java  # 涂蜡发电机「喂电链」分段回归：振荡信号从信号源出发，经过中间红石元件， 每一跳都要能到达涂蜡槽的入边并驱动发电。
+│   │   ├── prick/
+│   │   │   └── LivingPrickFunctionTest.java  # 仙人掌尖刺领域测试 —— 四邻非活物品整槽清空；活物品与空槽跳过（设计稿 §0.7 规则 1~3）。
 │   │   ├── redstone/
 │   │   │   ├── ContainerRedstoneBoundaryTest.java  # 边界外部输入采样的 自反馈守卫 （2026-10-27 审查 P1）。
 │   │   │   ├── ContainerRedstoneDataTest.java  # ContainerRedstoneData 信号传播测试。
@@ -296,6 +298,8 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── LivingSpongeTooltipTest.java  # 活海绵 tooltip 的「堆存量 / 堆容量」口径守卫（2026-11-06）。
 │   │   │   ├── SpongeContainerCapabilityTest.java  # 「海绵垫起的」容器级流体能力（⑭）—— 存在性判据 / 罐映射 / 跨堆抽灌 / 边沿精确失效 （设计稿 §2.3；§10.4 教训：能力非 null = 管道判储液的唯一依据）。
 │   │   │   └── SpongeFluidRoundTripTest.java  # 活海绵 ⇄ 模组流体世界的 守恒主战场 （设计稿 §8.3，规则 12 红线）： 充入 → 排出往返（部分充 / 部分排 / 溢出拒收 / 空排 / 异种拒绝 / 零负请求）， 每步断言 净迁移无凭空…
+│   │   ├── stalk/
+│   │   │   └── LivingStalkFunctionTest.java  # 柱形作物生长领域测试 —— 列高 / 基底谓词 / 节拍概率 / 干净母株生成（设计稿 §2 规则 1~7）。
 │   │   ├── tnt/
 │   │   │   ├── ExplosionBlockEntityCleanupTest.java  # 批量爆炸清除 live 与 packed 方块实体数据，且不得为清理触发实例化。
 │   │   │   ├── ExplosionComponentCountTest.java  # 活 TNT 计数/清空的 守恒 （2026-10-27 审查 P2-1，TODO 挂账 S1 的回归）。

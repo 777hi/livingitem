@@ -173,6 +173,7 @@ public class LivingItem {
         com.qiqi.li.living.domain.tools.ToolComponents.REG.register(modEventBus);
         com.qiqi.li.living.domain.beacon.BeaconComponents.REG.register(modEventBus);
         com.qiqi.li.living.domain.maid.MaidComponents.REG.register(modEventBus);
+        com.qiqi.li.living.domain.stalk.StalkComponents.REG.register(modEventBus);
         NeoForge.EVENT_BUS.register(this);
         OnDemandBlockContainers.bind(LivingComponents.ON_DEMAND_HOST_ID::get,
             LivingComponents.ON_DEMAND_REGISTRATIONS::get);
@@ -322,6 +323,8 @@ public class LivingItem {
         PowerRegistration.register();
         FarmlandRegistration.register();
         com.qiqi.li.living.domain.sapling.SaplingRegistration.register();
+        com.qiqi.li.living.domain.stalk.StalkRegistration.register();
+        com.qiqi.li.living.domain.prick.PrickRegistration.register();
         // 试种闸门的拒绝结论下发到客户端（领域层不依赖 network，由这里接线）。
         com.qiqi.li.living.domain.sapling.SaplingRegistration.setUnsupportedNotifier(
             (player, seed, rejection) -> PacketDistributor.sendToPlayer(

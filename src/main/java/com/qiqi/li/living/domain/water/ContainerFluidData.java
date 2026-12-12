@@ -170,6 +170,14 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
         return flows.containsKey(slot);
     }
 
+    /** {@link FluidPresence} 实现：槽位流体的可润湿标志；重载忽略入参，仅返回 {@code FluidType} 布尔。 */
+    @Override
+    public boolean canHydrateAt(int slot) {
+        FlowEntry e = flows.get(slot);
+        return e != null && e.fluid() != null
+            && e.fluid().canHydrate((net.neoforged.neoforge.fluids.FluidStack) null);
+    }
+
     /**
      * 【查】指定槽位是否是流体源（供汲 / 倒处理器与渲染端查询）。
      *

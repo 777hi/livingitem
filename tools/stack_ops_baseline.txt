@@ -3,6 +3,7 @@
 # 新增调用想登记：确认不是「先写再扣源」后跑 python tools/check_stack_ops.py --update-baseline
 # 格式：文件路径 <TAB> 次数（路径相对 living/）
 
+domain/prick/LivingPrickFunction.java	1
 domain/tnt/ExplosionComponent.java	1
 domain/tnt/LivingTntFunction.java	3
 domain/tools/CarriedLivingItems.java	1

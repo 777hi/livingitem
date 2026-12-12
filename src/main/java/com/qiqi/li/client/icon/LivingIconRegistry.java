@@ -16,6 +16,7 @@ import com.qiqi.li.client.render.LivingHopperDecorator;
 import com.qiqi.li.client.render.LivingMapIconDecorator;
 import com.qiqi.li.client.render.LivingRedstoneDecorator;
 import com.qiqi.li.client.render.LivingSaplingSeedDecorator;
+import com.qiqi.li.client.render.LivingStalkBaseDecorator;
 import com.qiqi.li.living.compat.create.CreateCompat;
 import com.qiqi.li.living.domain.redstone.LivingComparatorData;
 import com.qiqi.li.living.domain.redstone.LivingRepeaterData;
@@ -58,6 +59,7 @@ public final class LivingIconRegistry {
 
     private static final LivingDefaultDecorator DEFAULT_DECORATOR = new LivingDefaultDecorator();
     private static final LivingSaplingSeedDecorator SAPLING_SEED_DECORATOR = new LivingSaplingSeedDecorator();
+    private static final LivingStalkBaseDecorator STALK_BASE_DECORATOR = new LivingStalkBaseDecorator();
 
     /**
      * 活酿造台燃料条颜色 —— 取烈焰棒纹理（{@code assets/minecraft/textures/item/blaze_rod.png}）
@@ -174,6 +176,21 @@ public final class LivingIconRegistry {
                 stack -> com.qiqi.li.living.domain.farmland.FarmlandComponents.isMoist(stack))
             .addLocalVariant("dry", "item/farmland_living", stack -> true)
             .decorator(new LivingFarmlandSeedDecorator())
+            .build());
+
+        // 活甘蔗：结构态（满足布局）换预览平面精灵；非结构态回退原版物品模型。
+        // 活仙人掌：结构态换侧面精灵；非结构态用顶面精灵。
+        // 变体全部由模型层替换，本槽只渲染一层，不再叠 Overlay 方块预览。
+        register(LivingIconSpec.builder(net.minecraft.world.item.Items.SUGAR_CANE)
+            .addLocalVariant("preview", "item/sugar_cane_living",
+                stack -> com.qiqi.li.living.domain.stalk.StalkComponents.isGrowable(stack))
+            .build());
+
+        register(LivingIconSpec.builder(net.minecraft.world.item.Items.CACTUS)
+            .addLocalVariant("side", "item/cactus_side_living",
+                stack -> com.qiqi.li.living.domain.stalk.StalkComponents.isGrowable(stack))
+            .addLocalVariant("top", "item/cactus_top_living",
+                stack -> !com.qiqi.li.living.domain.stalk.StalkComponents.isGrowable(stack))
             .build());
 
         registerCopperIcons();
@@ -475,10 +492,11 @@ public final class LivingIconRegistry {
                 event.register(item, DEFAULT_DECORATOR);
             }
             // 基底装饰器给**所有方块物品**：本事件在模型烘焙期触发，方块标签尚未同步，
-            // 按 isBase 判断只能命中 13 项原版。真正的判定放在渲染时（标签已绑），
-            // 模组基底因此能自动获得平面风格；非基底物品在第一行 plant == null 就返回。
+            // 判定只能命中原版。真正的判定放在渲染时（标签已绑），模组基底因此能自动获得
+            // 平面风格；非基底物品在第一行读不到凭据就返回。树苗基底与活植株基底各一套。
             if (item instanceof net.minecraft.world.item.BlockItem) {
                 event.register(item, SAPLING_SEED_DECORATOR);
+                event.register(item, STALK_BASE_DECORATOR);
             }
         }
 

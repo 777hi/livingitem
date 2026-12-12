@@ -17,4 +17,13 @@ public interface FluidPresence {
 
     /** 指定槽位是否存在流体（含源与流动）。 */
     boolean hasFluidAt(int slot);
+
+    /**
+     * 指定槽位流体是否可润湿（{@code FluidType.canHydrate} 标志）；无流体返回 false。
+     *
+     * <p>默认 false：不暴露流体类型的存在性视图不回答润湿判据；流体账本实现覆写。</p>
+     */
+    default boolean canHydrateAt(int slot) {
+        return false;
+    }
 }

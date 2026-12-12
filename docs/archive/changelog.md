@@ -15,6 +15,18 @@
 
 ---
 
+## 2026-12-12
+
+- ✨ **活甘蔗 / 活仙人掌生长领域（`domain/stalk`）** —— 按容器槽位布局结构化自繁：向下数连续同类 < 3 格，列底格谓词分派（甘蔗需活土/活沙 + 四邻可润湿流体；仙人掌仅需活沙），200t 节拍门 + f=3.0 概率 1/9，正上方槽生成只带活化标记的干净母株（堆叠数沿用母体）。基底识别走原版泥土/沙白名单兜底、`#dirt`/`#sand` 标签叠加；`canSustainPlant` TriState 钩子首版未接，留扩展位。
+- ✨ **仙人掌尖刺领域（`domain/prick`）** —— 活仙人掌上下左右四邻的非活物品整槽清空；活物品与空槽跳过，无防火豁免。
+- 🔧 **流体契约补可润湿布尔出口** —— `FluidPresence.canHydrateAt(slot)` 由水领域覆写，内部查 `FlowEntry.fluid()` 的 `FluidType.canHydrate` 标志；跨领域不再直接暴露 `FluidType`。
+- ✨ **可生长标志 + 容器本槽预览（第三段图标）** —— 生长领域每 tick 把布局结论写进 `StalkComponents.LIVING_STALK_GROWABLE` 布尔组件（不进 ignoredComponentTypes，布局变化触发容器同步）；`LivingStalkOverlay` 遍历菜单槽，满足布局时在本槽 `renderBlockIcon` 画甘蔗 cross 苗 / 仙人掌 3D 方块预览，挂槽位级族。仙人掌非结构态走顶面精灵本地模型 `cactus_top_living`（parent `item/generated`，layer0 引用原版 `block/cactus_top`）；甘蔗不进 spec，兜底默认活标记。预览仅容器界面，手持 / 掉落物 / 展示框回退原版外观。
+- 测试：`LivingStalkFunctionTest`（基底谓词 / 节拍门 / 概率落空 / 堵槽 / 仙人掌分支 / 可生长标志读写 / 3 格链自限 / 不可润湿水源 11 例）、`LivingPrickFunctionTest`（四邻非活清空 1 例）；`ComponentOwnershipTest` ⑤ 可生长标志取消活化即清，并把 `LivingStalkFunction` / `StalkComponents` 纳入归属守卫名单与扫描范围。容器预览与顶面精灵观感待 GUI 真机烟测。
+- 📄 **tech 文档与索引** —— 新建 `living-stalk-crop-tech.md`（生长 + 尖刺合并一份，§0 规则表 + 实现节 + 验证清单）；AGENTS.md 子系统索引登记「活甘蔗 / 活仙人掌」；TODO.md 登记第三方作物兼容、`canSustainPlant` TriState 钩子、GUI 真机烟测三项未决扩展位。
+- 🔧 **本槽预览改模型层真替换（撤 Overlay 双层叠加）** —— 删除 `LivingStalkOverlay` 并从槽位级族移除；甘蔗 / 仙人掌进 `LivingIconSpec` 变体，本槽只渲染一层。甘蔗结构态（`isGrowable`）换预览平面精灵本地模型 `sugar_cane_living`（parent `item/generated`，layer0 引用原版 `block/sugar_cane`），非结构态回退原版物品模型；仙人掌非结构态（`!isGrowable`）保留顶面精灵，结构态回退原版 3D 方块模型。仅满足布局的活物品换变体，普通物品与非结构态不透出底层叠影；平面精灵观感待 GUI 真机烟测。
+- 🔧 **基底格（活土 / 活沙）承接态图标装饰器** —— 生长领域扩展认领合格基底 `BlockItem`（泥土/沙白名单 ∪ `#dirt`/`#sand` 标签），基底格自身 tick 维护 `LIVING_STALK_BASE` 标志：上邻为可生长柱身则承接，否则清除；`LivingStalkBaseDecorator` 按 `BlockItem` 全量注册，承接态复用树苗 `SaplingBaseSprites` 取方块侧面平面纹理盖底，未承接保持原版 3D + 活标记，已承接不叠白框。基底多物品集合且判定依赖方块标签（烘焙期不可用），沿用树苗装饰器路线而非模型逐物品注册。基底标志读写 / 认领口径见 `LivingStalkFunctionTest`；装饰器平面纹理观感待 GUI 真机烟测。
+- 🔧 **仙人掌结构态改侧面精灵** —— 仙人掌 `LivingIconSpec` 变体调整：结构态（`isGrowable`）由回退原版 3D 方块模型改为侧面精灵本地模型 `cactus_side_living`（parent `item/generated`，layer0 引用原版 `block/cactus_side`）；非结构态（`!isGrowable`）保留顶面精灵 `cactus_top_living`。结构态侧面平面精灵观感待 GUI 真机烟测。
+
 ## 2026-12-11
 
 - 🐛 **主动扫描模式下被动扫描快捷键误写登记修复** —— 切换包原先不判全局模式，主动扫描（默认全覆盖）下按准心容器快捷键仍会写入被动扫描登记并落盘区块附件，动作栏还回「已开启」造成误导；现服务端入口在 `scanBlockContainers=true` 时早退并提示，不登记、不写附件。补 `ContainerPassiveScanTogglePacketTest` 两例（主动早退不委托 / 按需正常派发）。

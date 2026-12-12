@@ -135,6 +135,11 @@ public class FakeContainerContext implements ContainerContext {
     }
 
     @Override
+    public boolean supportsItemComponentWrite(int logicalSlot) {
+        return isValidSlot(logicalSlot);
+    }
+
+    @Override
     public boolean trySetItemExact(int logicalSlot, ItemStack stack) {
         if (!supportsExactWrite(logicalSlot)) return false;
         slots[logicalSlot] = stack.copy();
