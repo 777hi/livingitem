@@ -152,13 +152,15 @@ public class LivingStalkFunction implements LivingItemFunction {
     }
 
     /**
-     * 列底格谓词：条件格须活化。仙人掌仅需活沙（{@code #sand}）；甘蔗需活土/活沙
-     * （{@code #dirt}/{@code #sand}）且四邻存在可润湿流体。
+     * 列底格谓词：条件格须活化，且基底堆叠数 ≥ 母体柱身数量。仙人掌仅需活沙
+     * （{@code #sand}）；甘蔗需活土/活沙（{@code #dirt}/{@code #sand}）且四邻存在可润湿流体。
      */
     private boolean qualifiesBase(ItemStack base, ItemStack stack, FluidPresence fluid,
                                   int baseSlot, int size, int width) {
         if (!LivingItemManager.isLivingItem(base)) return false;
         if (!(base.getItem() instanceof BlockItem blockItem)) return false;
+        // 基底份数须托得住母体柱身：堆叠数不足则结构不成立。
+        if (base.getCount() < stack.getCount()) return false;
         Block block = blockItem.getBlock();
         BlockState state = block.defaultBlockState();
 

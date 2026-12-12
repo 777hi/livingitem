@@ -17,6 +17,7 @@ import com.qiqi.li.client.render.LivingMapIconDecorator;
 import com.qiqi.li.client.render.LivingRedstoneDecorator;
 import com.qiqi.li.client.render.LivingSaplingSeedDecorator;
 import com.qiqi.li.client.render.LivingStalkBaseDecorator;
+import com.qiqi.li.client.render.LivingSugarCaneMarkDecorator;
 import com.qiqi.li.living.compat.create.CreateCompat;
 import com.qiqi.li.living.domain.redstone.LivingComparatorData;
 import com.qiqi.li.living.domain.redstone.LivingRepeaterData;
@@ -178,12 +179,13 @@ public final class LivingIconRegistry {
             .decorator(new LivingFarmlandSeedDecorator())
             .build());
 
-        // 活甘蔗：结构态（满足布局）换预览平面精灵；非结构态回退原版物品模型。
-        // 活仙人掌：结构态换侧面精灵；非结构态用顶面精灵。
+        // 活甘蔗：结构态（满足布局）换预览平面精灵；非结构态回退原版物品模型并叠活标记白记。
+        // 活仙人掌：结构态换侧面精灵；非结构态用顶面精灵，活化后已有专属图标，不叠白记。
         // 变体全部由模型层替换，本槽只渲染一层，不再叠 Overlay 方块预览。
         register(LivingIconSpec.builder(net.minecraft.world.item.Items.SUGAR_CANE)
             .addLocalVariant("preview", "item/sugar_cane_living",
                 stack -> com.qiqi.li.living.domain.stalk.StalkComponents.isGrowable(stack))
+            .decorator(new LivingSugarCaneMarkDecorator())
             .build());
 
         register(LivingIconSpec.builder(net.minecraft.world.item.Items.CACTUS)

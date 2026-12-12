@@ -26,6 +26,8 @@
 - 🔧 **本槽预览改模型层真替换（撤 Overlay 双层叠加）** —— 删除 `LivingStalkOverlay` 并从槽位级族移除；甘蔗 / 仙人掌进 `LivingIconSpec` 变体，本槽只渲染一层。甘蔗结构态（`isGrowable`）换预览平面精灵本地模型 `sugar_cane_living`（parent `item/generated`，layer0 引用原版 `block/sugar_cane`），非结构态回退原版物品模型；仙人掌非结构态（`!isGrowable`）保留顶面精灵，结构态回退原版 3D 方块模型。仅满足布局的活物品换变体，普通物品与非结构态不透出底层叠影；平面精灵观感待 GUI 真机烟测。
 - 🔧 **基底格（活土 / 活沙）承接态图标装饰器** —— 生长领域扩展认领合格基底 `BlockItem`（泥土/沙白名单 ∪ `#dirt`/`#sand` 标签），基底格自身 tick 维护 `LIVING_STALK_BASE` 标志：上邻为可生长柱身则承接，否则清除；`LivingStalkBaseDecorator` 按 `BlockItem` 全量注册，承接态复用树苗 `SaplingBaseSprites` 取方块侧面平面纹理盖底，未承接保持原版 3D + 活标记，已承接不叠白框。基底多物品集合且判定依赖方块标签（烘焙期不可用），沿用树苗装饰器路线而非模型逐物品注册。基底标志读写 / 认领口径见 `LivingStalkFunctionTest`；装饰器平面纹理观感待 GUI 真机烟测。
 - 🔧 **仙人掌结构态改侧面精灵** —— 仙人掌 `LivingIconSpec` 变体调整：结构态（`isGrowable`）由回退原版 3D 方块模型改为侧面精灵本地模型 `cactus_side_living`（parent `item/generated`，layer0 引用原版 `block/cactus_side`）；非结构态（`!isGrowable`）保留顶面精灵 `cactus_top_living`。结构态侧面平面精灵观感待 GUI 真机烟测。
+- 🔧 **甘蔗非结构态补活标记白记** —— 甘蔗进 `LivingIconSpec` 后被默认活标记装饰器排除，非结构态丢失与未活化的区分角标。新增 `LivingSugarCaneMarkDecorator`，守卫「活且非结构态（`!isGrowable`）」叠 `living.png` 四角白记；结构态走专属预览皮肤不叠白记。仙人掌活化后已有专属图标，不挂本装饰器。守卫回归见 `LivingSugarCaneMarkDecoratorTest`；白记观感待 GUI 真机烟测。
+- 🔧 **基底格堆叠数门槛：基底 ≥ 母体柱身** —— 原先基底份数不参与布局判定，单个活沙即可托一组活仙人掌自繁。`qualifiesBase` 补 `base.getCount() >= stack.getCount()` 判定，土壤份数托得住柱身才成结构；不足则结构不成立、不生长并清可生长标志。甘蔗活土/活沙与仙人掌活沙一并适用。份数不足 / 达标用例见 `LivingStalkFunctionTest`。
 
 ## 2026-12-11
 

@@ -55,7 +55,11 @@ class LivingStalkFunctionTest {
     }
 
     private static ItemStack living(Item item) {
-        ItemStack stack = new ItemStack(item);
+        return living(item, 1);
+    }
+
+    private static ItemStack living(Item item, int count) {
+        ItemStack stack = new ItemStack(item, count);
         LivingItemManager.setLiving(stack, true);
         return stack;
     }
@@ -151,6 +155,36 @@ class LivingStalkFunctionTest {
             new TickContext(ctx), level(200L, 0));
 
         assertTrue(ctx.getItem(4).isEmpty(), "仙人掌需沙基底");
+    }
+
+    @Test
+    @DisplayName("基底份数不足：基底堆叠数 < 母体柱身 → 不生长并清标志")
+    void baseCountTooLow_skips() {
+        FakeContainerContext ctx = new FakeContainerContext(27, 9);
+        ctx.set(13, living(Items.SUGAR_CANE, 2));
+        ctx.set(22, living(Items.DIRT, 1));
+        ItemStack stalk = living(Items.SUGAR_CANE, 2);
+
+        fn.tick(List.of(new SlotEntry(13, stalk)), ctx,
+            new TickContext(ctx), level(200L, 0));
+
+        assertTrue(ctx.getItem(4).isEmpty(), "基底份数不足不生长");
+        assertFalse(StalkComponents.isGrowable(stalk), "份数不足应清掉可生长标志");
+    }
+
+    @Test
+    @DisplayName("基底份数达标：基底堆叠数 ≥ 母体柱身 → 正常生成")
+    void baseCountEnough_grows() {
+        FakeContainerContext ctx = new FakeContainerContext(27, 9);
+        ctx.set(13, living(Items.SUGAR_CANE, 2));
+        ctx.set(22, living(Items.DIRT, 2));
+
+        fn.tick(List.of(new SlotEntry(13, living(Items.SUGAR_CANE, 2))), ctx,
+            new TickContext(ctx), level(200L, 0));
+
+        ItemStack out = ctx.getItem(4);
+        assertTrue(out.is(Items.SUGAR_CANE), "基底份数达标应生成甘蔗");
+        assertEquals(2, out.getCount(), "新母株堆叠数沿用母体");
     }
 
     @Test
