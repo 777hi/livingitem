@@ -445,6 +445,10 @@ mock 方法 ⇒ 单测里写字段式会让客户端守卫**永远不触发**（
 
 - **测试 seam 约定**：需要被单测直接驱动的内部方法，**留包级可见即可**，不必为测试加 public API
   （先例：`CrossContainerTransfer.tryPushToNeighbor`、`LivingFarmlandFunction.tryOutputOnce`）。
+- **组件 / 标志回写的栈引用必须同一**：生产函数把组件写在 `SlotEntry` 的栈上；断言回写时，
+  `SlotEntry` 栈与读取栈必须是同一引用。先 `ctx.set(slot, stack)` 再把同一 `stack` 传给
+  `SlotEntry`；要从容器取回就用 `ctx.getItem(slot)` 的引用，别新建第二份副本——副本上读不到
+  entry 栈写入的组件，会造成「测试红但代码看着对」的误判。
 - **改传输 / 交互层时必加**：
   - `isEligibleCargo` 真值表；活物品货物**不入空槽、不与同种普通堆合并**、无交互匹配的活物品全拒
   - 活物品货物在**每个入口**都被拒（`SlotInteractionCargoGateTest` 形态）

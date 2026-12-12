@@ -37,6 +37,7 @@ src/test/java/com/qiqi/li/
 │   ├── icon/
 │   │   ├── DirectionalLivingModelTest.java  # ⚠️ 源码无类注释
 │   │   ├── LivingIconSpecTest.java  # ⚠️ 源码无类注释
+│   │   ├── LivingIconWiringTest.java  # ⚠️ 源码无类注释
 │   │   ├── PistonRenderStateTest.java  # ⚠️ 源码无类注释
 │   │   └── WaterWheelRenderStateTest.java  # 水车图标旋转时钟回归（2026-10-29 换源：gameTime → Util.getMillis()）。
 │   ├── input/

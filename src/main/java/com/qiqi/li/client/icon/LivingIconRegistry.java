@@ -179,21 +179,8 @@ public final class LivingIconRegistry {
             .decorator(new LivingFarmlandSeedDecorator())
             .build());
 
-        // 活甘蔗：结构态（满足布局）换预览平面精灵；非结构态回退原版物品模型并叠活标记白记。
-        // 活仙人掌：结构态换侧面精灵；非结构态用顶面精灵，活化后已有专属图标，不叠白记。
-        // 变体全部由模型层替换，本槽只渲染一层，不再叠 Overlay 方块预览。
-        register(LivingIconSpec.builder(net.minecraft.world.item.Items.SUGAR_CANE)
-            .addLocalVariant("preview", "item/sugar_cane_living",
-                stack -> com.qiqi.li.living.domain.stalk.StalkComponents.isGrowable(stack))
-            .decorator(new LivingSugarCaneMarkDecorator())
-            .build());
-
-        register(LivingIconSpec.builder(net.minecraft.world.item.Items.CACTUS)
-            .addLocalVariant("side", "item/cactus_side_living",
-                stack -> com.qiqi.li.living.domain.stalk.StalkComponents.isGrowable(stack))
-            .addLocalVariant("top", "item/cactus_top_living",
-                stack -> !com.qiqi.li.living.domain.stalk.StalkComponents.isGrowable(stack))
-            .build());
+        register(caneSpec());
+        register(cactusSpec());
 
         registerCopperIcons();
 
@@ -389,6 +376,30 @@ public final class LivingIconRegistry {
     static LivingIconSpec obsidianSpec() {
         return LivingIconSpec.builder(net.minecraft.world.item.Items.OBSIDIAN)
             .addLocalVariant("base", "item/obsidian", stack -> true)
+            .build();
+    }
+
+    /**
+     * 活甘蔗：结构态（满足布局）换预览平面精灵；非结构态回退原版物品模型并叠活标记白记。
+     * 进 spec 后不再吃默认白框，故必须由本装饰器承接非结构态辨识。
+     */
+    static LivingIconSpec caneSpec() {
+        return LivingIconSpec.builder(net.minecraft.world.item.Items.SUGAR_CANE)
+            .addLocalVariant("preview", "item/sugar_cane_living",
+                stack -> com.qiqi.li.living.domain.stalk.StalkComponents.isGrowable(stack))
+            .decorator(new LivingSugarCaneMarkDecorator())
+            .build();
+    }
+
+    /**
+     * 活仙人掌：结构态换侧面精灵，非结构态用顶面精灵；活化后双态变体即专属图标，不叠白记。
+     */
+    static LivingIconSpec cactusSpec() {
+        return LivingIconSpec.builder(net.minecraft.world.item.Items.CACTUS)
+            .addLocalVariant("side", "item/cactus_side_living",
+                stack -> com.qiqi.li.living.domain.stalk.StalkComponents.isGrowable(stack))
+            .addLocalVariant("top", "item/cactus_top_living",
+                stack -> !com.qiqi.li.living.domain.stalk.StalkComponents.isGrowable(stack))
             .build();
     }
 

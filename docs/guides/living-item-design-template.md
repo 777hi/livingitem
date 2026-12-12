@@ -176,6 +176,7 @@
 
 ⭐ **反馈的精度需求决定数据通道** —— 不是「能对齐就对齐」；锦上添花类反馈默认本地自演。
 通道与叠加层族选型见 [图标系统](../system-design/icon-system.md) / [Tooltip系统](../system-design/tooltip-system.md)（`GuiOverlays`）。
+图标属于哪种视觉形态 / 变化逻辑，先对 [图标系统 §1.5 速查表](../system-design/icon-system.md#15-图标形态速查新活物品先对号入座) 选类，再查该类先例。
 
 ### 1.4 容器能力横切检查表 —— 邻居访问、真实宿主与对外报账
 
