@@ -17,6 +17,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.level.ChunkTicketLevelUpdatedEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
 import java.util.Collections;
@@ -35,6 +36,7 @@ import com.qiqi.li.living.util.StaticCacheRegistry;
  *
  * 缓存维护策略（事件驱动 + 每 tick 维护）：
  *   - 区块加载 → **只登记坐标**，区块升到 ticking（BE 晋升完成）后扫描，若有容器则加入缓存
+ *   - 区块恢复（复用 holder 不发 Load）→ ticket 回升事件登记坐标，走同一延迟扫描入口
  *   - 区块卸载 → **不立即移除**（与加载事件存在时序窗口），由 {@link #cleanupStaleEntries} 兜底
  *   - 方块放置/破坏 → 下一 tick 重新扫描该区块，更新缓存（玩家交互必在 ticking 区，无等待窗口）
  *
@@ -146,35 +148,63 @@ public class ContainerChunkCache {
      */
     @SubscribeEvent
     public void onChunkLoad(ChunkEvent.Load event) {
-        if (event.getLevel() instanceof ServerLevel level) {
-            if (onDemandMode.getAsBoolean()) {
-                OnDemandBlockContainers.getInstance().onChunkLoad(level, event.getChunk());
-            } else {
-                schedulePendingRescan(level, event.getChunk().getPos());
-            }
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        ResourceKey<Level> dim = level.dimension();
+        ChunkPos loadPos = event.getChunk().getPos();
+        if (onDemandMode.getAsBoolean()) {
+            OnDemandBlockContainers.getInstance().onChunkLoad(level, event.getChunk());
+            ModLog.CONTAINER.debug("发现: 收到区块 Load 事件(按需) dim={} chunk={}", dim.location(), loadPos);
+        } else {
+            schedulePendingRescan(dim, loadPos);
+            ModLog.CONTAINER.debug("发现: 收到区块 Load 事件(主动) 已入队 dim={} chunk={}", dim.location(), loadPos);
         }
     }
 
     /** 区块卸载只撤销待处理的内存记录，不查询世界或能力。 */
     @SubscribeEvent
     public void onChunkUnload(ChunkEvent.Unload event) {
-        if (event.getLevel() instanceof ServerLevel level) {
-            if (onDemandMode.getAsBoolean()) {
-                OnDemandBlockContainers.getInstance().onChunkUnload(level, event.getChunk());
-            } else {
-                var pending = pendingRescans.get(level.dimension());
-                if (pending != null) pending.remove(event.getChunk().getPos());
-            }
-        }
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        ResourceKey<Level> dim = level.dimension();
+        ChunkPos unloadPos = event.getChunk().getPos();
+        boolean removed = false;
+        var pending = pendingRescans.get(dim);
+        if (pending != null) removed = pending.remove(unloadPos);
+        ModLog.CONTAINER.debug("发现: 区块卸载撤销待重扫 dim={} chunk={} 撤销条目={}",
+                dim.location(), unloadPos, removed);
+    }
+
+    /**
+     * ticket 回升事件 —— 复用 holder 恢复时不发 {@link ChunkEvent.Load}，但本事件照发。
+     *
+     * <p>约束：与 {@link #onChunkLoad} 同一红线，回调内只写内存集合、不碰世界；
+     * 区块是否 ready 由 {@link #flushPendingRescans} 门控把关。主动模式入队，按需模式不参与。
+     * 仅在 ticket 档位回升（新档更活跃）时入队，卸载回落不平添请求。</p>
+     */
+    @SubscribeEvent
+    public void onChunkTicketLevelChanged(ChunkTicketLevelUpdatedEvent event) {
+        if (onDemandMode.getAsBoolean()) return;
+        ServerLevel level = event.getLevel();
+        int oldLevel = event.getOldTicketLevel();
+        int newLevel = event.getNewTicketLevel();
+        if (newLevel >= oldLevel) return;
+        ResourceKey<Level> dim = level.dimension();
+        ChunkPos pos = new ChunkPos(event.getChunkPos());
+        boolean alreadyPending = isRescanPending(dim, pos);
+        schedulePendingRescan(dim, pos);
+        ModLog.CONTAINER.debug("发现: ticket 回升入队 dim={} chunk={} 旧档={} 新档={} 已在队={}",
+                dim.location(), pos, oldLevel, newLevel, alreadyPending);
     }
 
     @SubscribeEvent
     public void onLevelUnload(LevelEvent.Unload event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
+        ResourceKey<Level> dim = level.dimension();
         if (onDemandMode.getAsBoolean()) {
             OnDemandBlockContainers.getInstance().onLevelUnload(level);
         } else {
-            removeDimension(level.dimension());
+            ModLog.CONTAINER.debug("发现: 维度卸载摘除发现记录 dim={} 缓存={} 待重扫={}",
+                    dim.location(), getCacheSize(dim), pendingRescanCount(dim));
+            removeDimension(dim);
         }
     }
 
@@ -204,7 +234,7 @@ public class ContainerChunkCache {
     }
 
     private void schedulePendingRescan(ServerLevel level, BlockPos pos) {
-        schedulePendingRescan(level, new ChunkPos(pos));
+        schedulePendingRescan(level.dimension(), new ChunkPos(pos));
     }
 
     /**
@@ -214,7 +244,11 @@ public class ContainerChunkCache {
      * 而那里处在区块加载任务内部（见 {@link #onChunkLoad} 的红线说明）。</p>
      */
     private void schedulePendingRescan(ServerLevel level, ChunkPos chunkPos) {
-        pendingRescans.computeIfAbsent(level.dimension(), k -> new ObjectLinkedOpenHashSet<>())
+        schedulePendingRescan(level.dimension(), chunkPos);
+    }
+
+    private void schedulePendingRescan(ResourceKey<Level> dim, ChunkPos chunkPos) {
+        pendingRescans.computeIfAbsent(dim, k -> new ObjectLinkedOpenHashSet<>())
                       .add(chunkPos);
     }
 
@@ -248,6 +282,7 @@ public class ContainerChunkCache {
             if (chunk == null) {
                 pending.removeFirst();
                 pending.add(cPos);
+                ModLog.CONTAINER.debug("发现: 区块不可见，待重扫留队尾 dim={} chunk={}", dim.location(), cPos);
                 continue;
             }
 
@@ -261,12 +296,14 @@ public class ContainerChunkCache {
             if (!chunkSource.isPositionTicking(cPos.toLong())) {
                 pending.removeFirst();
                 pending.add(cPos);
+                ModLog.CONTAINER.debug("发现: BE 未权威(未 ticking)，待重扫留队尾 dim={} chunk={}", dim.location(), cPos);
                 continue;
             }
 
             pending.removeFirst();
             scanChunkForContainers(level, chunk);
         }
+        ModLog.CONTAINER.debug("发现: 本批重扫结束 dim={} 剩余待重扫={}", dim.location(), pending.size());
         if (pending.isEmpty()) pendingRescans.remove(dim);
     }
 
@@ -302,9 +339,11 @@ public class ContainerChunkCache {
     private void scanChunkForContainers(ServerLevel level, LevelChunk chunk) {
         ResourceKey<Level> dim = level.dimension();
         ChunkPos pos = chunk.getPos();
+        var beMap = chunk.getBlockEntities();
+        int beCount = beMap.size();
 
         boolean hasContainer = false;
-        for (BlockEntity be : chunk.getBlockEntities().values()) {
+        for (BlockEntity be : beMap.values()) {
             try {
                 if (level.getCapability(Capabilities.ItemHandler.BLOCK, be.getBlockPos(), null) != null) {
                     hasContainer = true;
@@ -325,9 +364,13 @@ public class ContainerChunkCache {
         if (hasContainer) {
             chunkSet.add(pos);
             reportContainerPresent(dim, pos);
-        } else if (chunkSet.remove(pos)) {
-            reportContainerPresent(dim, pos);
-            logContainerChunkEvicted(dim, pos, "重扫判定无容器");
+            ModLog.CONTAINER.debug("发现: 扫描命中容器 dim={} chunk={} BE数={}", dim.location(), pos, beCount);
+        } else {
+            ModLog.CONTAINER.debug("发现: 扫描判定无容器 dim={} chunk={} BE数={}", dim.location(), pos, beCount);
+            if (chunkSet.remove(pos)) {
+                reportContainerPresent(dim, pos);
+                logContainerChunkEvicted(dim, pos, "重扫判定无容器");
+            }
         }
     }
 
@@ -470,7 +513,8 @@ public class ContainerChunkCache {
             if (streaks != null) streaks.remove(pos);
         }
         if (!toRemove.isEmpty()) {
-            ModLog.CONTAINER.debug("cleanupStaleEntries removed {} chunks in {}", toRemove.size(), dim.location());
+            ModLog.CONTAINER.debug("cleanupStaleEntries removed {} chunks in {}: {}",
+                    toRemove.size(), dim.location(), toRemove);
         }
     }
 

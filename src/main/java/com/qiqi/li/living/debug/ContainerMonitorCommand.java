@@ -138,11 +138,17 @@ public class ContainerMonitorCommand {
         List<String> lines = new ArrayList<>();
         var cache = ContainerChunkCache.getInstance();
         ChunkPos chunkPos = new ChunkPos(pos);
+        var chunkSource = level.getChunkSource();
+        boolean chunkNow = chunkSource.getChunkNow(chunkPos.x, chunkPos.z) != null;
         lines.add(String.format("[Inspect] pos=%s dim=%s ticking=%s 发现缓存=%s 待重扫=%s",
                 pos.toShortString(), level.dimension().location(),
-                level.getChunkSource().isPositionTicking(chunkPos.toLong()),
+                chunkSource.isPositionTicking(chunkPos.toLong()),
                 cache.isChunkDiscovered(level.dimension(), chunkPos),
                 cache.isRescanPending(level.dimension(), chunkPos)));
+        // 原版 chunkMap 状态：holder 是否在册、FULL chunk 是否在内存、ticket level / ChunkStatus / FullChunkStatus。
+        lines.add(String.format("[Inspect] 原版状态: hasChunk=%s chunkNow=%s 调试=%s",
+                chunkSource.hasChunk(chunkPos.x, chunkPos.z), chunkNow,
+                chunkSource.getChunkDebugData(chunkPos)));
 
         BlockEntity be = level.getBlockEntity(pos);
         if (be == null) {
