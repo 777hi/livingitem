@@ -638,8 +638,13 @@ public class LivingItem {
             int chunkProcessed = processChunkContainers(
                 level, chunk, reusableHandlerMap, reusableKeySet);
             if (chunkProcessed < 0) {
-                toRemove.add(chunkPos);
+                // 单拍查不到能力可能是重载后提供者尚未就绪；连续判空达阈值才剔除，
+                // 避免首拍误判把区块永久踢出（主动模式无周期重扫，踢出后本会话补不回）。
+                if (cache.reportEmptyAndShouldEvict(level.dimension(), chunkPos)) {
+                    toRemove.add(chunkPos);
+                }
             } else {
+                cache.reportContainerPresent(level.dimension(), chunkPos);
                 processedCount += chunkProcessed;
             }
         }

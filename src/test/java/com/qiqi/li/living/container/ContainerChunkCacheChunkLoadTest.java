@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
@@ -523,6 +524,44 @@ class ContainerChunkCacheChunkLoadTest {
         var processable = cache.getProcessableChunks(level);
         assertTrue(processable.contains(bad), "能力查询失败 ⇒ 无法判断，区块必须保守保留");
         assertTrue(processable.contains(good), "一个区块失败不能中断其余 pending");
+    }
+
+    // ---------- 9. 连续判空兜底：单拍误判不踢，达阈值才剔除 ----------
+
+    @Test
+    @DisplayName("连续判空：宽限内保留区块，达 EMPTY_STREAK_LIMIT 才剔除；命中后清零重新计数")
+    void emptyStreak_accumulatesResetsAndEvictsAtLimit() {
+        ServerLevel level = mockLevel();
+        ResourceKey<Level> dim = level.dimension();
+        ChunkPos pos = new ChunkPos(3, 7);
+
+        // 宽限内每拍累计，不剔除
+        for (int i = 0; i < ContainerChunkCache.EMPTY_STREAK_LIMIT - 1; i++) {
+            assertFalse(cache.reportEmptyAndShouldEvict(dim, pos),
+                "宽限内第 " + (i + 1) + " 拍不应剔除");
+        }
+        assertTrue(cache.reportEmptyAndShouldEvict(dim, pos), "达阈值必须剔除");
+
+        // 剔除后计数已清，再判空重新从宽限开始
+        assertFalse(cache.reportEmptyAndShouldEvict(dim, pos), "剔除后计数清零，重新累计");
+
+        // 累计两拍后命中 ⇒ 计数清零，不能带着旧累计再判空
+        assertFalse(cache.reportEmptyAndShouldEvict(dim, pos));
+        cache.reportContainerPresent(dim, pos);
+        assertFalse(cache.reportEmptyAndShouldEvict(dim, pos), "命中后计数必须清零");
+    }
+
+    @Test
+    @DisplayName("连续判空：清空缓存后计数不残留")
+    void emptyStreak_clearedWithCache() {
+        ServerLevel level = mockLevel();
+        ChunkPos pos = new ChunkPos(3, 7);
+        cache.reportEmptyAndShouldEvict(level.dimension(), pos);
+
+        cache.clear();
+
+        assertFalse(cache.reportEmptyAndShouldEvict(level.dimension(), pos),
+            "清空后应从宽限首拍重新累计，不继承旧计数");
     }
 
     /** 可推进的 gameTime（清理按 gameTime 间隔触发） */

@@ -312,6 +312,42 @@ class LivingItemChunkContainerScanTest {
     }
 
     @Test
+    @DisplayName("连续判空兜底：处理路径单拍查不到能力不踢，连续达阈值才剔除；重载事件补回发现")
+    void emptyStreak_processLevelKeepsChunkUntilEvict() throws ReflectiveOperationException {
+        ChestWorld world = new ChestWorld();
+        LivingItem mod = mockTickingMod();
+        ContainerChunkCache cache = ContainerChunkCache.getInstance();
+        Mockito.when(world.server.getAllLevels()).thenReturn(List.of(world.level));
+        Mockito.when(world.level.getAllEntities()).thenReturn(List.of());
+        DimensionDataStorage storage = Mockito.mock(DimensionDataStorage.class);
+        Mockito.when(world.level.getDataStorage()).thenReturn(storage);
+        Mockito.when(storage.computeIfAbsent(Mockito.any(), Mockito.eq("living_item_pending_explosions")))
+            .thenReturn(new ExplosionLedger());
+
+        world.makeChunkAvailable();
+        cache.onChunkLoad(new ChunkEvent.Load(world.chunk, true));
+        world.serverTick(mod);
+        assertTrue(cache.getProcessableChunks(world.level).contains(world.chunkPos), "先正常发现");
+
+        world.detachChest();
+        for (int i = 0; i < ContainerChunkCache.EMPTY_STREAK_LIMIT - 1; i++) {
+            world.serverTick(mod);
+            assertTrue(cache.getProcessableChunks(world.level).contains(world.chunkPos),
+                "宽限内第 " + (i + 1) + " 拍不得剔除");
+        }
+        world.serverTick(mod);
+        assertFalse(cache.getProcessableChunks(world.level).contains(world.chunkPos),
+            "连续判空达阈值必须剔除");
+
+        // 重载 Load 事件补回登记，下一拍重新发现
+        world.installChest(new ChestBlockEntity(CHEST_POS, Blocks.CHEST.defaultBlockState()));
+        cache.onChunkLoad(new ChunkEvent.Load(world.chunk, true));
+        world.serverTick(mod);
+        assertTrue(cache.getProcessableChunks(world.level).contains(world.chunkPos),
+            "重载重扫后必须重新发现");
+    }
+
+    @Test
     @DisplayName("同拍拆除并原地重建箱子：旧酿造批次立即清除，新批次首拍扣燃料且保留到拍末")
     void rebuiltChest_startsFreshBrewingBatchOnFirstServerTick() throws ReflectiveOperationException {
         ChestWorld world = new ChestWorld();
@@ -839,6 +875,13 @@ class LivingItemChunkContainerScanTest {
             be.setLevel(level);
             blockEntities.put(be.getBlockPos(), be);
             blockStates.put(be.getBlockPos(), be.getBlockState());
+        }
+
+        /** 摘除本区块容器：空 BE + handler 置 null，模拟判无容器的处理拍。 */
+        void detachChest() {
+            blockEntities.clear();
+            blockStates.clear();
+            handler = null;
         }
 
         int processChest() {
