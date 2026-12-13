@@ -64,7 +64,7 @@
 | 认 | `BlockItem` 的方块类型（`SaplingBlock` / `MushroomBlock` / `FungusBlock`）、物品声明或 `#minecraft:saplings` | 沿用标准方块或提供声明的种植物 | 非 `BlockItem` 不认；只有标签、无可读配置与声明 ⇒ `UNREADABLE` |
 | 种 | 方块标签 `#living_item:sapling_bases`（手动交互 target 为 `block#living_item:sapling_bases`）、基底配对与 `BlockState#canSurvive`（`SoilProbe`） | 进标签且通过存活判定的第三方土壤，包括实现 NeoForge `canSustainPlant` 的土壤 | 需要真实世界坐标才能成立的检查 ⇒ 由水下档兜住一类，其余拒绝 |
 | 长 | `GrowerAccess` 读 `treeGrower` / `feature` 字段，或取声明的单株配置 | 标准 grower（含继承它的第三方子类）或可采样的声明 | `growTree` 被整个改写、四个 Optional 全空 ⇒ `NO_BRANCH` |
-| 采 | `SaplingCapture` 的 `WorldGenLevel` 代理 | 只用读块 / 写块 / 高度 / 区域 / 水位 / tick 队列的配置树 | 要 `getBiome` / `getChunk` / `getLevel`：有残留按残缺样本放行；全空才拒，缺口类记 `SAMPLE_GAP`（`getBlockEntity` 返空，不中止） |
+| 采 | `SaplingCapture` 的 `WorldGenLevel` 代理 | 只用读块 / 写块 / 高度 / 区域 / 水位 / tick 队列的配置树 | 要 `getBiome` / `getChunk`：有残留按残缺样本放行；全空才拒，缺口类记 `SAMPLE_GAP`（`getBlockEntity` / `getLevel` 返空，不中止；`getLevel` 没有真实 `ServerLevel`，调用钩子须自行防空） |
 | 算 | 真实 `Block.getDrops` + 标签化地面整理 | 模组草方块换成自家泥土也认作整理 | 通过 `BlockGrowFeatureEvent` 动态换树：采样用的仍是推导或声明的配置 |
 
 **声明入口**：NeoForge ITEM（物品注册表）Data Map `living_item:sapling_profiles`，数据包文件 `data/living_item/data_maps/item/sapling_profiles.json`。顶层 `values` 以种植物的 Item ID 为键（须为 `BlockItem`），每项的值包含：
@@ -92,6 +92,7 @@
 | Twilight Forest | 高大暮色橡树 | 结构树（自定义 grower，四空） | ⛔ 明确拒绝 `NO_BRANCH`，原理不支持 |
 | Bountiful Fares | 棕榈（物品是**椰子**） | 配置树 + 水下档 | ✅ 补水下档后正常 |
 | Bountiful Fares | 苹果 / 橙 / 柠檬 / 李 / 金苹果 | 配置树 | ✅ 补 `isWaterAt` 后通过（2026-12-02 实测；父类 `PublicSaplingBlock` 确认为 `SaplingBlock` 子类） |
+| ATM10（含 StructureOverlapless 1.5.0） | 橡木 / 丛林 / 深色橡木 | `TreeGrower` | ✅ 补 `getLevel` 返空后正常出货（2026-12-14 真机；该 mod 在 `Feature.place` HEAD 注入先取 `level.getLevel()` 查占用索引） |
 
 **判据**：种植物须被 `isSeed` 识别，基底须通过配对与 `canSurvive`，标准推导或声明给出的 feature 须通过试种。**只列真机见过的**；上表不含竹子与紫颂花，不作为两者渲染、专用服务端或真机游玩的验证证据。
 

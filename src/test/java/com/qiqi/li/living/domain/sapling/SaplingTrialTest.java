@@ -195,7 +195,7 @@ class SaplingTrialTest {
         return new MappedRegistry<>(Registries.CONFIGURED_FEATURE, Lifecycle.stable());
     }
 
-    /** 调到代理白名单外的方法（getLevel）触发缺口中止；{@code placeBefore} 控制中止前是否写残留。 */
+    /** 调到代理白名单外的方法（getBiome）触发缺口中止；{@code placeBefore} 控制中止前是否写残留。 */
     private static final class GapAbortFeature extends Feature<NoneFeatureConfiguration> {
         private final boolean placeBefore;
 
@@ -209,7 +209,7 @@ class SaplingTrialTest {
             if (placeBefore) {
                 context.level().setBlock(BlockPos.ZERO, Blocks.OAK_LOG.defaultBlockState(), 3);
             }
-            context.level().getLevel();
+            context.level().getBiome(BlockPos.ZERO);
             return true;
         }
     }

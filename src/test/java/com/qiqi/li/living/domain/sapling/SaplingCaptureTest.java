@@ -74,12 +74,23 @@ class SaplingCaptureTest {
     void abortedCaptureKeepsResidualBlocksAsPartialSample() {
         var result = captureDetailed(level -> {
             level.setBlock(BlockPos.ZERO, Blocks.OAK_LOG.defaultBlockState(), 3);
-            level.getLevel();
+            level.getBiome(BlockPos.ZERO);
             return true;
         });
         assertTrue(result.aborted());
         assertEquals(1L, result.totals().getOrDefault(Blocks.OAK_LOG.defaultBlockState(), 0L),
             "中止前已写出的树体作为残缺样本保留");
+    }
+
+    @Test
+    void getLevelReturnsNullWithoutAborting() {
+        var result = captureDetailed(level -> {
+            assertNull(level.getLevel());
+            level.setBlock(BlockPos.ZERO, Blocks.OAK_LOG.defaultBlockState(), 3);
+            return true;
+        });
+        assertFalse(result.aborted());
+        assertEquals(1L, result.totals().getOrDefault(Blocks.OAK_LOG.defaultBlockState(), 0L));
     }
 
     @Test

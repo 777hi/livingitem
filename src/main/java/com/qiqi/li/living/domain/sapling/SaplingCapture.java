@@ -49,6 +49,9 @@ final class SaplingCapture implements InvocationHandler {
     /** 中止原因（方法名 / 预算名）—— 只为诊断，见 {@link #abort(String)}。 */
     @Nullable
     private String abortReason;
+    /** 首个中止点的现场轨迹 —— 只为 DEBUG 定位缺口是被哪一环回调的。 */
+    @Nullable
+    private Throwable abortTrace;
 
     /** 采样结果：残留方块、是否被中止、中止原因（方法名 / budget / exception）。 */
     record CaptureResult(Map<BlockState, Long> totals, boolean aborted, @Nullable String reason) {}
@@ -71,7 +74,7 @@ final class SaplingCapture implements InvocationHandler {
             }
             return new CaptureResult(Map.of(), false, null);
         } catch (Abort ignored) {
-            ModLog.GENERAL.debug("虚拟采样中止：{}（{}）", feature, capture.abortReason);
+            ModLog.GENERAL.debug("虚拟采样中止：{}（{}）", feature, capture.abortReason, capture.abortTrace);
             // 中止前已写入的方块作为残缺样本保留：树体已写出一部分，比整份丢弃更接近真实收成。
             return new CaptureResult(capture.totals(), true, capture.abortReason);
         } catch (RuntimeException exception) {
@@ -174,6 +177,9 @@ final class SaplingCapture implements InvocationHandler {
                 checkRead((BlockPos) args[0]);
                 yield args.length == 1 ? null : Optional.empty();
             }
+            // ServerLevelAccessor.getLevel()：虚拟世界没有真实 ServerLevel，固定给 null；
+            // 外部生成钩子拿到后必须自行防空，不得解引用。
+            case "getLevel" -> null;
             case "getBlockTicks" -> blockTicks;
             case "getFluidTicks" -> fluidTicks;
             case "scheduleTick" -> {
@@ -224,7 +230,10 @@ final class SaplingCapture implements InvocationHandler {
     /** 中止采样并记下原因（方法名 / 预算名），供诊断与拒绝理由分流。 */
     private Abort abort(String reason) {
         failed = true;
-        if (abortReason == null) abortReason = reason;
+        if (abortReason == null) {
+            abortReason = reason;
+            abortTrace = new Throwable("sapling capture abort");
+        }
         return new Abort();
     }
 
@@ -235,6 +244,11 @@ final class SaplingCapture implements InvocationHandler {
     @Nullable
     String abortReason() {
         return abortReason;
+    }
+
+    @Nullable
+    Throwable abortTrace() {
+        return abortTrace;
     }
 
     private static final class Abort extends RuntimeException {
