@@ -88,15 +88,6 @@ public class ContainerChunkCache {
         new Object2ObjectOpenHashMap<>();
 
     /**
-     * 各区块连续「处理路径判无容器」的拍数（维度 → 区块坐标 → 计数）。
-     *
-     * <p>处理路径单拍查不到能力可能是重载后能力提供者尚未就绪的误判；连续达到
-     * {@link #EMPTY_STREAK_LIMIT} 拍仍判空才剔除缓存，避免单拍误判导致本会话再无重扫入口。</p>
-     */
-    private final Map<ResourceKey<Level>, Map<ChunkPos, Integer>> emptyStreaks =
-        new Object2ObjectOpenHashMap<>();
-
-    /**
      * 单 tick 最多执行的延后重扫数（见 {@link #flushPendingRescans}）。
      *
      * <p>包级可见是为了让回归测试能引用它，不必在断言里硬编码魔法数字。</p>
@@ -105,9 +96,6 @@ public class ContainerChunkCache {
 
     /** 兜底清理间隔（tick）：约 5 分钟 */
     static final int CLEANUP_INTERVAL_TICKS = 6000;
-
-    /** 处理路径连续判无容器多少拍后才从缓存剔除（挡住首拍竞态误判）。 */
-    public static final int EMPTY_STREAK_LIMIT = 3;
 
     private ContainerChunkCache() {}
 
@@ -166,6 +154,10 @@ public class ContainerChunkCache {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         ResourceKey<Level> dim = level.dimension();
         ChunkPos unloadPos = event.getChunk().getPos();
+        if (onDemandMode.getAsBoolean()) {
+            OnDemandBlockContainers.getInstance().onChunkUnload(level, event.getChunk());
+            return;
+        }
         boolean removed = false;
         var pending = pendingRescans.get(dim);
         if (pending != null) removed = pending.remove(unloadPos);
@@ -191,8 +183,10 @@ public class ContainerChunkCache {
         ChunkPos pos = new ChunkPos(event.getChunkPos());
         boolean alreadyPending = isRescanPending(dim, pos);
         schedulePendingRescan(dim, pos);
-        ModLog.CONTAINER.debug("发现: ticket 回升入队 dim={} chunk={} 旧档={} 新档={} 已在队={}",
-                dim.location(), pos, oldLevel, newLevel, alreadyPending);
+        if (!alreadyPending) {
+            ModLog.CONTAINER.debug("发现: ticket 回升入队 dim={} chunk={} 旧档={} 新档={}",
+                    dim.location(), pos, oldLevel, newLevel);
+        }
     }
 
     @SubscribeEvent
@@ -208,12 +202,11 @@ public class ContainerChunkCache {
         }
     }
 
-    /** 维度卸载：摘除本维度在发现缓存、清理时间戳、待重扫队列、判空计数中的全部记录。 */
+    /** 维度卸载：摘除本维度在发现缓存、清理时间戳、待重扫队列中的全部记录。 */
     private void removeDimension(ResourceKey<Level> dim) {
         chunkCache.remove(dim);
         lastCleanupTick.remove(dim);
         pendingRescans.remove(dim);
-        emptyStreaks.remove(dim);
     }
 
     /** 自动模式在下一 tick 发现新宿主；放置事件中不提前查询能力。 */
@@ -282,7 +275,6 @@ public class ContainerChunkCache {
             if (chunk == null) {
                 pending.removeFirst();
                 pending.add(cPos);
-                ModLog.CONTAINER.debug("发现: 区块不可见，待重扫留队尾 dim={} chunk={}", dim.location(), cPos);
                 continue;
             }
 
@@ -303,7 +295,6 @@ public class ContainerChunkCache {
             pending.removeFirst();
             scanChunkForContainers(level, chunk);
         }
-        ModLog.CONTAINER.debug("发现: 本批重扫结束 dim={} 剩余待重扫={}", dim.location(), pending.size());
         if (pending.isEmpty()) pendingRescans.remove(dim);
     }
 
@@ -363,12 +354,10 @@ public class ContainerChunkCache {
         Set<ChunkPos> chunkSet = chunkCache.computeIfAbsent(dim, k -> new ObjectOpenHashSet<>());
         if (hasContainer) {
             chunkSet.add(pos);
-            reportContainerPresent(dim, pos);
             ModLog.CONTAINER.debug("发现: 扫描命中容器 dim={} chunk={} BE数={}", dim.location(), pos, beCount);
         } else {
             ModLog.CONTAINER.debug("发现: 扫描判定无容器 dim={} chunk={} BE数={}", dim.location(), pos, beCount);
             if (chunkSet.remove(pos)) {
-                reportContainerPresent(dim, pos);
                 logContainerChunkEvicted(dim, pos, "重扫判定无容器");
             }
         }
@@ -423,33 +412,6 @@ public class ContainerChunkCache {
         chunkCache.clear();
         lastCleanupTick.clear();
         pendingRescans.clear();
-        emptyStreaks.clear();
-    }
-
-    /** 处理路径查到容器（或未开箱战利品）：连续判空计数清零。 */
-    public void reportContainerPresent(ResourceKey<Level> dim, ChunkPos pos) {
-        var streaks = emptyStreaks.get(dim);
-        if (streaks == null) return;
-        streaks.remove(pos);
-        if (streaks.isEmpty()) emptyStreaks.remove(dim);
-    }
-
-    /**
-     * 处理路径判无容器：累计一拍。
-     *
-     * @return true = 连续判空已达 {@link #EMPTY_STREAK_LIMIT}，调用方应剔除缓存；
-     *         false = 仍在宽限内，保留条目等下一拍复核
-     */
-    public boolean reportEmptyAndShouldEvict(ResourceKey<Level> dim, ChunkPos pos) {
-        var streaks = emptyStreaks.computeIfAbsent(dim, k -> new java.util.HashMap<>());
-        int count = streaks.getOrDefault(pos, 0) + 1;
-        if (count >= EMPTY_STREAK_LIMIT) {
-            streaks.remove(pos);
-            if (streaks.isEmpty()) emptyStreaks.remove(dim);
-            return true;
-        }
-        streaks.put(pos, count);
-        return false;
     }
 
     /** 从缓存中移除指定区块（自清洁，由 tick 循环调用） */
@@ -507,10 +469,8 @@ public class ContainerChunkCache {
                 toRemove.add(pos);
             }
         }
-        var streaks = emptyStreaks.get(dim);
         for (ChunkPos pos : toRemove) {
             chunkSet.remove(pos);
-            if (streaks != null) streaks.remove(pos);
         }
         if (!toRemove.isEmpty()) {
             ModLog.CONTAINER.debug("cleanupStaleEntries removed {} chunks in {}: {}",

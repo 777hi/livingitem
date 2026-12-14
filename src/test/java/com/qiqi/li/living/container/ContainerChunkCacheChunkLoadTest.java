@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import static org.mockito.Mockito.mockStatic;
+
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.mockito.MockedStatic;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -250,6 +253,67 @@ class ContainerChunkCacheChunkLoadTest {
             assertEquals(0, cache.getCacheSize(Level.OVERWORLD));
         } finally {
             cache.setOnDemandMode(() -> !com.qiqi.li.living.config.GameplayConfig.scanBlockContainers());
+        }
+    }
+
+    @Test
+    @DisplayName("按需卸载：转发 OnDemand 摘除条目")
+    void chunkUnload_forwardsToOnDemandOnlyInOnDemandMode() {
+        ServerLevel level = mockLevel();
+        ChunkPos pos = new ChunkPos(3, 7);
+        LevelChunk chunk = mockChunk(level, pos);
+        OnDemandBlockContainers onDemand = Mockito.mock(OnDemandBlockContainers.class);
+
+        try (MockedStatic<OnDemandBlockContainers> mocked = mockStatic(OnDemandBlockContainers.class)) {
+            mocked.when(OnDemandBlockContainers::getInstance).thenReturn(onDemand);
+
+            cache.setOnDemandMode(() -> true);
+            try {
+                cache.onChunkUnload(new ChunkEvent.Unload(chunk));
+                Mockito.verify(onDemand).onChunkUnload(level, chunk);
+            } finally {
+                cache.setOnDemandMode(() -> !com.qiqi.li.living.config.GameplayConfig.scanBlockContainers());
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("按需加载：转发 OnDemand 登记恢复")
+    void chunkLoad_forwardsToOnDemandInOnDemandMode() {
+        ServerLevel level = mockLevel();
+        ChunkPos pos = new ChunkPos(3, 7);
+        LevelChunk chunk = mockChunk(level, pos);
+        OnDemandBlockContainers onDemand = Mockito.mock(OnDemandBlockContainers.class);
+
+        try (MockedStatic<OnDemandBlockContainers> mocked = mockStatic(OnDemandBlockContainers.class)) {
+            mocked.when(OnDemandBlockContainers::getInstance).thenReturn(onDemand);
+
+            cache.setOnDemandMode(() -> true);
+            try {
+                cache.onChunkLoad(new ChunkEvent.Load(chunk, true));
+                Mockito.verify(onDemand).onChunkLoad(level, chunk);
+            } finally {
+                cache.setOnDemandMode(() -> !com.qiqi.li.living.config.GameplayConfig.scanBlockContainers());
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("按需维度卸载：转发 OnDemand 清空维度记录")
+    void levelUnload_forwardsToOnDemandInOnDemandMode() {
+        ServerLevel level = mockLevel();
+        OnDemandBlockContainers onDemand = Mockito.mock(OnDemandBlockContainers.class);
+
+        try (MockedStatic<OnDemandBlockContainers> mocked = mockStatic(OnDemandBlockContainers.class)) {
+            mocked.when(OnDemandBlockContainers::getInstance).thenReturn(onDemand);
+
+            cache.setOnDemandMode(() -> true);
+            try {
+                cache.onLevelUnload(new LevelEvent.Unload(level));
+                Mockito.verify(onDemand).onLevelUnload(level);
+            } finally {
+                cache.setOnDemandMode(() -> !com.qiqi.li.living.config.GameplayConfig.scanBlockContainers());
+            }
         }
     }
 
@@ -594,44 +658,6 @@ class ContainerChunkCacheChunkLoadTest {
         var processable = cache.getProcessableChunks(level);
         assertTrue(processable.contains(bad), "能力查询失败 ⇒ 无法判断，区块必须保守保留");
         assertTrue(processable.contains(good), "一个区块失败不能中断其余 pending");
-    }
-
-    // ---------- 9. 连续判空兜底：单拍误判不踢，达阈值才剔除 ----------
-
-    @Test
-    @DisplayName("连续判空：宽限内保留区块，达 EMPTY_STREAK_LIMIT 才剔除；命中后清零重新计数")
-    void emptyStreak_accumulatesResetsAndEvictsAtLimit() {
-        ServerLevel level = mockLevel();
-        ResourceKey<Level> dim = level.dimension();
-        ChunkPos pos = new ChunkPos(3, 7);
-
-        // 宽限内每拍累计，不剔除
-        for (int i = 0; i < ContainerChunkCache.EMPTY_STREAK_LIMIT - 1; i++) {
-            assertFalse(cache.reportEmptyAndShouldEvict(dim, pos),
-                "宽限内第 " + (i + 1) + " 拍不应剔除");
-        }
-        assertTrue(cache.reportEmptyAndShouldEvict(dim, pos), "达阈值必须剔除");
-
-        // 剔除后计数已清，再判空重新从宽限开始
-        assertFalse(cache.reportEmptyAndShouldEvict(dim, pos), "剔除后计数清零，重新累计");
-
-        // 累计两拍后命中 ⇒ 计数清零，不能带着旧累计再判空
-        assertFalse(cache.reportEmptyAndShouldEvict(dim, pos));
-        cache.reportContainerPresent(dim, pos);
-        assertFalse(cache.reportEmptyAndShouldEvict(dim, pos), "命中后计数必须清零");
-    }
-
-    @Test
-    @DisplayName("连续判空：清空缓存后计数不残留")
-    void emptyStreak_clearedWithCache() {
-        ServerLevel level = mockLevel();
-        ChunkPos pos = new ChunkPos(3, 7);
-        cache.reportEmptyAndShouldEvict(level.dimension(), pos);
-
-        cache.clear();
-
-        assertFalse(cache.reportEmptyAndShouldEvict(level.dimension(), pos),
-            "清空后应从宽限首拍重新累计，不继承旧计数");
     }
 
     /** 可推进的 gameTime（清理按 gameTime 间隔触发） */

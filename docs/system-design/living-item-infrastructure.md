@@ -453,6 +453,7 @@ ContainerChunkCache.java 维护"包含容器方块实体的区块"列表，避�
 
 ```
 区块加载   → 只登记坐标，tick 阶段重扫；暂未就绪则保留请求
+区块恢复   → 复用 holder 恢复不发 ChunkEvent.Load，ticket 回升事件登记同一队列
 区块卸载   → 撤销待重扫；已发现区块不立即移除，由 cleanupStaleEntries 兜底
 维度卸载   → 主动模式摘除本维度发现缓存、清理时间戳、待重扫队列；按需模式摘登记与查看者记录
 方块放置   → 下一 tick 重新扫描该区块
@@ -493,7 +494,7 @@ ContainerChunkCache.java 维护"包含容器方块实体的区块"列表，避�
 > 主线程不在任何区块任务内部）。`scanChunkForContainers` 是唯一做能力查询的重扫入口，
 > **不要把它挪回事件回调里**。回归守卫：`ContainerChunkCacheChunkLoadTest`。
 
-**延后重扫队列**：`pendingRescans`（按维度、入队顺序去重）同时承接区块加载、方块放置、方块破坏三类事件。
+**延后重扫队列**：`pendingRescans`（按维度、入队顺序去重）同时承接区块加载、区块恢复 ticket 回升、方块放置、方块破坏四类事件。
 `flushPendingRescans` 每 tick 最多尝试 `MAX_RESCANS_PER_TICK = 64` 个；暂未就绪时请求移到队尾，
 不能丢弃，也不能反复抢占队首让其它区块饥饿。<b>未就绪 = 不可见</b>（`getChunkNow` null）
 **或 BE 未权威**（可见但未 ticking，见 2026-11-21）。全程只用非阻塞查询，**绝不主动加载区块**；
@@ -505,7 +506,13 @@ ContainerChunkCache.java 维护"包含容器方块实体的区块"列表，避�
 第一次检查落在不可见窗口时可能永久漏掉容器发现，流体存档尚在但箱子不再 tick，也不再发渲染快照。
 已移出发现缓存的旧区块同样必须能恢复。守卫：`ContainerChunkCacheChunkLoadTest` 的单 Load 延迟可见、
 限额公平性、卸载撤销与重入；`LivingItemChunkContainerScanTest` 的真实单箱附件往返→重新发现→tick→发包。
-测试复现的是受控时序；用户「走远回来不显示、重进恢复」现场仍需游戏内复测，不等同已证明唯一根因。
+
+**2026-12-14 复用 holder 漏登记修复**：区块在待卸载窗口内被复用激活时，`ChunkMap.updateChunkScheduling`
+优先从 `pendingUnloads` 取回既有 holder，`LevelChunk` 保留、不重建，不重跑 full 任务，因此**不 post 第二次
+`ChunkEvent.Load`**；主动模式发现链只挂 Load，缓存补不回。现订阅 `ChunkTicketLevelUpdatedEvent`：ticket
+档位回升（新档更活跃）时走同一 `pendingRescans` 入队，复用既有 flush 门控 / 扫描链路；回落不平添请求，
+按需模式不参与，回调内只写内存、不碰世界。真机走远回来复测通过：目标区块 ticket 回升入队 → 门控等 ready
+→ 扫描命中容器。
 
 **2026-11-21 BE 权威门（走远回来箱子停 tick 根因修复）**：磁盘加载的区块在「FULL 未 ticking」期间，
 BE 全在 `LevelChunk.pendingBlockEntities` —— 批量晋升只发生在 `ChunkMap.prepareTickingChunk` →
@@ -1573,6 +1580,15 @@ ServerTickEvent.Pre（LivingItem.onServerTick，2026-11-18 核实口径；容器
 ```
 
 #### 方块容器按需调度
+
+两套模式共用同一套处理与写回管道，差别只在方块容器怎么被发现：
+
+| | 主动模式（`scan_block_containers=true`，默认） | 按需模式（`false`） |
+|---|---|---|
+| 发现入口 | 区块加载 / ticket 回升 / 放置破坏，整区块普查能力面 | 不普查；玩家开箱识别宿主、或准心开启被动扫描才逐个登记 |
+| 登记触发 | 区块加载进来即入待重扫队列 | 菜单确认有效宿主、被动扫描标记 |
+| 处理管道 | 同一 `ContainerLivingItemHandler` 派发 | 同一管道；带失败退避与停试丢弃 |
+| 事件路由 | Load / Unload / 维度摘除 / ticket 回升走发现缓存 | Load / Unload / 维度摘除转发 OnDemand 登记与查看者；ticket 不参与 |
 
 服务端**性能 → 主动扫描方块容器**（`performance.scan_block_containers`）默认 `true`，重进存档或重启服务器生效。开启时使用上面的自动发现流程；关闭时，方块容器只从已登记的位置派发，区块加载、放置和破坏不安排整区块发现。其它宿主不变。未登记箱被自动化送入第一件活物品不会自启；需要开箱或提前单独开启主动扫描。
 

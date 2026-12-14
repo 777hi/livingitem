@@ -312,8 +312,8 @@ class LivingItemChunkContainerScanTest {
     }
 
     @Test
-    @DisplayName("连续判空兜底：处理路径单拍查不到能力不踢，连续达阈值才剔除；重载事件补回发现")
-    void emptyStreak_processLevelKeepsChunkUntilEvict() throws ReflectiveOperationException {
+    @DisplayName("处理路径判空：查不到能力当拍清出缓存；重载事件补回发现")
+    void detachedChest_evictedOnFirstTickAndRediscoveredOnReload() throws ReflectiveOperationException {
         ChestWorld world = new ChestWorld();
         LivingItem mod = mockTickingMod();
         ContainerChunkCache cache = ContainerChunkCache.getInstance();
@@ -330,14 +330,9 @@ class LivingItemChunkContainerScanTest {
         assertTrue(cache.getProcessableChunks(world.level).contains(world.chunkPos), "先正常发现");
 
         world.detachChest();
-        for (int i = 0; i < ContainerChunkCache.EMPTY_STREAK_LIMIT - 1; i++) {
-            world.serverTick(mod);
-            assertTrue(cache.getProcessableChunks(world.level).contains(world.chunkPos),
-                "宽限内第 " + (i + 1) + " 拍不得剔除");
-        }
         world.serverTick(mod);
         assertFalse(cache.getProcessableChunks(world.level).contains(world.chunkPos),
-            "连续判空达阈值必须剔除");
+            "判空当拍必须清出缓存");
 
         // 重载 Load 事件补回登记，下一拍重新发现
         world.installChest(new ChestBlockEntity(CHEST_POS, Blocks.CHEST.defaultBlockState()));

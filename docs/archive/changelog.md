@@ -18,6 +18,13 @@
 ## 2026-12-14
 
 - 🔧 **主动模式补 ticket 回升补登记入口** —— 区块复用 holder 恢复时原版不发 `ChunkEvent.Load`，主动模式发现链只挂 Load，缓存补不回（走远回来活物品失灵）。现订阅 `ChunkTicketLevelUpdatedEvent`：ticket 档位回升（新档更活跃）时走现有待重扫队列入队，复用既有 flush 门控 / 扫描链路，不新增扫描器；回落不平添请求，按需模式不参与。回调内只写内存集合、不碰世界，未就绪由 flush 门控把关。补回归用例：不发 Load 的复用场景 ticket 事件能补入队、红线不碰 level、回落不入队、按需不安排重扫。
+- 🔍 **发现链 DEBUG 观测降噪** —— 删「不可见留队尾」「本批重扫剩余规模」两条高频流水：滞留轮转是设计内常态，队列规模由 stats 命令 / inspect 兜底。ticket 回升入队仅新入队记一条，去重命中不再重复打。保留 BE 未权威留队尾（误判分支回归观测）、Load / 卸载配对、命中 / 判空、维度摘除与踢除 WARN。
+
+## 2026-12-15
+
+- 🔧 **恢复按需模式区块卸载转发** —— ticket 钩子重构时误删 `onChunkUnload` 的按需分支：区块卸载后 `OnDemandBlockContainers` 的 loaded / views / pendingRestores 未即时摘除，残留到下次同坐标加载覆盖（chunk 同一性校验兜底，不会误用过期条目）。现恢复按需分支转发 `OnDemandBlockContainers.onChunkUnload`，与 Load 转发对称。补事件级守卫：按需卸载经 Cache 事件入口转发到 OnDemand。
+- 🔍 **事件入口按需转发补齐守卫** —— Load / Unload / 维度卸载三个事件入口各补一条事件级守卫：按需模式经 Cache 事件入口转发到 OnDemand（Load 登记恢复、Unload 摘除条目、维度卸载清空维度记录），主动分支由既有用例覆盖。infra 按需调度节补主动 / 按需并列对照表，明确两套模式共用处理与写回管道、差别只在方块容器发现路径。
+- ♻️ **移除处理路径连续判空宽限** —— 删 `emptyStreaks` 计数与 `EMPTY_STREAK_LIMIT` 常量，处理路径与发现路径统一为单拍判空即踢。该宽限前提（重载后能力提供者尚未就绪的首拍竞态）在 NeoForge 能力链路里无对应窗口：provider 按方块类型静态注册、BE 由 `getBlockEntity` 现取，不存在 BE 入 map 而 provider 未挂的延迟；真正根因（复用 holder 不发 Load、缓存补不回）已由 ticket 回升钩子修复。踢后仍由 ticket 回升 / 加载事件再入队重扫。删两个累计 / 清零单元用例，tick 集成用例改为判空当拍清出 + 重载补回断言。
 
 ## 2026-12-13
 
