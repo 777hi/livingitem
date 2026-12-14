@@ -45,7 +45,7 @@ public final class PortalInteractHandlers {
     private static InteractionAction.Scope igniteScope(ServerPlayer player, Slot slot, ItemStack carried) {
         if (!isIgniter(carried) || !slot.getItem().isEmpty()) return null;
         ContainerContext ctx = context(player, slot);
-        if (ctx == null || !supportsDimension(ctx)) return null;
+        if (ctx == null || PortalPositionResolver.resolve(ctx).isEmpty()) return null;
         var region = PortalStructure.findEnclosed(ctx, ctx.toLogicalSlot(slot.getContainerSlot()));
         return region.isEmpty() ? null : new InteractionAction.Scope(ctx, region);
     }
@@ -65,8 +65,7 @@ public final class PortalInteractHandlers {
         ItemStack carried = player.containerMenu.getCarried();
         if (!isIgniter(carried) || !slot.getItem().isEmpty()) return;
         ContainerContext ctx = context(player, slot);
-        if (ctx == null || PortalPositionResolver.resolve(ctx).isEmpty()
-                || !supportsDimension(ctx)) return;
+        if (ctx == null || PortalPositionResolver.resolve(ctx).isEmpty()) return;
         int logical = ctx.toLogicalSlot(slot.getContainerSlot());
         TickContext tick = new TickContext(ctx);
         ContainerPortalData data = LivingPortalFunction.maintain(ctx, tick);
@@ -107,12 +106,6 @@ public final class PortalInteractHandlers {
         TickContext tick = new TickContext(ctx);
         if (PortalPositionResolver.resolve(ctx).isPresent()) LivingPortalFunction.maintain(ctx, tick);
         PortalServerSync.flush(ctx, tick);
-    }
-
-    private static boolean supportsDimension(ContainerContext ctx) {
-        var origin = PortalPositionResolver.resolve(ctx);
-        return origin.isPresent() && (origin.get().level().dimension() == net.minecraft.world.level.Level.OVERWORLD
-            || origin.get().level().dimension() == net.minecraft.world.level.Level.NETHER);
     }
 
     private static ContainerContext context(ServerPlayer player, Slot slot) {

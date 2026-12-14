@@ -229,12 +229,10 @@ class PortalPlayerTeleportTest {
     }
 
     @Test
-    void unsupportedDimensionInvalidOriginAndForeignPlayerLevelDoNothing() {
+    void invalidOriginAndForeignPlayerLevelDoNothing() {
         Fixture f = new Fixture();
         assertEquals(PortalPlayerTeleport.Result.INVALID_ORIGIN, PortalPlayerTeleport.teleport(f.player,
             new PortalPositionResolver.Origin(f.source, new Vec3(Double.NaN, 64, 0))));
-        when(f.source.dimension()).thenReturn(Level.END);
-        assertEquals(PortalPlayerTeleport.Result.UNSUPPORTED_DIMENSION, PortalPlayerTeleport.teleport(f.player, f.origin));
         when(f.source.dimension()).thenReturn(Level.OVERWORLD);
         when(f.player.serverLevel()).thenReturn(mock(ServerLevel.class));
         assertEquals(PortalPlayerTeleport.Result.SOURCE_LEVEL_MISMATCH, PortalPlayerTeleport.teleport(f.player, f.origin));
@@ -242,5 +240,15 @@ class PortalPlayerTeleportTest {
         verify(f.player, never()).setPortalCooldown();
         verify(f.player, never()).closeContainer();
         verify(f.player, never()).changeDimension(any());
+    }
+
+    @Test
+    void endSourceTargetsNetherLikeVanilla() {
+        Fixture f = new Fixture();
+        when(f.source.dimension()).thenReturn(Level.END);
+        when(f.player.canChangeDimensions(f.source, f.target)).thenReturn(true);
+
+        assertEquals(PortalPlayerTeleport.Result.SUCCESS, PortalPlayerTeleport.teleport(f.player, f.origin));
+        assertSame(f.target, f.transition().newLevel());
     }
 }

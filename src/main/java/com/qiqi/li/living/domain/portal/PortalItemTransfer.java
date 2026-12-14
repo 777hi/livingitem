@@ -6,7 +6,6 @@ import com.qiqi.li.living.container.ContainerContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Portal;
 import net.minecraft.world.phys.Vec3;
@@ -20,7 +19,6 @@ public final class PortalItemTransfer {
     public enum Result {
         SUCCESS,
         INVALID_ORIGIN,
-        UNSUPPORTED_DIMENSION,
         INVALID_SLOT,
         SOURCE_EMPTY,
         EXACT_WRITE_UNSUPPORTED,
@@ -37,9 +35,6 @@ public final class PortalItemTransfer {
 
     public static Result transfer(ContainerContext ctx, int slot, PortalPositionResolver.Origin origin) {
         if (!PortalPositionResolver.isUsable(origin)) return Result.INVALID_ORIGIN;
-        if (origin.level().dimension() != Level.OVERWORLD && origin.level().dimension() != Level.NETHER) {
-            return Result.UNSUPPORTED_DIMENSION;
-        }
         if (!ctx.isValidSlot(slot)) return Result.INVALID_SLOT;
         if (!ctx.supportsExactWrite(slot)) return Result.EXACT_WRITE_UNSUPPORTED;
         ItemStack before = ctx.getItem(slot).copy();

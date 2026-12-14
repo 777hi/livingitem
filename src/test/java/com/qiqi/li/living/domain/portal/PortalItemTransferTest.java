@@ -265,15 +265,25 @@ class PortalItemTransferTest {
     }
 
     @Test
-    void invalidAddressesAndOtherDimensionsDoNotSpawn() throws Exception {
+    void invalidAddressesDoNotSpawn() throws Exception {
         ServerLevel level = level();
         FakeContainerContext ctx = new FakeContainerContext(1, 1).set(0, tagged(8));
         assertEquals(PortalItemTransfer.Result.INVALID_SLOT, PortalItemTransfer.transfer(ctx, -1, origin(level)));
         assertEquals(PortalItemTransfer.Result.INVALID_ORIGIN, PortalItemTransfer.transfer(ctx, 0,
             new PortalPositionResolver.Origin(level, new Vec3(Double.NaN, 64, 0))));
-        when(level.dimension()).thenReturn(Level.END);
-        assertEquals(PortalItemTransfer.Result.UNSUPPORTED_DIMENSION, PortalItemTransfer.transfer(ctx, 0, origin(level)));
         verify(level, never()).addFreshEntity(any());
         assertEquals(8, ctx.getItem(0).getCount());
+    }
+
+    @Test
+    void otherDimensionsHandledLikeOverworld() throws Exception {
+        ServerLevel level = level();
+        when(level.dimension()).thenReturn(Level.END);
+        FakeContainerContext ctx = new FakeContainerContext(1, 1).set(0, tagged(8));
+        when(level.addFreshEntity(any())).thenReturn(true);
+
+        assertEquals(PortalItemTransfer.Result.SUCCESS, PortalItemTransfer.transfer(ctx, 0, origin(level)));
+        verify(level, times(1)).addFreshEntity(any());
+        assertEquals(0, ctx.getItem(0).getCount());
     }
 }

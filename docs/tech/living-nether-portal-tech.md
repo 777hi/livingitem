@@ -34,12 +34,12 @@
 | P4 | 必要边界失效、区域内任何活物品或活流体出现，整扇对应门熄灭；无可用位置也熄灭 | `LivingPortalFunctionTest`、`PortalStructureTest` |
 | P5 | 灭门只删门面及点燃状态，保留槽内物品和流体；修复结构/位置或重开配置不自动复燃，不自动扩大、合并或拆分门 | `LivingPortalFunctionTest`、`PortalDataMigrationTest` |
 | P6 | 门用自身真实位置；物品形态仅在 `host_anchor.portal` 允许时借真实外层宿主位置，不使用操作者/viewer兜底 | `PortalPositionResolverTest`、`SophisticatedBackpackSourceTest` |
-| P7 | 空光标右键有效门面即时尝试主世界↔下界传送，不消耗珍珠，保留官方门户权限/冷却 | `PortalPlayerTeleportTest`；真实出口见 §5 |
+| P7 | 空光标右键有效门面即时尝试传送，目的地沿原版三元（下界→主世界，其余→下界），不消耗珍珠，保留官方门户权限/冷却 | `PortalPlayerTeleportTest`；真实出口见 §5 |
 | P8 | 非活化普通货物每门面槽每次容器tick交接一批；数量与组件按真实扣量，活物品不作货物 | `PortalItemTransferTest`、`LivingPortalFunctionTest` |
 | P9 | 源世界掉落物注册成功即交给原版；随后过门被拒可留源世界，不按null/removed或合并回填库存 | `PortalItemTransferTest`；官方注册取消边界见 §3 |
 | P10 | 点燃状态按容器保存；背包借谁的位置不改变自己的UUID归属；卸载暂停不等于无位置，回填先验状态 | `PortalDataAccessTest`、`PortalDataMigrationTest` |
 
-**边界**：不建立容器门配对或世界门反向搜索容器门；不添加跨世界事务、自动补货、持续重试、额外燃料或随机坏门。仅主世界/下界点火与传送；骑乘准入沿官方 `canUsePortal(false)`，没有独立载具兼容层。
+**边界**：不建立容器门配对或世界门反向搜索容器门；不添加跨世界事务、自动补货、持续重试、额外燃料或随机坏门。点火与物品过门不限维度；玩家目的地沿原版三元（下界→主世界，其余→下界），不做本维往返或维度配对；骑乘准入沿官方 `canUsePortal(false)`，没有独立载具兼容层。
 
 **能力清单**：✅ 自由围闭与脆弱维护 · ✅ 点火/玩家GUI交互代码 · ✅ 容器持久化与交接 · ✅ 宿主位置配置消费 · ✅ 原版掉落物过门接入 · ✅ 动态门户纹理覆盖 · ✅ 权威菜单映射与空快照。✅ 表示已接代码，不替代 §5 游戏内验收。
 

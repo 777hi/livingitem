@@ -30,7 +30,6 @@ public final class PortalPlayerTeleport {
     public enum Result {
         SUCCESS,
         INVALID_ORIGIN,
-        UNSUPPORTED_DIMENSION,
         SOURCE_LEVEL_MISMATCH,
         PORTAL_NOT_ALLOWED,
         PORTAL_COOLDOWN,
@@ -47,14 +46,7 @@ public final class PortalPlayerTeleport {
     public static Result teleport(ServerPlayer player, PortalPositionResolver.Origin origin) {
         if (!PortalPositionResolver.isUsable(origin)) return Result.INVALID_ORIGIN;
         ServerLevel source = origin.level();
-        ResourceKey<Level> destination;
-        if (source.dimension() == Level.OVERWORLD) {
-            destination = Level.NETHER;
-        } else if (source.dimension() == Level.NETHER) {
-            destination = Level.OVERWORLD;
-        } else {
-            return Result.UNSUPPORTED_DIMENSION;
-        }
+        ResourceKey<Level> destination = source.dimension() == Level.NETHER ? Level.OVERWORLD : Level.NETHER;
         if (player.serverLevel() != source) return Result.SOURCE_LEVEL_MISMATCH;
         if (!player.canUsePortal(false)) return Result.PORTAL_NOT_ALLOWED;
         if (player.isOnPortalCooldown()) return Result.PORTAL_COOLDOWN;
