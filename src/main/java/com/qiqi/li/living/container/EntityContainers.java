@@ -8,6 +8,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.HorseInventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.items.IItemHandler;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -91,9 +92,12 @@ public final class EntityContainers {
         Provider provider = providerOf(entity);
         if (provider != null) return Math.max(-1, provider.menuPhysicalSlot(entity, menu, slot));
         if (!isVanillaContainerEntity(entity)) return -1;
+        IItemHandler handler = entity.getCapability(Capabilities.ItemHandler.ENTITY);
+        // ⚠️ 客户端副本能力可能未附着；取不到时不认领该槽，避免空指针。
+        if (handler == null) return -1;
         int physical = slot.getContainerSlot();
         int offset = entity instanceof net.minecraft.world.entity.animal.horse.AbstractHorse ? 1 : 0;
-        int size = entity.getCapability(Capabilities.ItemHandler.ENTITY).getSlots();
+        int size = handler.getSlots();
         if (physical < offset || physical >= size) return -1;
         if (slot.container == entity) return physical;
         // 原版马菜单第 0/1 槽是鞍/体甲，第 2 槽起才是箱子格。

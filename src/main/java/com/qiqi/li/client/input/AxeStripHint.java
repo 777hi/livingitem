@@ -19,19 +19,22 @@ import net.minecraft.world.item.ItemStack;
 public final class AxeStripHint {
     private AxeStripHint() {}
 
+    /**
+     * 客户端悬停去皮提示。⚠️ 不调 {@code menu.stillValid(player)}：第三方菜单的重写实现
+     * 可能访问客户端未同步的内部状态而抛异常；菜单一致性与槽位 active 已足够展示判活，
+     * 真实交互门槛由服务端收包侧再校验。
+     */
     @Nullable
     public static List<Component> getHintLines(@Nullable AbstractContainerMenu menu, @Nullable Slot hoveredSlot) {
         if (menu == null || hoveredSlot == null || menu.getCarried().isEmpty()
                 || !GuiInteractionHelper.supportsAxeStrip(menu, hoveredSlot)) return null;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || !(mc.screen instanceof AbstractContainerScreen<?> screen)
-                || screen.getMenu() != menu || mc.player.containerMenu != menu
-                || !menu.stillValid(mc.player)) return null;
+                || screen.getMenu() != menu || mc.player.containerMenu != menu) return null;
         int menuSlot = ClientMenuSlots.serverMenuSlot(menu, hoveredSlot);
         if (menuSlot < 0) return null;
         AbstractContainerMenu actualMenu = screen instanceof CreativeModeInventoryScreen
             ? mc.player.inventoryMenu : menu;
-        if (!actualMenu.stillValid(mc.player)) return null;
         Slot targetSlot = actualMenu.slots.get(menuSlot);
         if (!targetSlot.mayPickup(mc.player)) return null;
         ItemStack target = targetSlot.getItem();

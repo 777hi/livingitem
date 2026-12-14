@@ -25,6 +25,8 @@
 - 🔧 **恢复按需模式区块卸载转发** —— ticket 钩子重构时误删 `onChunkUnload` 的按需分支：区块卸载后 `OnDemandBlockContainers` 的 loaded / views / pendingRestores 未即时摘除，残留到下次同坐标加载覆盖（chunk 同一性校验兜底，不会误用过期条目）。现恢复按需分支转发 `OnDemandBlockContainers.onChunkUnload`，与 Load 转发对称。补事件级守卫：按需卸载经 Cache 事件入口转发到 OnDemand。
 - 🔍 **事件入口按需转发补齐守卫** —— Load / Unload / 维度卸载三个事件入口各补一条事件级守卫：按需模式经 Cache 事件入口转发到 OnDemand（Load 登记恢复、Unload 摘除条目、维度卸载清空维度记录），主动分支由既有用例覆盖。infra 按需调度节补主动 / 按需并列对照表，明确两套模式共用处理与写回管道、差别只在方块容器发现路径。
 - ♻️ **移除处理路径连续判空宽限** —— 删 `emptyStreaks` 计数与 `EMPTY_STREAK_LIMIT` 常量，处理路径与发现路径统一为单拍判空即踢。该宽限前提（重载后能力提供者尚未就绪的首拍竞态）在 NeoForge 能力链路里无对应窗口：provider 按方块类型静态注册、BE 由 `getBlockEntity` 现取，不存在 BE 入 map 而 provider 未挂的延迟；真正根因（复用 holder 不发 Load、缓存补不回）已由 ticket 回升钩子修复。踢后仍由 ticket 回升 / 加载事件再入队重扫。删两个累计 / 清零单元用例，tick 集成用例改为判空当拍清出 + 重载补回断言。
+- 🔧 **去皮提示客户端链路不再调菜单有效性回调** —— 打开第三方部件设置界面时，斧去皮悬停提示在渲染前景调 `menu.stillValid(player)`，该菜单重写实现内部对空 Optional 取 `.get()`，抛 `NoSuchElementException` 崩渲染线程；`stillValid` 本是服务端判活回调，客户端副本拿不到服务端侧对象状态。删提示链两处客户端 `stillValid`，菜单一致性（屏幕菜单 == 当前菜单）与槽位 active / `mayPickup` 已足够展示判活，真实交互门槛由服务端收包侧 `stillValid` 兜底。
+- 🔧 **实体菜单槽归属解析补能力判空** —— `EntityContainers.menuPhysicalSlot` 原版实体分支直取 `ItemHandler.ENTITY` 能力读槽位数；客户端副本能力可能未附着，取不到时空指针。改为先取本地变量判空，缺失返回 -1（不认领该槽）。
 
 ## 2026-12-13
 
