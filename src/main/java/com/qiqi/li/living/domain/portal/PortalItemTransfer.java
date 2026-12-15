@@ -39,7 +39,7 @@ public final class PortalItemTransfer {
         if (!ctx.supportsExactWrite(slot)) return Result.EXACT_WRITE_UNSUPPORTED;
         ItemStack before = ctx.getItem(slot).copy();
         if (before.isEmpty()) return Result.SOURCE_EMPTY;
-        int batch = Math.min(99, Math.min(before.getMaxStackSize(), before.getCount()));
+        int batch = before.getCount();
         batch = Math.min(batch, ctx.simulateExtractItem(slot, batch));
         if (batch <= 0) return Result.SOURCE_NOT_EXTRACTABLE;
         if (!ItemStack.matches(ctx.getItem(slot), before)) return Result.SOURCE_CHANGED;

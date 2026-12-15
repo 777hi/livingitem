@@ -50,11 +50,11 @@ public final class TransferTargetPolicies {
             SlotAccessor target, ItemStack targetStack,
             ContainerContext ctx, Level level,
             int sourceSlot, int targetSlot, int hostSlot,
-            int stackSize, int maxTransfer) {
+            int stackSize) {
         for (TransferTargetPolicy policy : POLICIES) {
             if (policy.matches(targetStack)) {
                 return policy.interceptInContainer(source, target, ctx, level,
-                    sourceSlot, targetSlot, hostSlot, stackSize, maxTransfer);
+                    sourceSlot, targetSlot, hostSlot, stackSize);
             }
         }
         for (TransferTargetPolicy policy : POLICIES) {
@@ -75,13 +75,13 @@ public final class TransferTargetPolicies {
             ContainerContext containerCtx, Level level,
             IItemHandler neighborHandler, BlockPos neighborPos,
             ItemStack targetStack, int targetSlot,
-            int stackSize, int maxTransfer,
+            int stackSize,
             FilterData filterData, int hostSlot) {
         for (TransferTargetPolicy policy : POLICIES) {
             if (policy.matches(targetStack)) {
                 return policy.interceptCrossContainerPull(containerCtx, level,
                     neighborHandler, neighborPos, targetStack, targetSlot,
-                    stackSize, maxTransfer, filterData, hostSlot);
+                    stackSize, filterData, hostSlot);
             }
         }
         return null;

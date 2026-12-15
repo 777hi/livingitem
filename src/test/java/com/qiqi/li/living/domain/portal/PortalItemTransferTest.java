@@ -70,7 +70,7 @@ class PortalItemTransferTest {
 
         assertEquals(PortalItemTransfer.Result.SUCCESS, PortalItemTransfer.transfer(ctx, 0, origin(level)));
 
-        int batch = Math.min(64, available);
+        int batch = available;
         ItemEntity entity = spawned.get();
         assertNotNull(entity);
         assertSame(level, entity.level());
@@ -91,7 +91,7 @@ class PortalItemTransferTest {
     }
 
     @Test
-    void componentMaxStack99SendsOneNbtBoundedBatch() throws Exception {
+    void oversizedBatchIgnoresComponentMaxStackSize() throws Exception {
         ServerLevel level = level();
         FakeContainerContext ctx = new FakeContainerContext(1, 1);
         ItemStack stack = tagged(500);
@@ -104,13 +104,13 @@ class PortalItemTransferTest {
         });
 
         assertEquals(PortalItemTransfer.Result.SUCCESS, PortalItemTransfer.transfer(ctx, 0, origin(level)));
-        assertEquals(99, entity.get().getItem().getCount());
-        assertEquals(401, ctx.getItem(0).getCount());
+        assertEquals(500, entity.get().getItem().getCount());
+        assertEquals(0, ctx.getItem(0).getCount());
         assertEquals(99, entity.get().getItem().getMaxStackSize());
     }
 
     @Test
-    void smallerItemMaximumKeepsOversizedRemainderAtSource() throws Exception {
+    void oversizedCargoMovesAsOneBatch() throws Exception {
         ServerLevel level = level();
         AtomicReference<ItemEntity> entity = new AtomicReference<>();
         when(level.addFreshEntity(any())).thenAnswer(invocation -> {
@@ -120,9 +120,8 @@ class PortalItemTransferTest {
         for (var item : java.util.List.of(Items.ENDER_PEARL, Items.DIAMOND_SWORD)) {
             FakeContainerContext ctx = new FakeContainerContext(1, 1).set(0, new ItemStack(item, 500));
             assertEquals(PortalItemTransfer.Result.SUCCESS, PortalItemTransfer.transfer(ctx, 0, origin(level)));
-            int max = item.getDefaultMaxStackSize();
-            assertEquals(max, entity.get().getItem().getCount());
-            assertEquals(500 - max, ctx.getItem(0).getCount());
+            assertEquals(500, entity.get().getItem().getCount());
+            assertEquals(0, ctx.getItem(0).getCount());
             assertSame(item, entity.get().getItem().getItem());
         }
     }
@@ -131,7 +130,7 @@ class PortalItemTransferTest {
     void reportedConsumeWithoutRealSourceDecreaseDoesNotSpawn() throws Exception {
         ServerLevel level = level();
         FakeContainerContext ctx = spy(new FakeContainerContext(1, 1).set(0, tagged(80)));
-        doReturn(64).when(ctx).consume(0, 64);
+        doReturn(80).when(ctx).consume(0, 80);
         assertEquals(PortalItemTransfer.Result.SOURCE_CHANGED, PortalItemTransfer.transfer(ctx, 0, origin(level)));
         assertEquals(80, ctx.getItem(0).getCount());
         verify(level, never()).addFreshEntity(any());
@@ -248,7 +247,7 @@ class PortalItemTransferTest {
         FakeContainerContext ctx = new FakeContainerContext(1, 1).set(0, tagged(80));
         when(level.addFreshEntity(any())).thenThrow(new IllegalStateException("spawn callback failed"));
         assertEquals(PortalItemTransfer.Result.DELIVERY_UNCERTAIN, PortalItemTransfer.transfer(ctx, 0, origin(level)));
-        assertEquals(16, ctx.getItem(0).getCount());
+        assertEquals(0, ctx.getItem(0).getCount());
         verify(level, times(1)).addFreshEntity(any());
     }
 
@@ -261,7 +260,7 @@ class PortalItemTransferTest {
             return true;
         });
         assertEquals(PortalItemTransfer.Result.SUCCESS, PortalItemTransfer.transfer(ctx, 0, origin(level)));
-        assertEquals(16, ctx.getItem(0).getCount(), "源交接成功后 removed 不是回填依据");
+        assertEquals(0, ctx.getItem(0).getCount(), "源交接成功后 removed 不是回填依据");
     }
 
     @Test

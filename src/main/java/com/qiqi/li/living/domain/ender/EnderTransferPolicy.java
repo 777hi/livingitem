@@ -24,9 +24,9 @@ final class EnderTransferPolicy implements TransferTargetPolicy {
     public Outcome interceptInContainer(SlotAccessor source, SlotAccessor target,
                                         ContainerContext ctx, Level level,
                                         int sourceSlot, int targetSlot, int hostSlot,
-                                        int stackSize, int maxTransfer) {
+                                        int stackSize) {
         return toOutcome(EnderRouteManager.resolveTarget(source, target, ctx, level,
-            sourceSlot, targetSlot, hostSlot, stackSize, maxTransfer));
+            sourceSlot, targetSlot, hostSlot, stackSize));
     }
 
     @Override
@@ -40,11 +40,11 @@ final class EnderTransferPolicy implements TransferTargetPolicy {
     public boolean interceptCrossContainerPull(ContainerContext containerCtx, Level level,
                                                IItemHandler neighborHandler, BlockPos neighborPos,
                                                ItemStack targetStack, int targetSlot,
-                                               int stackSize, int maxTransfer,
+                                               int stackSize,
                                                FilterData filterData, int hostSlot) {
         return EnderRouteManager.resolveCrossContainerTarget(containerCtx, level,
             neighborHandler, neighborPos, targetStack, targetSlot,
-            stackSize, maxTransfer, filterData, hostSlot);
+            stackSize, filterData, hostSlot);
     }
 
     private static Outcome toOutcome(EnderRouteManager.Decision decision) {

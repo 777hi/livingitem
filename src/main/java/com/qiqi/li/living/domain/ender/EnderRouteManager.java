@@ -68,7 +68,7 @@ public final class EnderRouteManager {
     public static Decision resolveTarget(SlotAccessor source, SlotAccessor target,
                                           ContainerContext ctx, Level level,
                                           int sourceSlot, int targetSlot, int hostSlot,
-                                          int stackSize, int maxTransfer) {
+                                          int stackSize) {
         if (!(target.unwrap() instanceof LivingEnderChestAccessor enderChest)) {
             applySourceEnderChestPreference(source, ctx, targetSlot);
             return Decision.NOT_ENDER_CHEST;
@@ -81,7 +81,7 @@ public final class EnderRouteManager {
         applySourceEnderChestPreference(source, ctx, targetSlot);
 
         if (enderChest.isDirectMode()) {
-            SlotAccessor.transfer(source, target, Math.min(stackSize, maxTransfer));
+            SlotAccessor.transfer(source, target, stackSize);
             return Decision.HANDLED;
         }
 
@@ -105,7 +105,7 @@ public final class EnderRouteManager {
             net.neoforged.neoforge.items.IItemHandler neighborHandler,
             BlockPos neighborPos,
             ItemStack enderChestStack, int targetSlot,
-            int stackSize, int maxTransfer,
+            int stackSize,
             com.qiqi.li.living.transfer.FilterData filterData,
             int hostSlot) {
 
@@ -119,7 +119,7 @@ public final class EnderRouteManager {
             UUID boundUuid = key.owner();
             if (boundUuid == null) return false;
             return directInsertFromNeighbor(server, neighborHandler, boundUuid,
-                stackSize, maxTransfer, filterData, level, neighborPos);
+                stackSize, filterData, level, neighborPos);
         }
 
         return registerRouteFromNeighbor(key, neighborHandler, neighborPos,
@@ -276,7 +276,7 @@ public final class EnderRouteManager {
     private static boolean directInsertFromNeighbor(MinecraftServer server,
                                                      net.neoforged.neoforge.items.IItemHandler neighborHandler,
                                                      UUID boundUuid,
-                                                     int stackSize, int maxTransfer,
+                                                     int stackSize,
                                                      com.qiqi.li.living.transfer.FilterData filterData,
                                                      Level level, BlockPos neighborPos) {
         var player = server.getPlayerList().getPlayer(boundUuid);
@@ -285,7 +285,7 @@ public final class EnderRouteManager {
         var enderChest = player.getEnderChestInventory();
         var enderHandler = new net.neoforged.neoforge.items.wrapper.InvWrapper(enderChest);
 
-        int amount = Math.min(stackSize, maxTransfer);
+        int amount = stackSize;
 
         for (int i = 0; i < neighborHandler.getSlots(); i++) {
             ItemStack sourceStack = neighborHandler.getStackInSlot(i);

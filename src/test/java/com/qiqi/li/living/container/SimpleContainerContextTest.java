@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -430,6 +432,63 @@ class SimpleContainerContextTest {
             var ctx = new SimpleContainerContext(handler);
             int result = ctx.simulateInsertItem(0, new ItemStack(Items.REDSTONE, 1));
             assertEquals(0, result);
+        }
+    }
+
+    // ============================================================
+    // simulateExtractItem 模拟抽取
+    // ============================================================
+
+    @Nested
+    @DisplayName("simulateExtractItem 模拟抽取")
+    class SimulateExtractItem {
+
+        /** 复刻 NeoForge / 精妙契约：抽取单批返回量钳到物品堆叠上限 64。 */
+        private IItemHandler cappedHandler(ItemStack source) {
+            IItemHandler handler = mock(IItemHandler.class);
+            when(handler.getSlots()).thenReturn(1);
+            when(handler.getStackInSlot(0)).thenReturn(source);
+            when(handler.extractItem(eq(0), anyInt(), eq(true)))
+                .thenAnswer(inv -> source.isEmpty() ? ItemStack.EMPTY
+                        : source.copyWithCount(Math.min(64, source.getCount())));
+            return handler;
+        }
+
+        @Test
+        @DisplayName("超堆叠源：后端模拟钳 64，预算仍按源槽现有数量自算")
+        void overstack_backendCapped_budgetFollowsSourceCount() {
+            ItemStack source = new ItemStack(Items.IRON_INGOT, 200);
+            var ctx = new SimpleContainerContext(cappedHandler(source));
+            assertEquals(200, ctx.simulateExtractItem(0, 200));
+        }
+
+        @Test
+        @DisplayName("申请量小于现有：返回申请量")
+        void requestLessThanSource_returnsRequest() {
+            ItemStack source = new ItemStack(Items.IRON_INGOT, 200);
+            var ctx = new SimpleContainerContext(cappedHandler(source));
+            assertEquals(50, ctx.simulateExtractItem(0, 50));
+        }
+
+        @Test
+        @DisplayName("权限拒：后端模拟返回空 ⇒ 0")
+        void extractBlocked_returnsZero() {
+            IItemHandler handler = mock(IItemHandler.class);
+            when(handler.getSlots()).thenReturn(1);
+            when(handler.getStackInSlot(0)).thenReturn(new ItemStack(Items.IRON_INGOT, 200));
+            when(handler.extractItem(eq(0), anyInt(), eq(true))).thenReturn(ItemStack.EMPTY);
+            var ctx = new SimpleContainerContext(handler);
+            assertEquals(0, ctx.simulateExtractItem(0, 200));
+        }
+
+        @Test
+        @DisplayName("空槽：返回 0")
+        void emptySlot_returnsZero() {
+            IItemHandler handler = mock(IItemHandler.class);
+            when(handler.getSlots()).thenReturn(1);
+            when(handler.getStackInSlot(0)).thenReturn(ItemStack.EMPTY);
+            var ctx = new SimpleContainerContext(handler);
+            assertEquals(0, ctx.simulateExtractItem(0, 200));
         }
     }
 

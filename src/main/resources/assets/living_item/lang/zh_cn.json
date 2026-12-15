@@ -198,7 +198,6 @@
   "tooltip.livingitem.hopper.advanced.stack": "  §7堆叠数: %d (冷却: %d ticks, 速率: %s 次/秒)§r",
   "tooltip.livingitem.hopper.advanced.offsets": "  §7偏移: 源 %s, 目标 %s§r",
   "tooltip.livingitem.hopper.advanced.filter_mode": "  §7过滤模式: %s§r",
-  "tooltip.livingitem.hopper.advanced.max_transfer": "  §7最大传输量: %d/次§r",
   "tooltip.livingitem.hopper.advanced.container.title": "§8--- 传输容器 ---§r",
   "tooltip.livingitem.hopper.advanced.container.size": "  §7容器: %d 槽 (%d 列 × %d 行)§r",
   "tooltip.livingitem.hopper.advanced.container.host": "  §7本槽位: #%d (行 %d, 列 %d)§r",

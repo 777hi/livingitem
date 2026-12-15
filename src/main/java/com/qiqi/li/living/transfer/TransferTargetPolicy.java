@@ -40,7 +40,7 @@ public interface TransferTargetPolicy {
     Outcome interceptInContainer(SlotAccessor source, SlotAccessor target,
                                  ContainerContext ctx, Level level,
                                  int sourceSlot, int targetSlot, int hostSlot,
-                                 int stackSize, int maxTransfer);
+                                 int stackSize);
 
     /**
      * 跨容器拉取的目标接管（目标在本容器、源在邻居容器）。
@@ -50,7 +50,7 @@ public interface TransferTargetPolicy {
     boolean interceptCrossContainerPull(ContainerContext containerCtx, Level level,
                                         IItemHandler neighborHandler, BlockPos neighborPos,
                                         ItemStack targetStack, int targetSlot,
-                                        int stackSize, int maxTransfer,
+                                        int stackSize,
                                         FilterData filterData, int hostSlot);
 
     /**

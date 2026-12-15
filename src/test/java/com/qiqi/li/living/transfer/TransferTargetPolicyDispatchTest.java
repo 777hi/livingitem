@@ -52,7 +52,7 @@ class TransferTargetPolicyDispatchTest {
         public Outcome interceptInContainer(SlotAccessor source, SlotAccessor target,
                                             ContainerContext ctx, net.minecraft.world.level.Level level,
                                             int sourceSlot, int targetSlot, int hostSlot,
-                                            int stackSize, int maxTransfer) {
+                                            int stackSize) {
             interceptCalls++;
             return outcome;
         }
@@ -63,7 +63,7 @@ class TransferTargetPolicyDispatchTest {
                                                    net.neoforged.neoforge.items.IItemHandler neighborHandler,
                                                    net.minecraft.core.BlockPos neighborPos,
                                                    ItemStack targetStack, int targetSlot,
-                                                   int stackSize, int maxTransfer,
+                                                   int stackSize,
                                                    FilterData filterData, int hostSlot) {
             interceptCalls++;
             return true;
@@ -97,7 +97,7 @@ class TransferTargetPolicyDispatchTest {
 
         TransferTargetPolicy.Outcome outcome = TransferTargetPolicies.interceptInContainer(
             null, new ItemStack(Items.APPLE), null, new ItemStack(Items.DIAMOND),
-            null, null, 0, 1, 2, 64, 64);
+            null, null, 0, 1, 2, 64);
 
         assertEquals(TransferTargetPolicy.Outcome.CONTINUE, outcome);
         assertEquals(0, sourcePolicy.interceptCalls, "目标未被接管 → intercept 不应被调");
@@ -114,7 +114,7 @@ class TransferTargetPolicyDispatchTest {
 
         TransferTargetPolicy.Outcome outcome = TransferTargetPolicies.interceptInContainer(
             null, new ItemStack(Items.APPLE), null, new ItemStack(Items.DIAMOND),
-            null, null, 0, 1, 2, 64, 64);
+            null, null, 0, 1, 2, 64);
 
         assertEquals(TransferTargetPolicy.Outcome.REJECT, outcome);
         assertEquals(1, targetPolicy.interceptCalls);
@@ -130,7 +130,7 @@ class TransferTargetPolicyDispatchTest {
 
         TransferTargetPolicy.Outcome outcome = TransferTargetPolicies.interceptInContainer(
             null, new ItemStack(Items.APPLE), null, new ItemStack(Items.DIAMOND),
-            null, null, 0, 1, 2, 64, 64);
+            null, null, 0, 1, 2, 64);
 
         assertEquals(TransferTargetPolicy.Outcome.HANDLED, outcome);
         assertEquals(0, sourcePolicy.probeCalls, "接管路径的源状态由策略自己处理");
@@ -143,11 +143,11 @@ class TransferTargetPolicyDispatchTest {
         TransferTargetPolicies.replaceForTest(List.of(applePolicy));
 
         assertNull(TransferTargetPolicies.interceptCrossContainerPull(
-                null, null, null, null, new ItemStack(Items.DIAMOND), 3, 64, 64, null, 0),
+                null, null, null, null, new ItemStack(Items.DIAMOND), 3, 64, null, 0),
             "目标无策略 → null，调用方走通用拉取");
 
         Boolean handled = TransferTargetPolicies.interceptCrossContainerPull(
-            null, null, null, null, new ItemStack(Items.APPLE), 3, 64, 64, null, 0);
+            null, null, null, null, new ItemStack(Items.APPLE), 3, 64, null, 0);
         assertTrue(handled, "目标被接管 → 返回接管结果（不回落）");
         assertFalse(handled == null);
     }

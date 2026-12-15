@@ -198,7 +198,6 @@
   "tooltip.livingitem.hopper.advanced.stack": "  §7Stack: %d (Cooldown: %d ticks, Rate: %s/s)§r",
   "tooltip.livingitem.hopper.advanced.offsets": "  §7Offsets: src %s, dst %s§r",
   "tooltip.livingitem.hopper.advanced.filter_mode": "  §7Filter Mode: %s§r",
-  "tooltip.livingitem.hopper.advanced.max_transfer": "  §7Max Transfer: %d/tick§r",
   "tooltip.livingitem.hopper.advanced.container.title": "§8--- Transfer Container ---§r",
   "tooltip.livingitem.hopper.advanced.container.size": "  §7Container: %d slots (%d cols × %d rows)§r",
   "tooltip.livingitem.hopper.advanced.container.host": "  §7Host Slot: #%d (row %d, col %d)§r",

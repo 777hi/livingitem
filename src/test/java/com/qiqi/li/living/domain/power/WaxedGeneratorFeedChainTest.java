@@ -361,7 +361,7 @@ class WaxedGeneratorFeedChainTest {
         assertTrue(canAccept > 0, "阶段 E：目标应能接受，实际=" + canAccept);
 
         boolean ok = com.qiqi.li.living.domain.hopper.TransferPipeline.execute(
-            ctx, level, 13, 1, 25, 16, 64, filter,
+            ctx, level, 13, 1, 25, 16, filter,
             com.qiqi.li.living.model.ResolvedSlots.ofTransfer(1, 25,
                 com.qiqi.li.living.domain.hopper.DirectionTransferData.DEFAULT.sourceOffset(),
                 com.qiqi.li.living.domain.hopper.DirectionTransferData.DEFAULT.targetOffset()),
@@ -384,7 +384,7 @@ class WaxedGeneratorFeedChainTest {
         TickContext tick = new TickContext(ctx);
         var filter = tick.getSnapshot().getFilterOf(13);
         boolean ok = com.qiqi.li.living.domain.hopper.TransferPipeline.execute(
-            ctx, level, 13, 1, 25, 16, 64, filter,
+            ctx, level, 13, 1, 25, 16, filter,
             com.qiqi.li.living.model.ResolvedSlots.ofTransfer(1, 25,
                 dir.sourceOffset(), dir.targetOffset()),
             dir, tick);

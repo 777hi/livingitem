@@ -430,6 +430,10 @@ public class SimpleContainerContext implements TickableContainerContext {
      *
      * <p>这是 `I-C12` 第三维（抽取权限）的唯一可靠来源 —— 输出槽 / 过滤槽的
      * 「有货但不让拿」只有它知道；只看 {@code getItem().getCount()} 会把不该动的货搬走。</p>
+     *
+     * <p>批量数量按源槽现有数量自算，不采纳后端模拟返回量：通用搬运契约放行时
+     * 返回量仍被物品堆叠上限钳到 64，而本类写回走 {@code setItem} 精确覆盖、不经
+     * 后端逐批搬运。模拟只取准入结论（返回量 &gt;0 = 可抽取）；高估由调用方回读核验兜底。</p>
      */
     @Override
     public int simulateExtractItem(int slot, int amount) {
@@ -437,7 +441,9 @@ public class SimpleContainerContext implements TickableContainerContext {
         ItemStack existing = handler.getStackInSlot(slot);
         if (existing.isEmpty()) return 0;
         int want = Math.min(amount, existing.getCount());
-        return handler.extractItem(slot, want, true).getCount();
+        ItemStack simulated = handler.extractItem(slot, want, true);
+        if (simulated.getCount() <= 0) return 0;
+        return want;
     }
 
     /**

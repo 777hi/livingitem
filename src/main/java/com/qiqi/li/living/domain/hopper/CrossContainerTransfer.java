@@ -63,7 +63,7 @@ public final class CrossContainerTransfer {
                                    ResolvedSlots resolvedSlots,
                                    Level level,
                                    FilterData filterData,
-                                   int stackSize, int maxTransfer,
+                                   int stackSize,
                                    int hostSlot,
                                    TickContext tick) {
         int containerSize = containerCtx.getSize();
@@ -93,7 +93,7 @@ public final class CrossContainerTransfer {
         if (sourceOutOfBounds && !targetOutOfBounds) {
             for (BlockPos base : sourceBases) {
                 if (pullFromNeighbor(containerCtx, resolvedSlots, level, base,
-                        blockFacing, chestPositions, stackSize, maxTransfer, filterData, hostSlot, tick)) {
+                        blockFacing, chestPositions, stackSize, filterData, hostSlot, tick)) {
                     return true;
                 }
             }
@@ -103,7 +103,7 @@ public final class CrossContainerTransfer {
         if (targetOutOfBounds && !sourceOutOfBounds) {
             for (BlockPos base : targetBases) {
                 if (pushToNeighbor(containerCtx, resolvedSlots, level, base,
-                        blockFacing, chestPositions, stackSize, maxTransfer, filterData, tick)) {
+                        blockFacing, chestPositions, stackSize, filterData, tick)) {
                     return true;
                 }
             }
@@ -115,7 +115,7 @@ public final class CrossContainerTransfer {
             int aligned = Math.min(sourceBases.size(), targetBases.size());
             for (int i = 0; i < aligned; i++) {
                 if (transferBetweenNeighbors(containerCtx, resolvedSlots, level, sourceBases.get(i),
-                        targetBases.get(i), blockFacing, chestPositions, stackSize, maxTransfer, filterData, tick)) {
+                        targetBases.get(i), blockFacing, chestPositions, stackSize, filterData, tick)) {
                     return true;
                 }
             }
@@ -123,7 +123,7 @@ public final class CrossContainerTransfer {
                 for (int j = 0; j < targetBases.size(); j++) {
                     if (i == j) continue;
                     if (transferBetweenNeighbors(containerCtx, resolvedSlots, level, sourceBases.get(i),
-                            targetBases.get(j), blockFacing, chestPositions, stackSize, maxTransfer, filterData, tick)) {
+                            targetBases.get(j), blockFacing, chestPositions, stackSize, filterData, tick)) {
                         return true;
                     }
                 }
@@ -231,7 +231,7 @@ public final class CrossContainerTransfer {
                                              ResolvedSlots resolvedSlots, Level level,
                                              BlockPos basePos, Direction blockFacing,
                                              List<BlockPos> chestPositions,
-                                             int stackSize, int maxTransfer,
+                                             int stackSize,
                                              FilterData filterData,
                                              int hostSlot,
                                              TickContext tick) {
@@ -261,7 +261,7 @@ public final class CrossContainerTransfer {
         // 目标策略接管（注册式）：末影箱路由等策略接管的拉取（null = 无策略，走通用拉取）。
         Boolean handled = TransferTargetPolicies.interceptCrossContainerPull(
             containerCtx, level, neighborHandler, neighborPos,
-            targetStack, targetSlot, stackSize, maxTransfer, filterData, hostSlot);
+            targetStack, targetSlot, stackSize, filterData, hostSlot);
         if (handled != null) return handled;
 
         MinecraftServer server = level.getServer();
@@ -272,7 +272,7 @@ public final class CrossContainerTransfer {
         if (target == null || target.isFull()) return false;
 
         return tryPullFromNeighbor(neighborHandler, neighborPos, level, filterData,
-            target, Math.min(stackSize, maxTransfer));
+            target, stackSize);
     }
 
     // ========== 推送：从当前容器到相邻容器 ==========
@@ -281,7 +281,7 @@ public final class CrossContainerTransfer {
                                            ResolvedSlots resolvedSlots, Level level,
                                            BlockPos basePos, Direction blockFacing,
                                            List<BlockPos> chestPositions,
-                                           int stackSize, int maxTransfer,
+                                           int stackSize,
                                            FilterData filterData,
                                            TickContext tick) {
         int sourceSlot = resolvedSlots.sourceSlot();
@@ -309,7 +309,7 @@ public final class CrossContainerTransfer {
             filterData, tick.transferredTargetSlots, tick.getSnapshot());
         if (source == null || source.isEmpty()) return false;
 
-        int amount = Math.min(stackSize, maxTransfer);
+        int amount = stackSize;
         ItemStack simulated = source.simulateExtract(amount);
         if (simulated.isEmpty()) return false;
 
@@ -323,7 +323,7 @@ public final class CrossContainerTransfer {
                                                      BlockPos sourceBasePos, BlockPos targetBasePos,
                                                      Direction blockFacing,
                                                      List<BlockPos> chestPositions,
-                                                     int stackSize, int maxTransfer,
+                                                     int stackSize,
                                                      FilterData filterData,
                                                      TickContext tick) {
         Pos2D sourceOffset = resolvedSlots.sourceOffset();
@@ -340,7 +340,7 @@ public final class CrossContainerTransfer {
         IItemHandler targetHandler = getNeighborHandler(level, targetBasePos, targetWorldDir, chestPositions);
         if (targetHandler == null) return false;
 
-        int amount = Math.min(stackSize, maxTransfer);
+        int amount = stackSize;
         BlockPos sourceNeighborPos = sourceBasePos.relative(sourceWorldDir);
         BlockPos targetNeighborPos = targetBasePos.relative(targetWorldDir);
 

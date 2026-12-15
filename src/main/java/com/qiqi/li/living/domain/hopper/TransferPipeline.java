@@ -36,7 +36,7 @@ public final class TransferPipeline {
 
     public static boolean execute(ContainerContext ctx, Level level,
                                    int hostSlot, int sourceSlot, int targetSlot,
-                                   int stackSize, int maxTransfer,
+                                   int stackSize,
                                    FilterData filter,
                                    ResolvedSlots resolvedSlots,
                                    DirectionTransferData dir,
@@ -49,16 +49,16 @@ public final class TransferPipeline {
         if (sourceOutOfBounds || targetOutOfBounds) {
             return CrossContainerTransfer.execute(
                 ctx, resolvedSlots, level, filter,
-                stackSize, maxTransfer, hostSlot, tick);
+                stackSize, hostSlot, tick);
         }
 
         return executeInContainer(ctx, level, hostSlot, sourceSlot, targetSlot,
-            stackSize, maxTransfer, filter, tick);
+            stackSize, filter, tick);
     }
 
     private static boolean executeInContainer(ContainerContext ctx, Level level,
                                                int hostSlot, int sourceSlot, int targetSlot,
-                                               int stackSize, int maxTransfer,
+                                               int stackSize,
                                                FilterData filter,
                                                TickContext tick) {
         if (sourceSlot == targetSlot) return false;
@@ -108,7 +108,7 @@ public final class TransferPipeline {
 
         if (source == null || target == null) return false;
 
-        int transferAmount = Math.min(stackSize, maxTransfer);
+        int transferAmount = stackSize;
 
         if (hostContainer != null) {
             ItemStack simulated = source.simulateExtract(transferAmount);
@@ -121,7 +121,7 @@ public final class TransferPipeline {
         // 无接管时源侧探测（偏好类型等伴随状态）后走通用传输。
         TransferTargetPolicy.Outcome outcome = TransferTargetPolicies.interceptInContainer(
             source, sourceStack, target, targetStack, ctx, level,
-            sourceSlot, targetSlot, hostSlot, stackSize, maxTransfer);
+            sourceSlot, targetSlot, hostSlot, stackSize);
 
         return switch (outcome) {
             case CONTINUE -> SlotAccessor.transfer(source, target, transferAmount);

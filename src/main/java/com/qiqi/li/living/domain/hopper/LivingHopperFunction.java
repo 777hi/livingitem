@@ -46,7 +46,6 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
     public static final String ID = "living_hopper";
     private static final Logger LOGGER = LogUtils.getLogger();
     static final int DEFAULT_COOLDOWN = 8;
-    static final int DEFAULT_MAX_TRANSFER = 64;
 
     @Override
     public boolean canApply(ItemStack stack) {
@@ -151,7 +150,7 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
                                      TickContext tick) {
         return TransferPipeline.execute(
             ctx, level, hostSlot, sourceSlot, targetSlot,
-            stackSize, DEFAULT_MAX_TRANSFER, filter,
+            stackSize, filter,
             ResolvedSlots.ofTransfer(sourceSlot, targetSlot, dir.sourceOffset(), dir.targetOffset()),
             dir, tick);
     }
@@ -239,10 +238,6 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
         };
         tooltipAdder.accept(Component.translatable(
             "tooltip.livingitem.hopper.advanced.filter_mode", modeStr)
-            .withStyle(net.minecraft.ChatFormatting.GRAY));
-
-        tooltipAdder.accept(Component.translatable(
-            "tooltip.livingitem.hopper.advanced.max_transfer", DEFAULT_MAX_TRANSFER)
             .withStyle(net.minecraft.ChatFormatting.GRAY));
 
         if (slotInfo.isValid()) {

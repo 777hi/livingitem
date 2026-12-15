@@ -85,7 +85,7 @@ GUI复用 `ItemFormContainers.Source` 的明确菜单context入口。当前精�
 
 ### 3.1 货物
 
-每槽每次处理上限 `min(99, 货物正常最大堆叠数, 实际数量, 可抽取量)`。大堆剩余留源；99来自当前ItemStack保存CODEC边界，不是对源库存强截64。载荷由独立源快照复制组件，只交付实际确认扣量。
+每槽每次批量由源槽实际数量与目标插入预算定，不设独立的 99 / 物品堆叠上限封顶；大堆剩余留源。载荷由独立源快照复制组件，只交付实际确认扣量。
 
 流程是源快照 → STANDARD抽取/精确写校验 → consume/回读 → 源世界真实ItemEntity → 短拾取延迟/零初速度 → addFreshEntity → 一次标记原版NETHER_PORTAL。正常实体tick完成首次过门尝试，可能与交接同一服务器拍，不手动tick、不额外changeDimension、不持续重标记。
 

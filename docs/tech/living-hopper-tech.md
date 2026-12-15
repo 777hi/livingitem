@@ -252,7 +252,6 @@
 | 参数 | 默认值 | 说明 |
 |------|--------|------|
 | `base_cooldown` | 8 | 基础冷却时间（ticks） |
-| `max_transfer_per_tick` | 64 | 每次最大传输数量 |
 | `stackMultiplier` | true | 堆叠加速（更多漏斗=更快） |
 
 **工具方法**：
@@ -321,7 +320,7 @@ TransferPipeline.execute(ctx, level, hostSlot, sourceSlot, targetSlot, ...)
       │   ├─ source = SlotAccessorFactory.create(sourceSlot, filter)
       │   └─ target = SlotAccessorFactory.create(targetSlot, null)
       │   └─ source == null || target == null → return false
-      ├─ [8] transferAmount = Math.min(stackSize, maxTransfer)
+      ├─ [8] transferAmount = stackSize（活漏斗自身堆叠数）
       ├─ [9] Container 模拟玩家放入：source.simulateExtract(transferAmount)
       │   └─ hostContainer.canPlaceItem(targetSlot, simulated) → return false
       ├─ [10] 末影箱路由决策：EnderRouteManager.resolveTarget(source, target, ...)
@@ -754,7 +753,7 @@ LivingHopperFunction.tick()                                 [每 tick]
   │       ├─ [6] Container 模拟玩家取出 (canTakeItem)
   │       ├─ [7] source = SlotAccessorFactory.create(sourceSlot)
   │       ├─ [8] target = SlotAccessorFactory.create(targetSlot)
-  │       ├─ [9] transferAmount = Math.min(stackSize, maxTransfer)
+  │       ├─ [9] transferAmount = stackSize（活漏斗自身堆叠数）
   │       ├─ [10] Container 模拟玩家放入 (simulateExtract + canPlaceItem)
   │       ├─ [11] EnderRouteManager.resolveTarget() 决策
   │       │   ├─ NOT_ENDER_CHEST → SlotAccessor.transfer(source, target, transferAmount)

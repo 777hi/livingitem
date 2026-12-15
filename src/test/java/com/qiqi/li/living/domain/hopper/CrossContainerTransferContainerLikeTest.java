@@ -124,7 +124,7 @@ class CrossContainerTransferContainerLikeTest {
         // 源槽越界（邻居）+ GUI 上方（facing NORTH ⇒ 世界 SOUTH）⇒ 邻居挂在容器南侧
         ResolvedSlots resolved = ResolvedSlots.ofTransfer(-1, 3, Pos2D.UP, Pos2D.DOWN);
         boolean pulled = CrossContainerTransfer.execute(ctx, resolved, level, FilterData.EMPTY,
-            5, 64, 0, new TickContext(ctx));
+            5, 0, new TickContext(ctx));
 
         assertTrue(pulled, "邻居有货、箱子未满 ⇒ 拉取成功");
         assertTrue(neighbor.getStackInSlot(0).isEmpty(), "邻居应被扣货");
@@ -147,7 +147,7 @@ class CrossContainerTransferContainerLikeTest {
 
         ResolvedSlots resolved = ResolvedSlots.ofTransfer(2, -1, Pos2D.UP, Pos2D.DOWN);
         assertFalse(CrossContainerTransfer.execute(ctx, resolved, level, FilterData.EMPTY,
-            64, 64, 0, new TickContext(ctx)), "活物品非容器类 ⇒ 不是合法货物");
+            64, 0, new TickContext(ctx)), "活物品非容器类 ⇒ 不是合法货物");
         assertTrue(neighbor.getStackInSlot(0).isEmpty(), "被拒后不得写入邻居");
     }
 
@@ -167,7 +167,7 @@ class CrossContainerTransferContainerLikeTest {
 
         ResolvedSlots resolved = ResolvedSlots.ofTransfer(2, -1, Pos2D.UP, Pos2D.DOWN);
         boolean pushed = CrossContainerTransfer.execute(ctx, resolved, level, FilterData.EMPTY,
-            64, 64, 0, new TickContext(ctx));
+            64, 0, new TickContext(ctx));
 
         assertTrue(pushed, "容器类活物品是合法货物 ⇒ 推送其内部物品");
         assertEquals(3, neighbor.getStackInSlot(0).getCount(), "箱子内部的 3 个苹果应被推出");
