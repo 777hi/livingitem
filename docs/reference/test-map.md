@@ -219,6 +219,7 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── CrossContainerTransferContainerLikeTest.java  # 容器类活物品走通用跨容器路径的回归（2026-11-01 删除 pullFromNeighborToLivingChest 特支后）： 拉取到容器内活箱子：与通用路径逐行等价（同为 SlotAcces…
 │   │   │   ├── CrossContainerTransferFaceSelectionTest.java  # 多方块容器「跨容器传输的面选取」回归测试（living-hopper-tech.md §6.4）。
 │   │   │   ├── CrossContainerTransferFertilizeTest.java  # 槽位交互分发的回归守卫 —— 两个入口各覆盖一遍： SlotInteractions#tryInteractFromNeighbor（ 拉取方向 ，货物在邻居容器） SlotInteractions#…
+│   │   │   ├── HopperCooldownTest.java  # 漏斗冷却设置时机回归测试：除本容器内源槽为空外，传输成败都设冷却（A 口径）。
 │   │   │   ├── HopperFilterSyncTest.java  # 漏斗过滤链回写回归测试（黑白名单 tooltip 展示数据源）。
 │   │   │   └── HopperMechanicalReceiverTest.java  # ⚠️ 源码无类注释
 │   │   ├── maid/

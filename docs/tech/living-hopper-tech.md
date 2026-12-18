@@ -854,19 +854,26 @@ actualCooldown = max(1, baseCooldown - stackSize / 8)
 
 ### 4.2 冷却设置策略
 
-**关键设计**：传输后**无条件**设置冷却，无论传输是否成功。
+**关键设计**：传输后**除本容器内源槽为空外，无论成败都设冷却**。
 
 ```java
 // tick() 方法
-TransferPipeline.execute(request);
-// 无论成功与否都设置冷却
-int actualCooldown = calculateCooldown(baseCooldown, hostStack.getCount());
-state.setInt(KEY_COOLDOWN, actualCooldown);
+boolean transferred = TransferPipeline.execute(request);
+// 源槽为空（无货可传）豁免冷却，等新货加入后立即响应；
+// 其余失败（过滤拒 / 准入拒 / 目标满 / 邻居拒）也设冷却，避免稳态失败每拍空转重试。
+boolean sourceEmpty = sourceSlot >= 0 && sourceSlot < containerSize
+        && ctx.getItem(sourceSlot).isEmpty();
+if (!sourceEmpty) {
+    int actualCooldown = calculateCooldown(baseCooldown, hostStack.getCount());
+    state.setInt(KEY_COOLDOWN, actualCooldown);
+}
 ```
 
-**原因**：如果过滤器拦截了物品，`TransferPipeline.execute` 返回 false。若不设冷却，下一 tick 立即重试，形成无限循环（特别是活箱子预查过滤场景，每 tick 都会重新查询一次）。
+**原因**：稳态失败（过滤器拦截、目标满、邻居拒）若不设冷却，漏斗下一 tick 立即重试，每拍重复
+准入谓词、过滤匹配与邻居槽遍历；设冷却跳过后续节拍。冷却定位是传输节流 + 失败退避共用。
 
-**特殊情况**：源槽位为空时**不设冷却**，因为此时没有物品可传输，应该等待新物品加入后立即响应。
+**特殊情况**：本容器内源槽为空时**不设冷却**——此时没有物品可传输，应等待新物品加入后立即响应。
+跨容器源（邻居槽越界）不在本判断内，失败一并进入冷却。
 
 ---
 

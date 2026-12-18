@@ -15,6 +15,13 @@
 
 ---
 
+## 2026-12-16
+
+- 🔧 **活漏斗失败也设冷却（A 口径）** —— 冷却从「仅传输成功才设」改为「除本容器内源槽为空外，成败都设」：稳态失败（过滤拒 / 准入拒 / 目标满 / 邻居拒）不再每拍空转重试；空源豁免冷却，等新货加入立即响应；跨容器源（邻居越界）不豁免。补 `HopperCooldownTest` 两例（准入拒冷却 > 0、空源 cooldown=0）；对齐 living-hopper-tech §4.2 口径。
+- 🔧 **关闭 JUnit HTML 测试报告** —— `build.gradle` test 块设 `reports.html.required = false`、保留 `reports.junitXml.required = true`：全量测试每类一页生成数百个 HTML、无消费者（门禁只读 `test-results/*.xml`），回收站已堆积本项目此类报告 2 万余个 / 132 MB；关闭后不再新产 HTML，XML 快照链路不变。
+- 📌 **终止两项传输预算探讨并清理 buffer** —— `transfer-extract-budget`（SlotAccessor 线是否对齐两维口径）结论 = 不改 accessor：后端模拟钳 64 是搬运契约的真实反映而非预算低估，放开零收益，「模拟比真实保守」的后端本机全量核查无实例；否决判据已沉淀进 `slot-ops.md` §6 负面清单。`transfer-batch-loop`（调度层节拍内多批循环）同批终止。两份未入 git 的探讨稿删除后重生成 buffer 索引清断链。
+- 📚 **槽位操作负面清单补一条防重踩** —— `slot-ops.md` §6 新增「把 SlotAccessor 模拟钳 64 当同型 bug 修」：两条线写回机制不同（Context 走 `setItem` 虚假低估 / SlotAccessor 走后端 `extract(false)` 真实反映），共享内核提案已否决；提吞吐走调度层多批循环、单批契约不动。
+
 ## 2026-12-14
 
 - 🔧 **主动模式补 ticket 回升补登记入口** —— 区块复用 holder 恢复时原版不发 `ChunkEvent.Load`，主动模式发现链只挂 Load，缓存补不回（走远回来活物品失灵）。现订阅 `ChunkTicketLevelUpdatedEvent`：ticket 档位回升（新档更活跃）时走现有待重扫队列入队，复用既有 flush 门控 / 扫描链路，不新增扫描器；回落不平添请求，按需模式不参与。回调内只写内存集合、不碰世界，未就绪由 flush 门控把关。补回归用例：不发 Load 的复用场景 ticket 事件能补入队、红线不碰 level、回落不入队、按需不安排重扫。

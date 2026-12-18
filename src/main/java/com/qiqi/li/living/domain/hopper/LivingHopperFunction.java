@@ -130,7 +130,11 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
 
             PerfMetrics.recordTransfer(transferred);
 
-            if (transferred) {
+            // 冷却：除本容器内源槽为空（无货可传，等新货加入后立即响应）外，无论传输成败
+            // 都设。稳态失败（过滤拒 / 目标满 / 邻居拒）靠冷却跳过后续节拍，避免每拍空转重试。
+            boolean sourceEmpty = sourceSlot >= 0 && sourceSlot < containerSize
+                && context.getItem(sourceSlot).isEmpty();
+            if (!sourceEmpty) {
                 int actualCooldown = Math.max(1, DEFAULT_COOLDOWN - stack.getCount() / 8);
                 transfer = transfer.withCooldown(actualCooldown);
             }

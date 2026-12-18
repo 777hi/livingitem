@@ -302,6 +302,11 @@ test {
         }
     }
 
+    // 报告产物：门禁只读 XML（gen_test_summary.py / doc_check 的快照源）；
+    // HTML 报告每测试类一页、全量数百个且无消费者，关闭以止住构建产物堆积。
+    reports.html.required = false
+    reports.junitXml.required = true
+
     // 显示测试输出（便于调试）
     testLogging {
         events "passed", "skipped", "failed"
