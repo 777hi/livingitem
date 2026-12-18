@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicLongArray;
  *   <li><b>Container</b>：容器处理耗时、活物品数量、功能调用次数</li>
  *   <li><b>Teleport</b>：传送次数、区块加载耗时、总传送耗时</li>
  *   <li><b>Cache</b>：容器区块缓存大小、自清理移除数</li>
- *   <li><b>Transfer</b>：活漏斗传输成功/失败次数</li>
+ *   <li><b>Transfer</b>：活漏斗传输成功/失败次数、批次循环的实搬件数与调用批次数</li>
  *   <li><b>TNT</b>：SUPER 实际清空 / 仅修高度图 / 完全 no-op 次数</li>
  * </ul>
  *
@@ -54,6 +54,10 @@ public class PerfMetrics {
     // ===== 传输 =====
     private static final AtomicLong transferSuccess = new AtomicLong(0);
     private static final AtomicLong transferFail = new AtomicLong(0);
+
+    // ===== 传输量（批次循环吞吐，living-hopper-tech.md §3.4） =====
+    private static final AtomicLong transferMovedItems = new AtomicLong(0);
+    private static final AtomicLong transferBatchCalls = new AtomicLong(0);
 
     // ===== SUPER 爆炸应用结果 =====
     private static final AtomicLong superContentChanged = new AtomicLong(0);
@@ -150,6 +154,17 @@ public class PerfMetrics {
         } else {
             transferFail.incrementAndGet();
         }
+    }
+
+    /**
+     * 一次批次循环的吞吐读数 —— 仅仪表盘，不设阈值、不进断言。
+     *
+     * @param moved   本轮实搬件数
+     * @param batches 本轮 Pipeline 调用次数（含最后那次收敛失败的试探，反映真实调度成本）
+     */
+    public static void recordTransferVolume(int moved, int batches) {
+        if (moved > 0) transferMovedItems.addAndGet(moved);
+        if (batches > 0) transferBatchCalls.addAndGet(batches);
     }
 
     /** 每次 SUPER 区块应用归入且只归入一种结果。 */
@@ -264,8 +279,12 @@ public class PerfMetrics {
         if (total == 0) return;
 
         double successRate = transferSuccess.get() * 100.0 / total;
-        ModLog.PERF.info("[Transfer] successRate={}%, success={}, fail={}",
-            String.format("%.1f", successRate), transferSuccess.get(), transferFail.get());
+        long moved = transferMovedItems.get();
+        long batches = transferBatchCalls.get();
+        ModLog.PERF.info("[Transfer] successRate={}%, success={}, fail={}, moved={}, batches={}, avgBatch={}",
+            String.format("%.1f", successRate), transferSuccess.get(), transferFail.get(),
+            moved, batches,
+            batches == 0 ? "-" : String.format("%.1f", moved / (double) batches));
     }
 
     private static void printTntSection() {
@@ -341,6 +360,8 @@ public class PerfMetrics {
         idleSuffixSkips.set(0);
         transferSuccess.set(0);
         transferFail.set(0);
+        transferMovedItems.set(0);
+        transferBatchCalls.set(0);
         superContentChanged.set(0);
         superHeightmapOnly.set(0);
         superMetadataOnly.set(0);

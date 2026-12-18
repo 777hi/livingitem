@@ -18,6 +18,7 @@
   - [3.1 完整 tick 流程](#31-完整-tick-流程)
   - [3.2 SlotAccessor 统一传输流程](#32-slotaccessor-统一传输流程)
   - [3.3 跨容器传输](#33-跨容器传输)
+  - [3.4 节拍内批次循环（多批搬运，2026-12-18 实施）](#34-节拍内批次循环多批搬运2026-12-18-实施)
 - [4. 冷却机制](#4-冷却机制)
   - [4.1 冷却计算](#41-冷却计算)
   - [4.2 冷却设置策略](#42-冷却设置策略)
@@ -129,10 +130,11 @@
 | 6 | 方向默认 **上→下**；WASD 修改；**越界 ⇒ 跨容器** | 方向越界正是跨容器传输的**触发条件** |
 | 7 | **过滤（黑白名单）链式传递** | 多漏斗串联时逐级过滤 |
 | 8 | 跨容器：`pushToNeighbor` / `pullFromNeighbor` 是**两份独立实现** | **拉取方向必须显式前置分支**（`SlotAccessorFactory` 对非箱类活物品返 `null`） |
+| 9 | **节拍内批次循环**：一轮节拍的预算 = 漏斗自身堆叠数，按批调用 `TransferPipeline`；单批不突破后端 `extract` 契约（标准 64），批数硬上限 `MAX_BATCHES_PER_ROUND = 64` | 超堆叠容器的吞吐靠**调度层多批**提，不是放开单次 extract；硬上限防「每批只吐 1 件」的病态后端把单拍迭代拉成堆叠数那么多次（§3.4） |
 
 **能力清单**：✅ 容器内传输 · ✅ 跨容器传输（含面选择）· ✅ 冷却 · ✅ 级联防护 · ✅ 自环检查
 · ✅ 黑白名单过滤（含链式）· ✅ 方向配置（WASD）· ✅ 施肥交互（骨粉 → 活耕地）
-· ✅ 红石信号锁定（v19.1 语义修正）
+· ✅ 红石信号锁定（v19.1 语义修正）· ✅ 节拍内多批搬运（2026-12-18）
 
 **验证入口**：
 
@@ -143,6 +145,7 @@
 | 6 方向 / 越界 | `CrossContainerTransferFaceSelectionTest` · §12.2 验证清单 |
 | 7 过滤 | `HopperFilterSyncTest` · §12.3「链式传递」 |
 | 8 跨容器 · 施肥 | `CrossContainerTransfer*Test` · `CrossContainerTransferFertilizeTest` |
+| 9 多批搬运 | `HopperBatchLoopTest`（钳 64 后端多批 / 预算封顶 / 批数硬上限 / 目标满即停） |
 
 ---
 
@@ -306,7 +309,7 @@ TransferPipeline.execute(ctx, level, hostSlot, sourceSlot, targetSlot, ...)
       │       ├─ 货物准入：isEligibleCargo（活物品不作货物，活箱子/活末影箱除外）——
       │       │   施肥属传输语义，故活骨粉（活物品）不施肥；活骨粉的手动用武之地在 GUI 右键
       │       ├─ 生效 → 双槽 syncSlotToClients（槽位引用已实时生效，仅同步组件/数量变化）
-      │       │   └─ return true（漏斗 tick 自然设冷却——一次交互 = 一次传输，节奏对齐 8t 冷却）
+      │       │   └─ return TERMINAL（一次交互 = 一次传输，本轮不再继续；见 §3.4）
       │       ├─ 不生效 → 不扣货不设冷却，继续下方通用路径（[4] 起）
       │       └─ 三处调用点共用本分发器：容器内 / 跨容器推送 / 跨容器拉取（§6.2.1）
       ├─ [4] 活物品隔离：isTransferableSource(sourceStack) 检查
@@ -320,15 +323,15 @@ TransferPipeline.execute(ctx, level, hostSlot, sourceSlot, targetSlot, ...)
       │   ├─ source = SlotAccessorFactory.create(sourceSlot, filter)
       │   └─ target = SlotAccessorFactory.create(targetSlot, null)
       │   └─ source == null || target == null → return false
-      ├─ [8] transferAmount = stackSize（活漏斗自身堆叠数）
+      ├─ [8] transferAmount = 调用方传入的剩余预算（本轮预算 = 漏斗堆叠数，见 §3.4）
       ├─ [9] Container 模拟玩家放入：source.simulateExtract(transferAmount)
       │   └─ hostContainer.canPlaceItem(targetSlot, simulated) → return false
       ├─ [10] 末影箱路由决策：EnderRouteManager.resolveTarget(source, target, ...)
-      │   ├─ NOT_ENDER_CHEST → SlotAccessor.transfer(source, target, transferAmount)
-      │   ├─ REJECTED → false
-      │   └─ HANDLED → true（路由注册/提取已由 EnderRouteManager 完成）
+      │   ├─ NOT_ENDER_CHEST → SlotAccessor.transferAmount(source, target, transferAmount) → of(实搬量)
+      │   ├─ REJECTED → NONE
+      │   └─ HANDLED → TERMINAL（路由注册/提取已由 EnderRouteManager 完成，一次成交即止）
       │
-      └─ 返回传输结果（true/false）
+      └─ 返回 TransferOutcome(moved, terminal)
 ```
 
 **SlotAccessor 统一传输模型**：
@@ -739,31 +742,35 @@ LivingHopperFunction.tick()                                 [每 tick]
   ├─ filter = tick.snapshot.getFilterOf(slot)               [直接读容器快照]
   │   └─ FilterData 已在 HopperFilterBuilder.buildAll() 中预计算
   │
-  ├─ TransferPipeline.execute(request)                       [统一传输入口]
+  ├─ 节拍内批次循环（§3.4）                                  [本轮预算 = 漏斗堆叠数]
+  │   while 累计 < 预算 && 批数 < MAX_BATCHES_PER_ROUND(64):
+  │     outcome = TransferPipeline.execute(剩余预算)          [统一传输入口]
+  │     累计 += outcome.moved；moved == 0 或 terminal ⇒ 停
   │
-  ├─ TransferPipeline.execute()                             [传输执行]
+  ├─ TransferPipeline.execute()                             [单次编排]
   │   ├─ 越界？→ CrossContainerTransfer.execute()           [跨容器传输]
   │   │         └─ 详见第 6 章
   │   └─ 未越界 → executeInContainer()                       [容器内传输]
   │       ├─ [1] 自环防护 (sourceSlot == targetSlot)
   │       ├─ [2] 级联防护 (transferredTargetSlots 包含 sourceSlot)
-  │       ├─ [3] 源槽位为空？→ return false
-  │       ├─ [4] 源是活物品（非存储容器）？→ return false
-  │       ├─ [5] 物品过滤检查 (ItemFilterComponent.allows())
-  │       ├─ [6] Container 模拟玩家取出 (canTakeItem)
-  │       ├─ [7] source = SlotAccessorFactory.create(sourceSlot)
-  │       ├─ [8] target = SlotAccessorFactory.create(targetSlot)
-  │       ├─ [9] transferAmount = stackSize（活漏斗自身堆叠数）
-  │       ├─ [10] Container 模拟玩家放入 (simulateExtract + canPlaceItem)
-  │       ├─ [11] EnderRouteManager.resolveTarget() 决策
-  │       │   ├─ NOT_ENDER_CHEST → SlotAccessor.transfer(source, target, transferAmount)
+  │       ├─ [3] 源槽位为空？→ NONE
+  │       ├─ [4] 槽位交互分发（骨粉 → 活耕地 = 施肥）→ TERMINAL
+  │       ├─ [5] 源是活物品（非存储容器）？→ NONE
+  │       ├─ [6] 物品过滤检查 (ItemFilterComponent.allows())
+  │       ├─ [7] Container 模拟玩家取出 (canTakeItem)
+  │       ├─ [8] source = SlotAccessorFactory.create(sourceSlot)
+  │       ├─ [9] target = SlotAccessorFactory.create(targetSlot)
+  │       ├─ [10] transferAmount = 剩余预算（调用方传入）
+  │       ├─ [11] Container 模拟玩家放入 (simulateExtract + canPlaceItem)
+  │       ├─ [12] EnderRouteManager.resolveTarget() 决策
+  │       │   ├─ NOT_ENDER_CHEST → SlotAccessor.transferAmount(...) → of(实搬量)
   │       │   │   ├─ extract → insert → rollback
   │       │   │   └─ markTransferred → sync
-  │       │   ├─ REJECTED → false
-  │       │   └─ HANDLED → true
-  │       └─ 返回传输结果
+  │       │   ├─ REJECTED → NONE
+  │       │   └─ HANDLED → TERMINAL（一次成交即止）
+  │       └─ 返回 TransferOutcome(moved, terminal)
   │
-  ├─ 传输成功？→ 设置冷却 (max(1, 8 - stackCount/8))
+  ├─ 冷却：除本容器内源槽为空外，成败都设 (max(1, 8 - stackCount/8))
   │
   ├─ 保存数据 + 同步客户端
   │
@@ -825,6 +832,67 @@ target.sync() → 同步目标槽位
 
 跨容器传输通过 `CrossContainerTransfer` 处理，不经过 `SlotAccessor` 流程。详见第 6 章。
 
+### 3.4 节拍内批次循环（多批搬运，2026-12-18 实施）
+
+**问题**：超堆叠容器里后端 `extractItem` 会把单次抽取钳到物品上限（标准 64）。只调一次 Pipeline
+时，一轮节拍的吞吐就锁在 64，活漏斗堆叠再多也吃不下「一箱几千件」。
+
+**范式**：成熟物流模组的「一箱几千件瞬间抽空」是**调度层把搬运拆成标准栈批次、连续循环搬**
+（本机核对 Create `ItemHelper.extract`：外层循环 + 内层遍历槽，单批仍按 `maxStackSize` 切，
+先模拟后真实），不是放开单次 extract。⇒ 抄「重复编排直到收敛」，后端单批契约不动。
+
+**落点**：`LivingHopperFunction.tick` 冷却结束后，在 `TransferPipeline.execute` **外层**循环。
+否决的两个候选：
+
+| 候选 | 否决理由 |
+|---|---|
+| `SlotAccessor.transferAmount` 内循环 | 被施肥交互、机械压送等全部调用方复用，会把「一次传输」语义改成「批量」，裹挟无关调用方 |
+| `TransferPipeline` 内循环 | 跨容器 pull / push / between 是三份独立实现（§0 规则 8、§6.2），循环下沉要在三处各补一套并打散「路由分发 → 前置检查 → 策略 → 执行」；外层循环天然覆盖三分支与路由源 |
+
+**结构**：
+
+```
+本轮预算 budget = 漏斗自身堆叠数（stack.getCount()）
+batches = 0; movedTotal = 0
+while (batches < MAX_BATCHES_PER_ROUND(64) && movedTotal < budget):
+    batches++
+    outcome = TransferPipeline.execute(..., budget - movedTotal, ...)
+    movedTotal += outcome.moved()
+    !outcome.continuesRound() ⇒ 停（moved ≤ 0 或 terminal）
+```
+
+- **单次编排返回值 `TransferOutcome(moved, terminal)`**（`domain/hopper/TransferOutcome`）：
+  `moved` = 目标实际接收量（`SlotAccessor.transferAmount` 口径）；`terminal` = 成交但无数量口径
+  —— 槽位交互成功（施肥）与目标策略 `HANDLED`（末影箱直连 / 路由注册）保持
+  **「一次交互 = 一次传输」**，一轮只成交一次（防同 tick 连续施肥）。
+- **单批不突破后端契约**：每批仍走完整 Pipeline，后端给多少搬多少；`transferAmount` 由调用方
+  传「剩余预算」，不再是固定堆叠数（`transferAmount = stackSize` 的旧口径由此推广为「本轮预算
+  = 堆叠数、每批消耗剩余」）。
+- **批数硬上限 `MAX_BATCHES_PER_ROUND = 64`**：标准 64/批后端 ≈ 4096 件/轮。防「每批只吐 1 件」
+  的病态后端把单拍迭代拉成堆叠数那么多次；到顶余额留到下一轮（冷却 ≤ 1 tick 立即续，不丢货）。
+- **范围自动覆盖**：循环位于统一入口之上 ⇒ 容器内、跨容器 pull / push / between、末影箱路由源
+  （`LivingEnderChestAccessor` 经 `transferAmount` 返实搬量）同走；邻居多槽沿用既有遍历
+  （拉取方向抽干换下一非空槽、推送方向满槽被 `slotLimit` 跳过落下一槽），不额外写换槽逻辑。
+  路由源多批按既有 `reoffer` 轮询顺序连续取货，路由表语义不变。
+- **每批复用同一 `TickContext`**：级联集合（`transferredTargetSlots`）与快照随 tick 生命周期，
+  不重置。
+- **冷却仍只设一次**（A 口径，见 §4.2）：轮末统一判源槽是否为空，成败都设。
+- **吞吐可观测**：每轮把实搬件数与 Pipeline 调用次数交给 `PerfMetrics.recordTransferVolume`，
+  在 60 秒报告的 `[Transfer]` 行读 `moved` / `batches` / `avgBatch`（`avgBatch` 明显低于 64 =
+  后端在少量吐货，逼近 `MAX_BATCHES_PER_ROUND` 就是该调上限的信号）。
+
+**验证入口**：
+
+| 规则 | 守卫 |
+|---|---|
+| 钳 64 后端多批收敛（200 = 64+64+64+8，同节拍搬完） | `HopperBatchLoopTest` |
+| 预算封顶 = 漏斗堆叠数（64 堆一轮只搬 64，余额留下轮） | `HopperBatchLoopTest` |
+| 批数硬上限（每批 1 件的后端截断在 64 批） | `HopperBatchLoopTest` |
+| 目标装满即停（不空转重试） | `HopperBatchLoopTest` |
+| 交互一次成交即止 | `CrossContainerTransferFertilizeTest`（推送方向施肥） |
+| 隔离 / 级联不因多批回归 | `CrossContainerTransfer*Test` · `SlotInteractionCargoGateTest` |
+| 超堆叠源端到端批量、MSPT 可接受 | 真机复测（本机无 OpenGL，由真机环境兜） |
+
 ---
 
 ## 4. 冷却机制
@@ -857,8 +925,8 @@ actualCooldown = max(1, baseCooldown - stackSize / 8)
 **关键设计**：传输后**除本容器内源槽为空外，无论成败都设冷却**。
 
 ```java
-// tick() 方法
-boolean transferred = TransferPipeline.execute(request);
+// tick() 方法（§3.4 批次循环之后）—— 一次落冷却，成败都设
+boolean transferred = handled || movedTotal > 0;   // 交互成功也算成功
 // 源槽为空（无货可传）豁免冷却，等新货加入后立即响应；
 // 其余失败（过滤拒 / 准入拒 / 目标满 / 邻居拒）也设冷却，避免稳态失败每拍空转重试。
 boolean sourceEmpty = sourceSlot >= 0 && sourceSlot < containerSize

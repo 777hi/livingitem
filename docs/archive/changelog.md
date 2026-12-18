@@ -15,11 +15,18 @@
 
 ---
 
+## 2026-12-18
+
+- ✨ **活漏斗节拍内批次循环（多批搬运）** —— 超堆叠容器里后端 `extractItem` 单次钳到物品上限（标准 64），一轮节拍只调一次 Pipeline 时吞吐锁 64。现改在 `LivingHopperFunction.tick` 的 `TransferPipeline` **外层**循环：本轮预算 = 漏斗自身堆叠数，每批传「剩余预算」，单批仍随后端契约；批数硬上限 `MAX_BATCHES_PER_ROUND = 64`（标准后端 ≈4096 件/轮，防「每批只吐 1 件」的病态后端把单拍迭代拉成堆叠数那么多次），到顶余额留到下一轮（冷却 ≤1 tick 即续，不丢货）。轮末冷却仍只设一次（A 口径）。落点否决了 `SlotAccessor.transferAmount` 内循环（裹挟施肥 / 机械压送等调用方）与 Pipeline 内循环（跨容器三分支各补一套）。跨容器 pull / push / between 与末影箱路由源经同一入口自动纳入，不另写循环。
+- 🔧 **单次编排返回值改 `TransferOutcome(moved, terminal)`** —— `TransferPipeline.execute` / `CrossContainerTransfer.execute`（及 pull / push / between、`tryPullFromNeighbor` / `tryPushToNeighbor`）由 boolean 改为透出实搬量 + 「一次成交即止」标记：槽位交互成功（施肥）与目标策略 `HANDLED`（末影箱直连 / 路由注册）没有数量口径，一轮只成交一次，保持「一次交互 = 一次传输」（防同 tick 连续施肥）。
+- 测试与文档：新增 `HopperBatchLoopTest` 四例（钳 64 后端 200=64+64+64+8 同节拍搬完 / 预算封顶 / 批数硬上限 / 目标满即停）、`CrossContainerTransferFertilizeTest` 补推送方向施肥一次成交即止；口径写入 living-hopper-tech §0 规则 9 与 §3.4，删 `buffer/transfer-batch-loop.md` 原件并回收过期指针（oversized-stack-audit §2.3 勘误、slot-ops §6）。真机多批吞吐与 MSPT 待另一台机器复测。
+- 吞吐读数：`PerfMetrics.recordTransferVolume(moved, batches)` 接进漏斗轮末，60 秒报告的 `[Transfer]` 行多出 `moved` / `batches` / `avgBatch`（批次循环调了几次 Pipeline、每次平均搬多少），只做仪表盘、不设阈值不进断言。
+
 ## 2026-12-16
 
 - 🔧 **活漏斗失败也设冷却（A 口径）** —— 冷却从「仅传输成功才设」改为「除本容器内源槽为空外，成败都设」：稳态失败（过滤拒 / 准入拒 / 目标满 / 邻居拒）不再每拍空转重试；空源豁免冷却，等新货加入立即响应；跨容器源（邻居越界）不豁免。补 `HopperCooldownTest` 两例（准入拒冷却 > 0、空源 cooldown=0）；对齐 living-hopper-tech §4.2 口径。
 - 🔧 **关闭 JUnit HTML 测试报告** —— `build.gradle` test 块设 `reports.html.required = false`、保留 `reports.junitXml.required = true`：全量测试每类一页生成数百个 HTML、无消费者（门禁只读 `test-results/*.xml`），回收站已堆积本项目此类报告 2 万余个 / 132 MB；关闭后不再新产 HTML，XML 快照链路不变。
-- 📌 **终止两项传输预算探讨并清理 buffer** —— `transfer-extract-budget`（SlotAccessor 线是否对齐两维口径）结论 = 不改 accessor：后端模拟钳 64 是搬运契约的真实反映而非预算低估，放开零收益，「模拟比真实保守」的后端本机全量核查无实例；否决判据已沉淀进 `slot-ops.md` §6 负面清单。`transfer-batch-loop`（调度层节拍内多批循环）同批终止。两份未入 git 的探讨稿删除后重生成 buffer 索引清断链。
+- 📌 **终止两项传输预算探讨并清理 buffer** —— `transfer-extract-budget`（SlotAccessor 线是否对齐两维口径）结论 = 不改 accessor：后端模拟钳 64 是搬运契约的真实反映而非预算低估，放开零收益，「模拟比真实保守」的后端本机全量核查无实例；否决判据已沉淀进 `slot-ops.md` §6 负面清单。`transfer-batch-loop`（调度层节拍内多批循环）当日同批搁置、探讨稿删除；**该方向 2026-12-18 重开并已实施**（见当日节）。
 - 📚 **槽位操作负面清单补一条防重踩** —— `slot-ops.md` §6 新增「把 SlotAccessor 模拟钳 64 当同型 bug 修」：两条线写回机制不同（Context 走 `setItem` 虚假低估 / SlotAccessor 走后端 `extract(false)` 真实反映），共享内核提案已否决；提吞吐走调度层多批循环、单批契约不动。
 
 ## 2026-12-14

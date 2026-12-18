@@ -100,7 +100,7 @@ class SaplingFertilizeInteractionTest {
         int target = route.neighborTarget ? -1 : TARGET;
         var slots = ResolvedSlots.ofTransfer(source, target, Pos2D.UP, Pos2D.DOWN);
         return TransferPipeline.execute(host.context(), level, 0, source, target, 6, FilterData.EMPTY,
-            slots, null, new TickContext(host.context()));
+            slots, null, new TickContext(host.context())).succeeded();
     }
 
     private static ServerLevel level() {

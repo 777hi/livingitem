@@ -27,14 +27,23 @@ import com.qiqi.li.living.model.ResolvedSlots;
  *   <li><b>路由分发</b> —— 容器内 vs 跨容器</li>
  *   <li><b>前置检查</b> —— 空栈、活物品、过滤、级联防护</li>
  *   <li><b>目标策略接管</b> —— 委托给 {@link TransferTargetPolicies}（注册式，末影箱路由是一条策略）</li>
- *   <li><b>执行</b> —— {@link SlotAccessor#transfer}</li>
+ *   <li><b>执行</b> —— {@link SlotAccessor#transferAmount}</li>
  * </ol>
+ *
+ * <p>返回 {@link TransferOutcome}：单次编排的实搬量 + 是否「一次成交即止」（交互 / 策略 HANDLED）。
+ * 节拍内多批由调用方循环（见 {@code LivingHopperFunction.tick}），本类保持单次编排语义。</p>
  */
 public final class TransferPipeline {
 
     private TransferPipeline() {}
 
-    public static boolean execute(ContainerContext ctx, Level level,
+    /**
+     * 单次传输编排。
+     *
+     * @param stackSize 本次可用数量 —— 调用方传「本轮剩余预算」（漏斗堆叠数 − 本轮已搬累计）；
+     *                  单批实搬量仍由后端 extract 契约与目标容量钳制
+     */
+    public static TransferOutcome execute(ContainerContext ctx, Level level,
                                    int hostSlot, int sourceSlot, int targetSlot,
                                    int stackSize,
                                    FilterData filter,
@@ -56,23 +65,23 @@ public final class TransferPipeline {
             stackSize, filter, tick);
     }
 
-    private static boolean executeInContainer(ContainerContext ctx, Level level,
+    private static TransferOutcome executeInContainer(ContainerContext ctx, Level level,
                                                int hostSlot, int sourceSlot, int targetSlot,
                                                int stackSize,
                                                FilterData filter,
                                                TickContext tick) {
-        if (sourceSlot == targetSlot) return false;
+        if (sourceSlot == targetSlot) return TransferOutcome.NONE;
 
         var transferredTargetSlots = tick.transferredTargetSlots;
         if (transferredTargetSlots != null && transferredTargetSlots.contains(sourceSlot)) {
-            return false;
+            return TransferOutcome.NONE;
         }
 
         ItemStack sourceStack = ctx.getItem(sourceSlot);
-        if (sourceStack.isEmpty()) return false;
+        if (sourceStack.isEmpty()) return TransferOutcome.NONE;
 
         MinecraftServer server = level.getServer();
-        if (server == null) return false;
+        if (server == null) return TransferOutcome.NONE;
 
         SlotAccessor source = SlotAccessorFactory.create(server, ctx, sourceSlot, filter,
             transferredTargetSlots, tick.getSnapshot());
@@ -90,30 +99,30 @@ public final class TransferPipeline {
             && SlotInteractions.tryInteract(source, sourceStack, targetStack, level)) {
             ctx.syncSlotToClients(targetSlot, targetStack);
             ctx.syncSlotToClients(sourceSlot, sourceStack);
-            return true;   // 漏斗 tick 自然设冷却——一次交互 = 一次传输
+            return TransferOutcome.TERMINAL;   // 一次交互 = 一次传输，本轮到此为止
         }
 
-        if (!isTransferableSource(sourceStack)) return false;
+        if (!isTransferableSource(sourceStack)) return TransferOutcome.NONE;
 
         if (!isStorageContainer(sourceStack)
-            && !ItemFilterComponent.allows(filter, sourceStack)) return false;
+            && !ItemFilterComponent.allows(filter, sourceStack)) return TransferOutcome.NONE;
 
         Container hostContainer = ContainerContext.getContainer(level, ctx.getBlockPos());
         if (hostContainer != null && !hostContainer.canTakeItem(hostContainer, sourceSlot, sourceStack)) {
-            return false;
+            return TransferOutcome.NONE;
         }
 
         SlotAccessor target = SlotAccessorFactory.create(server, ctx, targetSlot, null,
             transferredTargetSlots, tick.getSnapshot());
 
-        if (source == null || target == null) return false;
+        if (source == null || target == null) return TransferOutcome.NONE;
 
         int transferAmount = stackSize;
 
         if (hostContainer != null) {
             ItemStack simulated = source.simulateExtract(transferAmount);
             if (!simulated.isEmpty() && !hostContainer.canPlaceItem(targetSlot, simulated)) {
-                return false;
+                return TransferOutcome.NONE;
             }
         }
 
@@ -124,9 +133,9 @@ public final class TransferPipeline {
             sourceSlot, targetSlot, hostSlot, stackSize);
 
         return switch (outcome) {
-            case CONTINUE -> SlotAccessor.transfer(source, target, transferAmount);
-            case REJECT -> false;
-            case HANDLED -> true;
+            case CONTINUE -> TransferOutcome.of(SlotAccessor.transferAmount(source, target, transferAmount));
+            case REJECT -> TransferOutcome.NONE;
+            case HANDLED -> TransferOutcome.TERMINAL;
         };
     }
 

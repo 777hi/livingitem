@@ -219,7 +219,7 @@ class CrossContainerTransferFaceSelectionTest {
 
         ResolvedSlots resolved = ResolvedSlots.ofTransfer(40, -1, Pos2D.UP, Pos2D.DOWN);
         return CrossContainerTransfer.execute(ctx, resolved, level, FilterData.EMPTY,
-            3, 49, new TickContext(ctx));
+            3, 49, new TickContext(ctx)).movedAnything();
     }
 
     /** 造一个「原点是大箱子 LEFT 半箱、面朝北」的 mock Level */

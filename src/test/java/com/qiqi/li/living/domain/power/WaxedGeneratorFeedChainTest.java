@@ -365,7 +365,7 @@ class WaxedGeneratorFeedChainTest {
             com.qiqi.li.living.model.ResolvedSlots.ofTransfer(1, 25,
                 com.qiqi.li.living.domain.hopper.DirectionTransferData.DEFAULT.sourceOffset(),
                 com.qiqi.li.living.domain.hopper.DirectionTransferData.DEFAULT.targetOffset()),
-            com.qiqi.li.living.domain.hopper.DirectionTransferData.DEFAULT, tick);
+            com.qiqi.li.living.domain.hopper.DirectionTransferData.DEFAULT, tick).movedAnything();
         assertTrue(ok, "阶段 F：TransferPipeline 应返回 true");
     }
 
@@ -387,7 +387,7 @@ class WaxedGeneratorFeedChainTest {
             ctx, level, 13, 1, 25, 16, filter,
             com.qiqi.li.living.model.ResolvedSlots.ofTransfer(1, 25,
                 dir.sourceOffset(), dir.targetOffset()),
-            dir, tick);
+            dir, tick).movedAnything();
         assertTrue(ok, "直调 TransferPipeline 应返回 true，实际 false");
         assertTrue(slots[25].getCount() > 0, "注入目标应有物品");
     }

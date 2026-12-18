@@ -47,6 +47,14 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
     private static final Logger LOGGER = LogUtils.getLogger();
     static final int DEFAULT_COOLDOWN = 8;
 
+    /**
+     * 单轮最多调用 Pipeline 的批次数（标准 64/批后端 ≈ 4096 件/轮）。
+     *
+     * <p>防「每批只吐 1 件」的病态后端把单拍迭代拉成堆叠数那么多次；到顶的余额留到下一轮
+     * （冷却 ≤ 1 tick 立即续）。数值可依真机性能调整。</p>
+     */
+    static final int MAX_BATCHES_PER_ROUND = 64;
+
     @Override
     public boolean canApply(ItemStack stack) {
         return stack.is(Items.HOPPER) && LivingItemManager.isLivingItem(stack);
@@ -125,10 +133,28 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
                 context.syncSlotToClients(slot, stack);
             }
 
-            boolean transferred = executeTransfer(context, level, slot, sourceSlot, targetSlot,
-                stack.getCount(), filter, dir, tick);
+            // 节拍内批次循环（living-hopper-tech.md §3.4）：本轮预算 = 漏斗自身
+            // 堆叠数，每批把剩余预算交给 Pipeline。单批仍按后端 extract 契约走（标准 64），
+            // 多批把「一箱几千件」摊平到同一节拍；批数硬上限防「每批只吐 1 件」的病态后端
+            // 把单拍迭代拉成 stackSize 次。余额留到下一轮（冷却 ≤ 1 tick 即续）。
+            int budget = stack.getCount();
+            int movedTotal = 0;
+            int batches = 0;
+            boolean handled = false;
+            while (batches < MAX_BATCHES_PER_ROUND && movedTotal < budget) {
+                batches++;
+                TransferOutcome outcome = executeTransfer(context, level, slot, sourceSlot, targetSlot,
+                    budget - movedTotal, filter, dir, tick);
+                movedTotal += outcome.moved();
+                if (!outcome.continuesRound()) {
+                    handled = outcome.terminal();
+                    break;
+                }
+            }
+            boolean transferred = handled || movedTotal > 0;
 
             PerfMetrics.recordTransfer(transferred);
+            PerfMetrics.recordTransferVolume(movedTotal, batches);
 
             // 冷却：除本容器内源槽为空（无货可传，等新货加入后立即响应）外，无论传输成败
             // 都设。稳态失败（过滤拒 / 目标满 / 邻居拒）靠冷却跳过后续节拍，避免每拍空转重试。
@@ -147,14 +173,14 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
         }
     }
 
-    private boolean executeTransfer(ContainerContext ctx, Level level, int hostSlot,
+    private TransferOutcome executeTransfer(ContainerContext ctx, Level level, int hostSlot,
                                      int sourceSlot, int targetSlot,
-                                     int stackSize, FilterData filter,
+                                     int amount, FilterData filter,
                                      DirectionTransferData dir,
                                      TickContext tick) {
         return TransferPipeline.execute(
             ctx, level, hostSlot, sourceSlot, targetSlot,
-            stackSize, filter,
+            amount, filter,
             ResolvedSlots.ofTransfer(sourceSlot, targetSlot, dir.sourceOffset(), dir.targetOffset()),
             dir, tick);
     }

@@ -278,7 +278,7 @@ class CrossContainerTransferFertilizeTest {
         FakeSource source = new FakeSource(livingItem(Items.BONE_MEAL, 16));
 
         assertFalse(CrossContainerTransfer.tryPushToNeighbor(
-            neighbor, NEIGHBOR_POS, LEVEL, source, 1, source.stack),
+            neighbor, NEIGHBOR_POS, LEVEL, source, 1, source.stack).movedAnything(),
             "施肥属传输语义 → 受漏斗货物规则约束（活物品不作货物）");
         assertEquals(3, FarmlandPlantComponent.of(neighbor.getStackInSlot(0)).age(),
             "耕地未被催熟");
@@ -291,8 +291,10 @@ class CrossContainerTransferFertilizeTest {
         FakeHandler neighbor = new FakeHandler(ItemStack.EMPTY);
         FakeSource source = new FakeSource(new ItemStack(Items.BONE_MEAL, 16));
 
-        assertTrue(CrossContainerTransfer.tryPushToNeighbor(
-            neighbor, NEIGHBOR_POS, LEVEL, source, 8, source.stack));
+        TransferOutcome pushed = CrossContainerTransfer.tryPushToNeighbor(
+            neighbor, NEIGHBOR_POS, LEVEL, source, 8, source.stack);
+        assertEquals(8, pushed.moved(), "普通货物照常入槽，实搬量 = 8");
+        assertFalse(pushed.terminal(), "普通插入不是一次成交即止分支");
         assertEquals(8, neighbor.getStackInSlot(0).getCount(), "普通货物照常入槽");
         assertEquals(8, source.stack.getCount());
     }
@@ -304,7 +306,7 @@ class CrossContainerTransferFertilizeTest {
         FakeSource source = new FakeSource(livingItem(Items.BONE_MEAL, 16));
 
         assertFalse(CrossContainerTransfer.tryPushToNeighbor(
-            neighbor, NEIGHBOR_POS, LEVEL, source, 8, source.stack), "无交互目标 → 拒绝");
+            neighbor, NEIGHBOR_POS, LEVEL, source, 8, source.stack).movedAnything(), "无交互目标 → 拒绝");
         assertTrue(neighbor.getStackInSlot(0).isEmpty(), "活物品绝不作为普通货物入槽");
         assertEquals(16, source.stack.getCount(), "拒绝路径不扣货");
     }
@@ -316,7 +318,7 @@ class CrossContainerTransferFertilizeTest {
         FakeSource source = new FakeSource(livingItem(Items.BONE_MEAL, 16));
 
         assertFalse(CrossContainerTransfer.tryPushToNeighbor(
-            neighbor, NEIGHBOR_POS, LEVEL, source, 8, source.stack));
+            neighbor, NEIGHBOR_POS, LEVEL, source, 8, source.stack).movedAnything());
         assertEquals(4, neighbor.getStackInSlot(0).getCount(), "同种普通堆也不接受活物品货物");
         assertEquals(16, source.stack.getCount());
     }
@@ -328,11 +330,26 @@ class CrossContainerTransferFertilizeTest {
         FakeSource source = new FakeSource(livingItem(Items.FURNACE, 1));
 
         assertFalse(CrossContainerTransfer.tryPushToNeighbor(
-            neighbor, NEIGHBOR_POS, LEVEL, source, 1, source.stack));
+            neighbor, NEIGHBOR_POS, LEVEL, source, 1, source.stack).movedAnything());
         assertTrue(neighbor.getStackInSlot(0).isEmpty(), "空槽不入");
         assertEquals(3, FarmlandPlantComponent.of(neighbor.getStackInSlot(1)).age(),
             "非骨粉活物品不会误触施肥");
         assertEquals(1, source.stack.getCount());
+    }
+
+    @Test
+    @DisplayName("推送方向：普通骨粉 → 邻居未成熟活耕地 = 施肥生效，返回一次成交即止")
+    void push_plainBonemeal_fertilizesAndStopsRound() {
+        FakeHandler neighbor = new FakeHandler(livingFarmland(3, 7));
+        FakeSource source = new FakeSource(new ItemStack(Items.BONE_MEAL, 16));
+
+        TransferOutcome outcome = CrossContainerTransfer.tryPushToNeighbor(
+            neighbor, NEIGHBOR_POS, LEVEL, source, 8, source.stack);
+
+        assertTrue(outcome.terminal(), "施肥没有数量口径 ⇒ 一次成交即止，本轮不再继续");
+        assertEquals(0, outcome.moved(), "交互分支不产生实搬量");
+        assertEquals(4, FarmlandPlantComponent.of(neighbor.getStackInSlot(0)).age(), "耕地被催熟一档");
+        assertEquals(15, source.stack.getCount(), "只耗 1 份骨粉（不按 amount 连续施肥）");
     }
 
     // ==================== 货物准入：活骨粉不是合法货物（用户定案 2026-09-15） ====================
@@ -358,7 +375,7 @@ class CrossContainerTransferFertilizeTest {
         FakeHandler target = new FakeHandler(livingFarmland(3, 7));
         FakeSource pushSource = new FakeSource(livingItem(Items.BONE_MEAL, 16));
         assertFalse(CrossContainerTransfer.tryPushToNeighbor(
-            target, NEIGHBOR_POS, LEVEL, pushSource, 1, pushSource.stack));
+            target, NEIGHBOR_POS, LEVEL, pushSource, 1, pushSource.stack).movedAnything());
 
         assertEquals(3, FarmlandPlantComponent.of(farmland).age(), "三处都没催熟");
     }

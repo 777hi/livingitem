@@ -59,7 +59,13 @@ public final class CrossContainerTransfer {
 
     private CrossContainerTransfer() {}
 
-    public static boolean execute(ContainerContext containerCtx,
+    /**
+     * 跨容器编排。
+     *
+     * @param stackSize 本次可用数量 —— 由 {@link TransferPipeline} 传入的「本轮剩余预算」
+     * @return 实搬量 + 是否一次成交即止（交互 / 策略 HANDLED）
+     */
+    public static TransferOutcome execute(ContainerContext containerCtx,
                                    ResolvedSlots resolvedSlots,
                                    Level level,
                                    FilterData filterData,
@@ -73,14 +79,14 @@ public final class CrossContainerTransfer {
         boolean sourceOutOfBounds = sourceSlot < 0 || sourceSlot >= containerSize;
         boolean targetOutOfBounds = targetSlot < 0 || targetSlot >= containerSize;
 
-        if (!sourceOutOfBounds && !targetOutOfBounds) return false;
+        if (!sourceOutOfBounds && !targetOutOfBounds) return TransferOutcome.NONE;
 
         BlockPos containerPos = containerCtx.getBlockPos();
-        if (level == null || containerPos == null) return false;
+        if (level == null || containerPos == null) return TransferOutcome.NONE;
 
         BlockState blockState = level.getBlockState(containerPos);
         Direction blockFacing = GridDirections.getBlockFacing(blockState);
-        if (blockFacing == null) return false;
+        if (blockFacing == null) return TransferOutcome.NONE;
 
         List<BlockPos> chestPositions = DoubleChestPositions.find(level, containerPos);
 
@@ -92,45 +98,41 @@ public final class CrossContainerTransfer {
 
         if (sourceOutOfBounds && !targetOutOfBounds) {
             for (BlockPos base : sourceBases) {
-                if (pullFromNeighbor(containerCtx, resolvedSlots, level, base,
-                        blockFacing, chestPositions, stackSize, filterData, hostSlot, tick)) {
-                    return true;
-                }
+                TransferOutcome outcome = pullFromNeighbor(containerCtx, resolvedSlots, level, base,
+                        blockFacing, chestPositions, stackSize, filterData, hostSlot, tick);
+                if (outcome.succeeded()) return outcome;
             }
-            return false;
+            return TransferOutcome.NONE;
         }
 
         if (targetOutOfBounds && !sourceOutOfBounds) {
             for (BlockPos base : targetBases) {
-                if (pushToNeighbor(containerCtx, resolvedSlots, level, base,
-                        blockFacing, chestPositions, stackSize, filterData, tick)) {
-                    return true;
-                }
+                TransferOutcome outcome = pushToNeighbor(containerCtx, resolvedSlots, level, base,
+                        blockFacing, chestPositions, stackSize, filterData, tick);
+                if (outcome.succeeded()) return outcome;
             }
-            return false;
+            return TransferOutcome.NONE;
         }
 
         if (sourceOutOfBounds && targetOutOfBounds) {
             // 源/目标各有多面：先试「同一块容器」的对齐组合，再试交叉组合
             int aligned = Math.min(sourceBases.size(), targetBases.size());
             for (int i = 0; i < aligned; i++) {
-                if (transferBetweenNeighbors(containerCtx, resolvedSlots, level, sourceBases.get(i),
-                        targetBases.get(i), blockFacing, chestPositions, stackSize, filterData, tick)) {
-                    return true;
-                }
+                TransferOutcome outcome = transferBetweenNeighbors(containerCtx, resolvedSlots, level, sourceBases.get(i),
+                        targetBases.get(i), blockFacing, chestPositions, stackSize, filterData, tick);
+                if (outcome.succeeded()) return outcome;
             }
             for (int i = 0; i < sourceBases.size(); i++) {
                 for (int j = 0; j < targetBases.size(); j++) {
                     if (i == j) continue;
-                    if (transferBetweenNeighbors(containerCtx, resolvedSlots, level, sourceBases.get(i),
-                            targetBases.get(j), blockFacing, chestPositions, stackSize, filterData, tick)) {
-                        return true;
-                    }
+                    TransferOutcome outcome = transferBetweenNeighbors(containerCtx, resolvedSlots, level, sourceBases.get(i),
+                            targetBases.get(j), blockFacing, chestPositions, stackSize, filterData, tick);
+                    if (outcome.succeeded()) return outcome;
                 }
             }
         }
 
-        return false;
+        return TransferOutcome.NONE;
     }
 
     /**
@@ -178,8 +180,10 @@ public final class CrossContainerTransfer {
     /**
      * 遍历邻居容器的所有槽位，尝试拉取物品到目标 Accessor。
      * 通过 Container.canTakeItem 过滤不可交互槽位，模拟玩家操作。
+     *
+     * @return 目标实际接收量（0 = 没有可拉取的槽）
      */
-    private static boolean tryPullFromNeighbor(IItemHandler neighborHandler, BlockPos neighborPos,
+    private static int tryPullFromNeighbor(IItemHandler neighborHandler, BlockPos neighborPos,
                                                 Level level, FilterData filter,
                                                 SlotAccessor target, int amount) {
         Container container = ContainerContext.getContainer(level, neighborPos);
@@ -188,9 +192,10 @@ public final class CrossContainerTransfer {
             if (stack.isEmpty() || LivingItemManager.isLivingItem(stack)) continue;
             if (container != null && !container.canTakeItem(container, i, stack)) continue;
             SlotAccessor source = SlotAccessorFactory.createForNeighbor(neighborHandler, i, filter, level, neighborPos);
-            if (SlotAccessor.transfer(source, target, amount)) return true;
+            int moved = SlotAccessor.transferAmount(source, target, amount);
+            if (moved > 0) return moved;
         }
-        return false;
+        return 0;
     }
 
     /**
@@ -198,7 +203,7 @@ public final class CrossContainerTransfer {
      * 通过 Container.canPlaceItem 过滤不可交互槽位，模拟玩家操作。
      */
     // 包级可见：CrossContainerTransferFertilizeTest 直接驱动（推送方向的交互 + 隔离红线）
-    static boolean tryPushToNeighbor(IItemHandler neighborHandler, BlockPos neighborPos,
+    static TransferOutcome tryPushToNeighbor(IItemHandler neighborHandler, BlockPos neighborPos,
                                       Level level, SlotAccessor source,
                                       int amount, ItemStack filterItem) {
         // 循环自守：非合法货物（活物品，非箱类）绝不进入通用插入/合并——活物品隔离的
@@ -214,20 +219,23 @@ public final class CrossContainerTransfer {
             // （骨粉 → 活耕地 = 施肥），否则照旧走通用插入。getStackInSlot 是 BE 容器
             // 实时引用，组件修改即刻生效；GUI 同步由耕地所在容器自身 tick 的
             // updatePlant 兜底。交互不生效 → 不扣货，继续下方通用插入。
-            if (SlotInteractions.tryInteract(source, filterItem, neighborStack, level)) return true;
+            if (SlotInteractions.tryInteract(source, filterItem, neighborStack, level)) {
+                return TransferOutcome.TERMINAL;   // 一次交互 = 一次传输，本轮到此为止
+            }
             if (interactionOnly) continue;   // 交互不成立即止：活物品不进通用插入（隔离红线）
             if (!neighborStack.isEmpty() && !neighborStack.is(filterItem.getItem())
                 && neighborStack.getCount() >= neighborHandler.getSlotLimit(i)) continue;
             if (container != null && !container.canPlaceItem(i, filterItem)) continue;
             SlotAccessor target = SlotAccessorFactory.createForNeighbor(neighborHandler, i, null, level, neighborPos);
-            if (SlotAccessor.transfer(source, target, amount)) return true;
+            int moved = SlotAccessor.transferAmount(source, target, amount);
+            if (moved > 0) return TransferOutcome.of(moved);
         }
-        return false;
+        return TransferOutcome.NONE;
     }
 
     // ========== 拉取：从相邻容器到当前容器 ==========
 
-    private static boolean pullFromNeighbor(ContainerContext containerCtx,
+    private static TransferOutcome pullFromNeighbor(ContainerContext containerCtx,
                                              ResolvedSlots resolvedSlots, Level level,
                                              BlockPos basePos, Direction blockFacing,
                                              List<BlockPos> chestPositions,
@@ -237,10 +245,10 @@ public final class CrossContainerTransfer {
                                              TickContext tick) {
         Pos2D sourceOffset = resolvedSlots.sourceOffset();
         Direction sourceWorldDir = GridDirections.gridToWorld(sourceOffset, blockFacing);
-        if (sourceWorldDir == null) return false;
+        if (sourceWorldDir == null) return TransferOutcome.NONE;
 
         IItemHandler neighborHandler = getNeighborHandler(level, basePos, sourceWorldDir, chestPositions);
-        if (neighborHandler == null) return false;
+        if (neighborHandler == null) return TransferOutcome.NONE;
 
         int targetSlot = resolvedSlots.targetSlot();
         ItemStack targetStack = containerCtx.getItem(targetSlot);
@@ -255,29 +263,29 @@ public final class CrossContainerTransfer {
         // 不施肥（反向推送正常）。
         if (SlotInteractions.tryInteractFromNeighbor(neighborHandler, neighborPos, targetStack, level, filterData)) {
             containerCtx.syncSlotToClients(targetSlot, targetStack);
-            return true;   // 漏斗 tick 自然设冷却——一次交互 = 一次传输
+            return TransferOutcome.TERMINAL;   // 一次交互 = 一次传输，本轮到此为止
         }
 
         // 目标策略接管（注册式）：末影箱路由等策略接管的拉取（null = 无策略，走通用拉取）。
         Boolean handled = TransferTargetPolicies.interceptCrossContainerPull(
             containerCtx, level, neighborHandler, neighborPos,
             targetStack, targetSlot, stackSize, filterData, hostSlot);
-        if (handled != null) return handled;
+        if (handled != null) return handled ? TransferOutcome.TERMINAL : TransferOutcome.NONE;
 
         MinecraftServer server = level.getServer();
-        if (server == null) return false;
+        if (server == null) return TransferOutcome.NONE;
 
         SlotAccessor target = SlotAccessorFactory.create(server, containerCtx, targetSlot, null,
             tick.transferredTargetSlots, tick.getSnapshot());
-        if (target == null || target.isFull()) return false;
+        if (target == null || target.isFull()) return TransferOutcome.NONE;
 
-        return tryPullFromNeighbor(neighborHandler, neighborPos, level, filterData,
-            target, stackSize);
+        return TransferOutcome.of(tryPullFromNeighbor(neighborHandler, neighborPos, level, filterData,
+            target, stackSize));
     }
 
     // ========== 推送：从当前容器到相邻容器 ==========
 
-    private static boolean pushToNeighbor(ContainerContext containerCtx,
+    private static TransferOutcome pushToNeighbor(ContainerContext containerCtx,
                                            ResolvedSlots resolvedSlots, Level level,
                                            BlockPos basePos, Direction blockFacing,
                                            List<BlockPos> chestPositions,
@@ -286,39 +294,39 @@ public final class CrossContainerTransfer {
                                            TickContext tick) {
         int sourceSlot = resolvedSlots.sourceSlot();
         ItemStack sourceStack = containerCtx.getItem(sourceSlot);
-        if (sourceStack.isEmpty()) return false;
+        if (sourceStack.isEmpty()) return TransferOutcome.NONE;
 
         // 活物品不作货物（隔离规则，唯一定义点 SlotInteractions.isEligibleCargo）：
         // 活箱子/活末影箱是存储容器（槽位展开为虚拟存储）⇒ 放行；
         // 其余活物品（如活骨粉）不是合法货物 ⇒ 拒绝（手动用武之地在 GUI 右键）。
-        if (!SlotInteractions.isEligibleCargo(sourceStack)) return false;
+        if (!SlotInteractions.isEligibleCargo(sourceStack)) return TransferOutcome.NONE;
 
         Pos2D targetOffset = resolvedSlots.targetOffset();
         Direction targetWorldDir = GridDirections.gridToWorld(targetOffset, blockFacing);
-        if (targetWorldDir == null) return false;
+        if (targetWorldDir == null) return TransferOutcome.NONE;
 
         IItemHandler neighborHandler = getNeighborHandler(level, basePos, targetWorldDir, chestPositions);
-        if (neighborHandler == null) return false;
+        if (neighborHandler == null) return TransferOutcome.NONE;
 
         BlockPos neighborPos = basePos.relative(targetWorldDir);
 
         MinecraftServer server = level.getServer();
-        if (server == null) return false;
+        if (server == null) return TransferOutcome.NONE;
 
         SlotAccessor source = SlotAccessorFactory.create(server, containerCtx, sourceSlot,
             filterData, tick.transferredTargetSlots, tick.getSnapshot());
-        if (source == null || source.isEmpty()) return false;
+        if (source == null || source.isEmpty()) return TransferOutcome.NONE;
 
         int amount = stackSize;
         ItemStack simulated = source.simulateExtract(amount);
-        if (simulated.isEmpty()) return false;
+        if (simulated.isEmpty()) return TransferOutcome.NONE;
 
         return tryPushToNeighbor(neighborHandler, neighborPos, level, source, amount, simulated);
     }
 
     // ========== 邻居间直接传输 ==========
 
-    private static boolean transferBetweenNeighbors(ContainerContext containerCtx,
+    private static TransferOutcome transferBetweenNeighbors(ContainerContext containerCtx,
                                                      ResolvedSlots resolvedSlots, Level level,
                                                      BlockPos sourceBasePos, BlockPos targetBasePos,
                                                      Direction blockFacing,
@@ -328,17 +336,17 @@ public final class CrossContainerTransfer {
                                                      TickContext tick) {
         Pos2D sourceOffset = resolvedSlots.sourceOffset();
         Direction sourceWorldDir = GridDirections.gridToWorld(sourceOffset, blockFacing);
-        if (sourceWorldDir == null) return false;
+        if (sourceWorldDir == null) return TransferOutcome.NONE;
 
         Pos2D targetOffset = resolvedSlots.targetOffset();
         Direction targetWorldDir = GridDirections.gridToWorld(targetOffset, blockFacing);
-        if (targetWorldDir == null) return false;
+        if (targetWorldDir == null) return TransferOutcome.NONE;
 
         IItemHandler sourceHandler = getNeighborHandler(level, sourceBasePos, sourceWorldDir, chestPositions);
-        if (sourceHandler == null) return false;
+        if (sourceHandler == null) return TransferOutcome.NONE;
 
         IItemHandler targetHandler = getNeighborHandler(level, targetBasePos, targetWorldDir, chestPositions);
-        if (targetHandler == null) return false;
+        if (targetHandler == null) return TransferOutcome.NONE;
 
         int amount = stackSize;
         BlockPos sourceNeighborPos = sourceBasePos.relative(sourceWorldDir);
@@ -346,7 +354,7 @@ public final class CrossContainerTransfer {
 
         // 多方块容器下「不同基准块 + 不同方向」可能解析到同一个邻居方块 ——
         // 源=目标 就是自传，直接跳过（避免物品在自己容器里空转 / 记账错乱）。
-        if (sourceNeighborPos.equals(targetNeighborPos)) return false;
+        if (sourceNeighborPos.equals(targetNeighborPos)) return TransferOutcome.NONE;
 
         Container sourceContainer = ContainerContext.getContainer(level, sourceNeighborPos);
 
@@ -356,10 +364,11 @@ public final class CrossContainerTransfer {
             if (sourceContainer != null && !sourceContainer.canTakeItem(sourceContainer, i, sourceStack)) continue;
 
             SlotAccessor source = SlotAccessorFactory.createForNeighbor(sourceHandler, i, filterData, level, sourceNeighborPos);
-            if (tryPushToNeighbor(targetHandler, targetNeighborPos, level, source, amount, sourceStack)) return true;
+            TransferOutcome outcome = tryPushToNeighbor(targetHandler, targetNeighborPos, level, source, amount, sourceStack);
+            if (outcome.succeeded()) return outcome;
         }
 
-        return false;
+        return TransferOutcome.NONE;
     }
 
     // ========== 方向映射系统 ==========

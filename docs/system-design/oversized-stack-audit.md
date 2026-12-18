@@ -99,10 +99,11 @@
 
 ### 2.3 活漏斗 —— ✅ 设计内（吞吐固定 64/t 次）
 
-> **2026-12-18 勘误（对应 2026-12-15 commit `66b35285`）**：本节「吞吐固定 64」已不成立——`DEFAULT_MAX_TRANSFER`
-> 常量已删除，`TransferPipeline:111` 改为 `transferAmount = stackSize`（漏斗自身堆叠数）。
-> 单批仍受后端 `extractItem` 单次契约（标准 64）约束；调度层节拍内批次循环尚未实施
-> （见 [transfer-batch-loop.md](../buffer/transfer-batch-loop.md)）。下文为 2026-09-07 审计时现状。
+> **2026-12-18 勘误（对应 2026-12-15 commit `66b35285` 与 2026-12-18 批次循环）**：本节「吞吐固定 64」
+> 已不成立——`DEFAULT_MAX_TRANSFER` 常量已删除，`TransferPipeline` 的批量改为「本轮预算 = 漏斗自身
+> 堆叠数、节拍内多批搬运（批数硬上限 64）」；单批仍受后端 `extractItem` 单次契约（标准 64）约束。
+> 现行口径见 [living-hopper-tech §3.4](../tech/living-hopper-tech.md#34-节拍内批次循环多批搬运2026-12-18-实施)。
+> 下文为 2026-09-07 审计时现状。
 
 - `transferAmount = min(stackSize, DEFAULT_MAX_TRANSFER=64)`：漏斗堆叠再多，单次传输上限 64。
 - 冷却加速：`cooldown = max(1, 8 − count/8)` tick——设计内，超大堆叠时冷却贴地 1 tick，
@@ -205,7 +206,7 @@
 | 1 | `LivingFurnaceFunction.consumeFuel` | 🔴 | 超堆叠岩浆桶点燃 → N−1 个凭空消失 | 模组容器超堆叠桶类燃料 | count>1 时 shrink(1)+残留找位插入（有意偏离原版，防真实物品损失） |
 | 2 | `BulbItemEnergyStorage.getEnergyStored/getMaxEnergyStored` | 🟠 | int FE 收窄溢出（返回负数） | count > 214 万盏 | 保持现状；若未来放开堆叠上限，先改 clamp 或 long 化 |
 | 3 | `ExplosionComponent.ignite` / `countInInventory` | 🟠 | int 累加溢出 | 总数 > 21 亿 | fail-safe 拒绝执行，可不动 |
-| 4 | 漏斗吞吐 `DEFAULT_MAX_TRANSFER=64` | 🟡 | 抽屉类目标容器填充慢 | 目标 slotLimit >> 64 | ~~观察~~ 2026-12-15 已放开（`transferAmount = stackSize`，见 §2.3 勘误）；节拍内批次循环待实施 |
+| 4 | 漏斗吞吐 `DEFAULT_MAX_TRANSFER=64` | 🟡 | 抽屉类目标容器填充慢 | 目标 slotLimit >> 64 | ~~观察~~ 已解决：2026-12-15 放开单次量（=堆叠数）、2026-12-18 加节拍内批次循环（见 §2.3 勘误与 living-hopper-tech §3.4） |
 | 5 | 熔炉 `canAcceptOutput` 用 `<` 判满 | 🟡 | slotLimit 巨大时第 N 件产物要等下一 tick | 输出槽是超大容量容器 | 语义正确（保守），每 tick 重新检查，无损失 |
 
 ---
