@@ -2085,7 +2085,7 @@ PerfMetrics.java 收集模组运行时的性能数据，每 60 秒自动打印�
 | Tick 耗时 | 处理容器的平均/P99/最大耗时 |
 | 活物品数量 | 每种活物品的总数 |
 | 功能调用 | 每种功能被调用的次数 |
-| 传输 | 活漏斗传输成功/失败次数；批次循环吞吐 `moved` / `batches` / `avgBatch`（件/次调用，60 秒累计） |
+| 传输 | 活漏斗传输成功/失败次数；批次循环吞吐 `moved` / `batches` / `avgBatch`（件/次调用，60 秒累计）、`maxBatches`（单轮最大批数）、`capTruncatedRounds`（被 `MAX_BATCHES_PER_ROUND` 截断的轮数）；`[TransferReasons]` 行按 `TransferOutcome.Reason` 枚举名聚合单批收口原因（与 `batches` 同量纲，非成功类 tag 即各原因下的失败轮数） |
 
 ### 10.2 性能优化策略汇总
 

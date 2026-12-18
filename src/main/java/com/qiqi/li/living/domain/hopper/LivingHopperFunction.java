@@ -141,20 +141,25 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
             int movedTotal = 0;
             int batches = 0;
             boolean handled = false;
+            TransferOutcome last = null;
             while (batches < MAX_BATCHES_PER_ROUND && movedTotal < budget) {
                 batches++;
                 TransferOutcome outcome = executeTransfer(context, level, slot, sourceSlot, targetSlot,
                     budget - movedTotal, filter, dir, tick);
+                PerfMetrics.recordTransferReason(outcome.reason().name());
                 movedTotal += outcome.moved();
+                last = outcome;
                 if (!outcome.continuesRound()) {
                     handled = outcome.terminal();
                     break;
                 }
             }
+            // 触顶口径：到批数硬上限时仍有剩余预算，且上一批本可继续（余额被截断留给下一轮）
+            boolean capTruncated = batches == MAX_BATCHES_PER_ROUND && movedTotal < budget
+                && last != null && last.continuesRound();
             boolean transferred = handled || movedTotal > 0;
 
-            PerfMetrics.recordTransfer(transferred);
-            PerfMetrics.recordTransferVolume(movedTotal, batches);
+            PerfMetrics.recordTransferRound(transferred, movedTotal, batches, capTruncated);
 
             // 冷却：除本容器内源槽为空（无货可传，等新货加入后立即响应）外，无论传输成败
             // 都设。稳态失败（过滤拒 / 目标满 / 邻居拒）靠冷却跳过后续节拍，避免每拍空转重试。

@@ -294,9 +294,9 @@ TransferPipeline.execute(ctx, level, hostSlot, sourceSlot, targetSlot, ...)
   │
   └─ 未越界 → executeInContainer()
       │
-      ├─ [1] 自环防护：sourceSlot == targetSlot → return false
-      ├─ [2] 级联防护：transferredTargetSlots 包含 sourceSlot → return false
-      ├─ [3] 空源检查：sourceStack.isEmpty() → return false
+      ├─ [1] 自环防护：sourceSlot == targetSlot → failed(SELF)
+      ├─ [2] 级联防护：transferredTargetSlots 包含 sourceSlot → failed(CASCADE)
+      ├─ [3] 空源检查：sourceStack.isEmpty() → failed(EMPTY_SOURCE)
       ├─ [3.5] **槽位交互分发**（注册式，2026-09-15）：
       │   └─ SlotInteractions.tryInteract(源Accessor, 货物, 目标槽, level)
       │       ├─ 遍历注册条目：matches(货物, 目标槽) 命中才接管（纯谓词，无副作用）
@@ -309,29 +309,30 @@ TransferPipeline.execute(ctx, level, hostSlot, sourceSlot, targetSlot, ...)
       │       ├─ 货物准入：isEligibleCargo（活物品不作货物，活箱子/活末影箱除外）——
       │       │   施肥属传输语义，故活骨粉（活物品）不施肥；活骨粉的手动用武之地在 GUI 右键
       │       ├─ 生效 → 双槽 syncSlotToClients（槽位引用已实时生效，仅同步组件/数量变化）
-      │       │   └─ return TERMINAL（一次交互 = 一次传输，本轮不再继续；见 §3.4）
+      │       │   └─ return terminal(INTERACT)（一次交互 = 一次传输，本轮不再继续；见 §3.4）
       │       ├─ 不生效 → 不扣货不设冷却，继续下方通用路径（[4] 起）
       │       └─ 三处调用点共用本分发器：容器内 / 跨容器推送 / 跨容器拉取（§6.2.1）
       ├─ [4] 活物品隔离：isTransferableSource(sourceStack) 检查
-      │   └─ 活物品且非存储容器（活箱子/活末影箱）→ return false
+      │   └─ 活物品且非存储容器（活箱子/活末影箱）→ return failed(NOT_CARGO)
       ├─ [5] 物品过滤：非存储容器的普通物品 → ItemFilterComponent.allows(filter, sourceStack)
-      │   └─ 不通过 → return false
+      │   └─ 不通过 → return failed(FILTER)
       ├─ [6] Container 模拟玩家取出：getNeighborContainer(level, ctx.getBlockPos())
-      │   └─ hostContainer.canTakeItem(sourceSlot, sourceStack) → return false
+      │   └─ hostContainer.canTakeItem(sourceSlot, sourceStack) → return failed(CANNOT_TAKE)
       │   └─ 注意：玩家背包 getBlockPos() 返回 null，getNeighborContainer 安全返回 null，跳过此检查
       ├─ [7] 创建 SlotAccessor：
       │   ├─ source = SlotAccessorFactory.create(sourceSlot, filter)
       │   └─ target = SlotAccessorFactory.create(targetSlot, null)
-      │   └─ source == null || target == null → return false
+      │   └─ source == null → failed(NO_SOURCE_ACCESSOR)；target == null → failed(NO_TARGET_ACCESSOR)
       ├─ [8] transferAmount = 调用方传入的剩余预算（本轮预算 = 漏斗堆叠数，见 §3.4）
       ├─ [9] Container 模拟玩家放入：source.simulateExtract(transferAmount)
-      │   └─ hostContainer.canPlaceItem(targetSlot, simulated) → return false
+      │   └─ hostContainer.canPlaceItem(targetSlot, simulated) → return failed(CANNOT_PLACE)
       ├─ [10] 末影箱路由决策：EnderRouteManager.resolveTarget(source, target, ...)
-      │   ├─ NOT_ENDER_CHEST → SlotAccessor.transferAmount(source, target, transferAmount) → of(实搬量)
-      │   ├─ REJECTED → NONE
-      │   └─ HANDLED → TERMINAL（路由注册/提取已由 EnderRouteManager 完成，一次成交即止）
+      │   ├─ NOT_ENDER_CHEST → SlotAccessor.transferAmount(source, target, transferAmount)
+      │   │     → ofMoved(实搬量) / failed(TARGET_FULL)
+      │   ├─ REJECTED → failed(POLICY_REJECT)
+      │   └─ HANDLED → terminal(POLICY_HANDLED)（路由注册/提取已由 EnderRouteManager 完成，一次成交即止）
       │
-      └─ 返回 TransferOutcome(moved, terminal)
+      └─ 返回 TransferOutcome(moved, terminal, reason)（reason 枚举见 §3.4）
 ```
 
 **SlotAccessor 统一传输模型**：
@@ -745,30 +746,32 @@ LivingHopperFunction.tick()                                 [每 tick]
   ├─ 节拍内批次循环（§3.4）                                  [本轮预算 = 漏斗堆叠数]
   │   while 累计 < 预算 && 批数 < MAX_BATCHES_PER_ROUND(64):
   │     outcome = TransferPipeline.execute(剩余预算)          [统一传输入口]
+  │     PerfMetrics.recordTransferReason(outcome.reason())    [收口原因 tag 聚合]
   │     累计 += outcome.moved；moved == 0 或 terminal ⇒ 停
+  │   轮末 PerfMetrics.recordTransferRound(成败, 累计, 批数, 是否触顶)
   │
   ├─ TransferPipeline.execute()                             [单次编排]
   │   ├─ 越界？→ CrossContainerTransfer.execute()           [跨容器传输]
   │   │         └─ 详见第 6 章
   │   └─ 未越界 → executeInContainer()                       [容器内传输]
-  │       ├─ [1] 自环防护 (sourceSlot == targetSlot)
-  │       ├─ [2] 级联防护 (transferredTargetSlots 包含 sourceSlot)
-  │       ├─ [3] 源槽位为空？→ NONE
-  │       ├─ [4] 槽位交互分发（骨粉 → 活耕地 = 施肥）→ TERMINAL
-  │       ├─ [5] 源是活物品（非存储容器）？→ NONE
-  │       ├─ [6] 物品过滤检查 (ItemFilterComponent.allows())
-  │       ├─ [7] Container 模拟玩家取出 (canTakeItem)
-  │       ├─ [8] source = SlotAccessorFactory.create(sourceSlot)
-  │       ├─ [9] target = SlotAccessorFactory.create(targetSlot)
+  │       ├─ [1] 自环防护 (sourceSlot == targetSlot) → failed(SELF)
+  │       ├─ [2] 级联防护 (transferredTargetSlots 包含 sourceSlot) → failed(CASCADE)
+  │       ├─ [3] 源槽位为空？→ failed(EMPTY_SOURCE)
+  │       ├─ [4] 槽位交互分发（骨粉 → 活耕地 = 施肥）→ terminal(INTERACT)
+  │       ├─ [5] 源是活物品（非存储容器）？→ failed(NOT_CARGO)
+  │       ├─ [6] 物品过滤检查 (ItemFilterComponent.allows()) → failed(FILTER)
+  │       ├─ [7] Container 模拟玩家取出 (canTakeItem) → failed(CANNOT_TAKE)
+  │       ├─ [8] source = SlotAccessorFactory.create(sourceSlot) → null 时 failed(NO_SOURCE_ACCESSOR)
+  │       ├─ [9] target = SlotAccessorFactory.create(targetSlot) → null 时 failed(NO_TARGET_ACCESSOR)
   │       ├─ [10] transferAmount = 剩余预算（调用方传入）
-  │       ├─ [11] Container 模拟玩家放入 (simulateExtract + canPlaceItem)
+  │       ├─ [11] Container 模拟玩家放入 (simulateExtract + canPlaceItem) → failed(CANNOT_PLACE)
   │       ├─ [12] EnderRouteManager.resolveTarget() 决策
-  │       │   ├─ NOT_ENDER_CHEST → SlotAccessor.transferAmount(...) → of(实搬量)
+  │       │   ├─ NOT_ENDER_CHEST → SlotAccessor.transferAmount(...) → ofMoved(实搬量) / failed(TARGET_FULL)
   │       │   │   ├─ extract → insert → rollback
   │       │   │   └─ markTransferred → sync
-  │       │   ├─ REJECTED → NONE
-  │       │   └─ HANDLED → TERMINAL（一次成交即止）
-  │       └─ 返回 TransferOutcome(moved, terminal)
+  │       │   ├─ REJECTED → failed(POLICY_REJECT)
+  │       │   └─ HANDLED → terminal(POLICY_HANDLED)（一次成交即止）
+  │       └─ 返回 TransferOutcome(moved, terminal, reason)
   │
   ├─ 冷却：除本容器内源槽为空外，成败都设 (max(1, 8 - stackCount/8))
   │
@@ -795,7 +798,7 @@ LivingHopperFunction.tick()                                 [每 tick]
 - `LivingHopperFunction.tick()` 从 `tick.snapshot.getFilterOf(slot)` 读取过滤规则，写回 `data.withFilter(filter).withTransfer(transfer)`
 - `LivingHopperData` 保留 `FilterData filter` 字段，tooltip 直接从 `data.filter()` 读取
 - `buildFilterChain`/`addToFilter` 方法已提取到 `HopperFilterBuilder`，`ContainerSnapshot` 仅委托调用
-- 新增 `PerfMetrics.recordTransfer()` 性能记录
+- 新增 `PerfMetrics.recordTransfer()` 性能记录（该入口已废弃，现为 `PerfMetrics.recordTransferRound()` + `PerfMetrics.recordTransferReason()`，见 §3.4）
 
 ### 3.2 SlotAccessor 统一传输流程
 
@@ -853,18 +856,26 @@ target.sync() → 同步目标槽位
 
 ```
 本轮预算 budget = 漏斗自身堆叠数（stack.getCount()）
-batches = 0; movedTotal = 0
+batches = 0; movedTotal = 0; last = null
 while (batches < MAX_BATCHES_PER_ROUND(64) && movedTotal < budget):
     batches++
     outcome = TransferPipeline.execute(..., budget - movedTotal, ...)
-    movedTotal += outcome.moved()
+    PerfMetrics.recordTransferReason(outcome.reason())
+    movedTotal += outcome.moved(); last = outcome
     !outcome.continuesRound() ⇒ 停（moved ≤ 0 或 terminal）
+触顶 = batches == 上限 && movedTotal < budget && last.continuesRound()
+PerfMetrics.recordTransferRound(handled || movedTotal > 0, movedTotal, batches, 触顶)
 ```
 
-- **单次编排返回值 `TransferOutcome(moved, terminal)`**（`domain/hopper/TransferOutcome`）：
+- **单次编排返回值 `TransferOutcome(moved, terminal, reason)`**（`domain/hopper/TransferOutcome`）：
   `moved` = 目标实际接收量（`SlotAccessor.transferAmount` 口径）；`terminal` = 成交但无数量口径
-  —— 槽位交互成功（施肥）与目标策略 `HANDLED`（末影箱直连 / 路由注册）保持
-  **「一次交互 = 一次传输」**，一轮只成交一次（防同 tick 连续施肥）。
+  —— 槽位交互成功（`terminal(INTERACT)` 施肥）与目标策略 `HANDLED`（`terminal(POLICY_HANDLED)`
+  末影箱直连 / 路由注册）保持**「一次交互 = 一次传输」**，一轮只成交一次（防同 tick 连续施肥）。
+- **收口原因 `TransferOutcome.Reason`**（唯一定义点在管道各返回处；漏斗层不重算准入 / 过滤口径）：
+  成功类 `MOVED` / `INTERACT` / `POLICY_HANDLED`；未搬动类 `SELF` / `CASCADE` / `EMPTY_SOURCE` /
+  `NO_FACING` / `NO_NEIGHBOR` / `NO_SERVER` / `NO_LEVEL` / `NOT_CARGO` / `FILTER` / `CANNOT_TAKE` /
+  `NO_SOURCE_ACCESSOR` / `NO_TARGET_ACCESSOR` / `CANNOT_PLACE` / `TARGET_FULL` / `POLICY_REJECT` /
+  `NOT_CROSS_CONTAINER`。工厂只有 `ofMoved` / `failed(reason)` / `terminal(reason)` 三个。
 - **单批不突破后端契约**：每批仍走完整 Pipeline，后端给多少搬多少；`transferAmount` 由调用方
   传「剩余预算」，不再是固定堆叠数（`transferAmount = stackSize` 的旧口径由此推广为「本轮预算
   = 堆叠数、每批消耗剩余」）。
@@ -877,9 +888,13 @@ while (batches < MAX_BATCHES_PER_ROUND(64) && movedTotal < budget):
 - **每批复用同一 `TickContext`**：级联集合（`transferredTargetSlots`）与快照随 tick 生命周期，
   不重置。
 - **冷却仍只设一次**（A 口径，见 §4.2）：轮末统一判源槽是否为空，成败都设。
-- **吞吐可观测**：每轮把实搬件数与 Pipeline 调用次数交给 `PerfMetrics.recordTransferVolume`，
-  在 60 秒报告的 `[Transfer]` 行读 `moved` / `batches` / `avgBatch`（`avgBatch` 明显低于 64 =
-  后端在少量吐货，逼近 `MAX_BATCHES_PER_ROUND` 就是该调上限的信号）。
+- **吞吐可观测**：每批把收口原因交给 `PerfMetrics.recordTransferReason`（按枚举名聚合）；轮末把
+  成败 / 实搬件数 / Pipeline 调用次数 / 是否触顶交给 `PerfMetrics.recordTransferRound`。60 秒报告：
+  - `[Transfer]` 行：`moved` / `batches` / `avgBatch`（`avgBatch` 明显低于 64 = 后端在少量吐货）、
+    `maxBatches`（单轮最大批数，逼近 `MAX_BATCHES_PER_ROUND` 就是该调上限的信号）、
+    `capTruncatedRounds`（被批数硬上限截断的轮数：到顶时仍有预算且上一批本可继续）。
+  - `[TransferReasons]` 行：各收口原因 tag 的次数（与 `batches` 同量纲）。没搬动的轮次只跑 1 批就
+    收敛 ⇒ 非成功类 tag 的计数就是该原因下的失败轮数，`fail` 混合桶由此拆分归因。
 
 **验证入口**：
 
@@ -891,6 +906,8 @@ while (batches < MAX_BATCHES_PER_ROUND(64) && movedTotal < budget):
 | 目标装满即停（不空转重试） | `HopperBatchLoopTest` |
 | 交互一次成交即止 | `CrossContainerTransferFertilizeTest`（推送方向施肥） |
 | 隔离 / 级联不因多批回归 | `CrossContainerTransfer*Test` · `SlotInteractionCargoGateTest` |
+| 末影箱路由源多批收敛（路由源 200 件 = 4 批 64+64+64+8，抽空后不 reoffer） | `HopperEnderRouteMultiBatchTest` |
+| 轮末读数：单轮最大批数 / 触顶轮数 / 原因 tag 聚合 / reset 清零 | `PerfMetricsTransferTest` |
 | 超堆叠源端到端批量、MSPT 可接受 | 真机复测（本机无 OpenGL，由真机环境兜） |
 
 ---
@@ -1030,7 +1047,7 @@ ContainerContext 维护一个 Set<Integer> transferredTargetSlots
 | 场景 | 普通骨粉 | 活骨粉（活物品） |
 |------|---------|----------------|
 | 容器内 → 活耕地 | ✓ 施肥 | ✗ 不接管（`create` 对它返回 null，准入谓词也拒） |
-| 跨容器推送（源在本容器）→ 邻居活耕地 | ✓ 施肥 | ✗ `pushToNeighbor` 入口按隔离规则 `return false` |
+| 跨容器推送（源在本容器）→ 邻居活耕地 | ✓ 施肥 | ✗ `pushToNeighbor` 入口按隔离规则 `failed(NOT_CARGO)` |
 | 跨容器拉取（源在邻居）→ 本容器活耕地 | ✓ 施肥 | ✗ `tryInteractFromNeighbor` 经准入谓词拒绝 |
 | 邻居间直传（源/目标各在一邻居） | ✓ 施肥 | ✗ 源邻居循环跳过活物品 |
 | 活物品 → 邻居空槽/普通槽（任何货物） | — | ✗ 拒绝且不扣货（`interactionOnly` 自守分支） |
@@ -1696,7 +1713,7 @@ LivingHopperData.set(stack, data);
 - 复用 `ContainerSnapshot` 预计算结果，省去 `isLivingHopper`/`getHopperData`/`SlotResolver.resolve` 三组重复操作
 - 每次 tick 实时扫描，确保过滤规则始终反映最新邻居布局
 - 计算结果写回 DataComponent，利用 Minecraft 内置同步机制确保 tooltip 可靠显示
-- 新增 `PerfMetrics.recordTransfer()` 性能记录，便于监控传输成功率
+- 新增 `PerfMetrics.recordTransfer()` 性能记录（该入口已废弃，现为 `PerfMetrics.recordTransferRound()` + `PerfMetrics.recordTransferReason()`，见 §3.4），便于监控传输成功率
 
 **相关提交**：2026-07-27
 

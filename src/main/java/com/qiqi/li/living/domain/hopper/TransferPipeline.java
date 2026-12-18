@@ -16,6 +16,7 @@ import com.qiqi.li.living.transfer.TransferTargetPolicies;
 import com.qiqi.li.living.transfer.TransferTargetPolicy;
 import com.qiqi.li.living.transfer.internal.ItemFilterComponent;
 import com.qiqi.li.living.model.ResolvedSlots;
+import com.qiqi.li.living.domain.hopper.TransferOutcome.Reason;
 
 /**
  * 传输管道 —— 统一活漏斗的物品传输流程。
@@ -70,18 +71,18 @@ public final class TransferPipeline {
                                                int stackSize,
                                                FilterData filter,
                                                TickContext tick) {
-        if (sourceSlot == targetSlot) return TransferOutcome.NONE;
+        if (sourceSlot == targetSlot) return TransferOutcome.failed(Reason.SELF);
 
         var transferredTargetSlots = tick.transferredTargetSlots;
         if (transferredTargetSlots != null && transferredTargetSlots.contains(sourceSlot)) {
-            return TransferOutcome.NONE;
+            return TransferOutcome.failed(Reason.CASCADE);
         }
 
         ItemStack sourceStack = ctx.getItem(sourceSlot);
-        if (sourceStack.isEmpty()) return TransferOutcome.NONE;
+        if (sourceStack.isEmpty()) return TransferOutcome.failed(Reason.EMPTY_SOURCE);
 
         MinecraftServer server = level.getServer();
-        if (server == null) return TransferOutcome.NONE;
+        if (server == null) return TransferOutcome.failed(Reason.NO_SERVER);
 
         SlotAccessor source = SlotAccessorFactory.create(server, ctx, sourceSlot, filter,
             transferredTargetSlots, tick.getSnapshot());
@@ -99,30 +100,31 @@ public final class TransferPipeline {
             && SlotInteractions.tryInteract(source, sourceStack, targetStack, level)) {
             ctx.syncSlotToClients(targetSlot, targetStack);
             ctx.syncSlotToClients(sourceSlot, sourceStack);
-            return TransferOutcome.TERMINAL;   // 一次交互 = 一次传输，本轮到此为止
+            return TransferOutcome.terminal(Reason.INTERACT);   // 一次交互 = 一次传输，本轮到此为止
         }
 
-        if (!isTransferableSource(sourceStack)) return TransferOutcome.NONE;
+        if (!isTransferableSource(sourceStack)) return TransferOutcome.failed(Reason.NOT_CARGO);
 
         if (!isStorageContainer(sourceStack)
-            && !ItemFilterComponent.allows(filter, sourceStack)) return TransferOutcome.NONE;
+            && !ItemFilterComponent.allows(filter, sourceStack)) return TransferOutcome.failed(Reason.FILTER);
 
         Container hostContainer = ContainerContext.getContainer(level, ctx.getBlockPos());
         if (hostContainer != null && !hostContainer.canTakeItem(hostContainer, sourceSlot, sourceStack)) {
-            return TransferOutcome.NONE;
+            return TransferOutcome.failed(Reason.CANNOT_TAKE);
         }
 
         SlotAccessor target = SlotAccessorFactory.create(server, ctx, targetSlot, null,
             transferredTargetSlots, tick.getSnapshot());
 
-        if (source == null || target == null) return TransferOutcome.NONE;
+        if (source == null) return TransferOutcome.failed(Reason.NO_SOURCE_ACCESSOR);
+        if (target == null) return TransferOutcome.failed(Reason.NO_TARGET_ACCESSOR);
 
         int transferAmount = stackSize;
 
         if (hostContainer != null) {
             ItemStack simulated = source.simulateExtract(transferAmount);
             if (!simulated.isEmpty() && !hostContainer.canPlaceItem(targetSlot, simulated)) {
-                return TransferOutcome.NONE;
+                return TransferOutcome.failed(Reason.CANNOT_PLACE);
             }
         }
 
@@ -133,9 +135,12 @@ public final class TransferPipeline {
             sourceSlot, targetSlot, hostSlot, stackSize);
 
         return switch (outcome) {
-            case CONTINUE -> TransferOutcome.of(SlotAccessor.transferAmount(source, target, transferAmount));
-            case REJECT -> TransferOutcome.NONE;
-            case HANDLED -> TransferOutcome.TERMINAL;
+            case CONTINUE -> {
+                int moved = SlotAccessor.transferAmount(source, target, transferAmount);
+                yield moved > 0 ? TransferOutcome.ofMoved(moved) : TransferOutcome.failed(Reason.TARGET_FULL);
+            }
+            case REJECT -> TransferOutcome.failed(Reason.POLICY_REJECT);
+            case HANDLED -> TransferOutcome.terminal(Reason.POLICY_HANDLED);
         };
     }
 

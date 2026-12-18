@@ -15,6 +15,13 @@
 
 ---
 
+## 2026-12-19
+
+- ✨ **`TransferOutcome` 加收口原因 `Reason` 枚举** —— `TransferPipeline.executeInContainer` 与 `CrossContainerTransfer`（execute / pull / push / between / tryPushToNeighbor）每个返回点改带原因：成功类 `MOVED` / `INTERACT` / `POLICY_HANDLED`，未搬动类 `SELF` / `CASCADE` / `EMPTY_SOURCE` / `NO_FACING` / `NO_NEIGHBOR` / `NO_SERVER` / `NO_LEVEL` / `NOT_CARGO` / `FILTER` / `CANNOT_TAKE` / `NO_SOURCE_ACCESSOR` / `NO_TARGET_ACCESSOR` / `CANNOT_PLACE` / `TARGET_FULL` / `POLICY_REJECT` / `NOT_CROSS_CONTAINER`。工厂收敛为 `ofMoved(moved)` / `failed(reason)` / `terminal(reason)`（原 `NONE` / `TERMINAL` / `of` 删除，调用点同步）。原因唯一定义点在管道返回处，漏斗层不重算准入 / 过滤口径；多面候选逐个尝试失败时返回最后一次尝试的结果（不再折叠成单一 NONE）。
+- ✨ **传输读数补「触顶 + 原因」维度** —— 真机日志里 `[Transfer]` 的 `fail` 是混合桶（空源 / 过滤 / 目标满 / 邻居不可用混在一起）、也没有批数硬上限是否触顶的读数。`PerfMetrics` 现提供 `recordTransferRound(success, moved, batches, capTruncated)`（合并原 `recordTransfer` + `recordTransferVolume`，新增 `maxBatches` 单轮最大批数与 `capTruncatedRounds` 触顶轮数 —— 到 `MAX_BATCHES_PER_ROUND` 时仍有预算且上一批 `continuesRound()`）与 `recordTransferReason(tag)`（每批一次，枚举名聚合，与 `batches` 同量纲；没搬动的轮次只跑 1 批就收敛 ⇒ 非成功类 tag 计数即各原因下的失败轮数）。60 秒报告 `[Transfer]` 行扩为 `..., avgBatch=..., maxBatches=..., capTruncatedRounds=...`，新增 `[TransferReasons]` 一行；`reset()` 一并清零。层纪律：`perf` 只收字符串 tag，不 import 漏斗域类型。
+- 测试：新增 `HopperEnderRouteMultiBatchTest` 两例 —— 活末影箱路由模式作漏斗源槽（未绑定、堆叠 2 = 公共频道 2），路由源为物品形态容器单格 200 件；预算 200 在同一节拍连续 `poll → extract → reoffer` 4 批搬完（64+64+64+8），抽空后条目不再 reoffer；目标 64 上限时第一批 64 后收敛停手、条目留在频道。测试 JVM 内活末影箱的 Accessor 提供者与 `ContainerLikeItems` 由模组 common setup 注册（与 `HopperMechanicalReceiverTest` 依赖的 `MechanicalReceivers` 同一机制，探针实测确认）。新增 `PerfMetricsTransferTest` 四例（空报告 / 触顶与最大批数读数 / 原因 tag 聚合与 `null` 忽略 / reset 清零）。
+- 文档：`living-hopper-tech.md` §3.1 流程图（`failed(...)` / `terminal(...)` / `ofMoved` 与轮末读数调用）与 §3.4（`TransferOutcome(moved, terminal, reason)`、`Reason` 枚举清单、结构伪代码、吞吐可观测两条报告行、验证入口表补两行）；`living-item-infrastructure.md` §10.1 指标表同行扩展。
+
 ## 2026-12-18
 
 - ✨ **活漏斗节拍内批次循环（多批搬运）** —— 超堆叠容器里后端 `extractItem` 单次钳到物品上限（标准 64），一轮节拍只调一次 Pipeline 时吞吐锁 64。现改在 `LivingHopperFunction.tick` 的 `TransferPipeline` **外层**循环：本轮预算 = 漏斗自身堆叠数，每批传「剩余预算」，单批仍随后端契约；批数硬上限 `MAX_BATCHES_PER_ROUND = 64`（标准后端 ≈4096 件/轮，防「每批只吐 1 件」的病态后端把单拍迭代拉成堆叠数那么多次），到顶余额留到下一轮（冷却 ≤1 tick 即续，不丢货）。轮末冷却仍只设一次（A 口径）。落点否决了 `SlotAccessor.transferAmount` 内循环（裹挟施肥 / 机械压送等调用方）与 Pipeline 内循环（跨容器三分支各补一套）。跨容器 pull / push / between 与末影箱路由源经同一入口自动纳入，不另写循环。

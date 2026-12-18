@@ -221,6 +221,7 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── CrossContainerTransferFertilizeTest.java  # 槽位交互分发的回归守卫 —— 两个入口各覆盖一遍： SlotInteractions#tryInteractFromNeighbor（ 拉取方向 ，货物在邻居容器） SlotInteractions#…
 │   │   │   ├── HopperBatchLoopTest.java  # 节拍内批次循环回归（living-hopper-tech.md §3.4）： 本轮预算 = 漏斗自身堆叠数：一批吃不下的余额在同节拍内多批吃完； 单批仍按后端契约（标准容器钳 64），循环只增加批次数…
 │   │   │   ├── HopperCooldownTest.java  # 漏斗冷却设置时机回归测试：除本容器内源槽为空外，传输成败都设冷却（A 口径）。
+│   │   │   ├── HopperEnderRouteMultiBatchTest.java  # 末影箱路由源的多批搬运回归（living-hopper-tech.md §3.4）。
 │   │   │   ├── HopperFilterSyncTest.java  # 漏斗过滤链回写回归测试（黑白名单 tooltip 展示数据源）。
 │   │   │   └── HopperMechanicalReceiverTest.java  # ⚠️ 源码无类注释
 │   │   ├── maid/
@@ -353,7 +354,8 @@ src/test/java/com/qiqi/li/
 │   │   ├── MenuActionAccessTest.java  # 菜单动作访问边界；真实物品存取结果不替代状态授权。
 │   │   └── TillToFarmlandCompatTest.java  # 活锄头跨模组兼容回归守卫 —— 规则层（客户端拦截）+ 处理器层（服务端写入）两层。
 │   ├── perf/
-│   │   └── PerfMetricsTntTest.java  # ⚠️ 源码无类注释
+│   │   ├── PerfMetricsTntTest.java  # ⚠️ 源码无类注释
+│   │   └── PerfMetricsTransferTest.java  # 传输读数回归：单轮最大批数 / 触顶轮数 / 原因 tag 聚合与 reset 清零（living-hopper-tech.md §3.4）。
 │   ├── runtime/
 │   │   └── ContainerRuntimeCacheSlotMappingTest.java  # 运行时缓存的 读写槽位键对称性 （2026-10-27 审查 P1，熔炉/酿造台/漏斗域）。
 │   ├── transfer/

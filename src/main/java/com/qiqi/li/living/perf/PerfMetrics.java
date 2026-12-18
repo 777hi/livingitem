@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicLongArray;
  *   <li><b>Container</b>：容器处理耗时、活物品数量、功能调用次数</li>
  *   <li><b>Teleport</b>：传送次数、区块加载耗时、总传送耗时</li>
  *   <li><b>Cache</b>：容器区块缓存大小、自清理移除数</li>
- *   <li><b>Transfer</b>：活漏斗传输成功/失败次数、批次循环的实搬件数与调用批次数</li>
+ *   <li><b>Transfer</b>：活漏斗传输成功/失败次数、批次循环的实搬件数 / 调用批次数 / 单轮最大批数 / 触顶轮数、Pipeline 收口原因聚合</li>
  *   <li><b>TNT</b>：SUPER 实际清空 / 仅修高度图 / 完全 no-op 次数</li>
  * </ul>
  *
@@ -58,6 +58,10 @@ public class PerfMetrics {
     // ===== 传输量（批次循环吞吐，living-hopper-tech.md §3.4） =====
     private static final AtomicLong transferMovedItems = new AtomicLong(0);
     private static final AtomicLong transferBatchCalls = new AtomicLong(0);
+    private static final AtomicLong transferCapTruncatedRounds = new AtomicLong(0);
+    private static final AtomicInteger transferMaxBatches = new AtomicInteger(0);
+    /** 单次 Pipeline 调用的收口原因（枚举名 → 次数，与 transferBatchCalls 同量纲）。 */
+    private static final Map<String, AtomicInteger> transferReasons = new ConcurrentHashMap<>();
 
     // ===== SUPER 爆炸应用结果 =====
     private static final AtomicLong superContentChanged = new AtomicLong(0);
@@ -148,23 +152,36 @@ public class PerfMetrics {
     // 传输
     // ══════════════════════════════════════════════
 
-    public static void recordTransfer(boolean success) {
+    /**
+     * 一次批次循环（漏斗一轮节拍）的读数 —— 仅仪表盘，不设阈值、不进断言。
+     *
+     * @param success      本轮是否有成交（实搬 &gt; 0，或一次成交即止的交互 / 策略成交）
+     * @param moved        本轮实搬件数
+     * @param batches      本轮 Pipeline 调用次数（含最后那次收敛失败的试探，反映真实调度成本）
+     * @param capTruncated 本轮是否被批数硬上限截断（到顶时仍有剩余预算且上一批本可继续）
+     */
+    public static void recordTransferRound(boolean success, int moved, int batches, boolean capTruncated) {
         if (success) {
             transferSuccess.incrementAndGet();
         } else {
             transferFail.incrementAndGet();
         }
+        if (moved > 0) transferMovedItems.addAndGet(moved);
+        if (batches > 0) {
+            transferBatchCalls.addAndGet(batches);
+            transferMaxBatches.accumulateAndGet(batches, Math::max);
+        }
+        if (capTruncated) transferCapTruncatedRounds.incrementAndGet();
     }
 
     /**
-     * 一次批次循环的吞吐读数 —— 仅仪表盘，不设阈值、不进断言。
+     * 单次 Pipeline 调用的收口原因（按枚举名聚合）—— 仅仪表盘，不设阈值、不进断言。
      *
-     * @param moved   本轮实搬件数
-     * @param batches 本轮 Pipeline 调用次数（含最后那次收敛失败的试探，反映真实调度成本）
+     * <p>没搬动的轮次只跑 1 批就收敛，所以非成功类 tag 的计数就是各原因下的失败轮数。</p>
      */
-    public static void recordTransferVolume(int moved, int batches) {
-        if (moved > 0) transferMovedItems.addAndGet(moved);
-        if (batches > 0) transferBatchCalls.addAndGet(batches);
+    public static void recordTransferReason(String reason) {
+        if (reason == null) return;
+        transferReasons.computeIfAbsent(reason, k -> new AtomicInteger(0)).incrementAndGet();
     }
 
     /** 每次 SUPER 区块应用归入且只归入一种结果。 */
@@ -275,16 +292,31 @@ public class PerfMetrics {
     }
 
     private static void printTransferSection() {
+        String summary = formatTransferSummary();
+        if (summary == null) return;
+        ModLog.PERF.info(summary);
+        String reasons = formatTransferReasonSummary();
+        if (reasons != null) ModLog.PERF.info(reasons);
+    }
+
+    static String formatTransferSummary() {
         long total = transferSuccess.get() + transferFail.get();
-        if (total == 0) return;
+        if (total == 0) return null;
 
         double successRate = transferSuccess.get() * 100.0 / total;
         long moved = transferMovedItems.get();
         long batches = transferBatchCalls.get();
-        ModLog.PERF.info("[Transfer] successRate={}%, success={}, fail={}, moved={}, batches={}, avgBatch={}",
-            String.format("%.1f", successRate), transferSuccess.get(), transferFail.get(),
+        return String.format(
+            "[Transfer] successRate=%.1f%%, success=%d, fail=%d, moved=%d, batches=%d, avgBatch=%s, maxBatches=%d, capTruncatedRounds=%d",
+            successRate, transferSuccess.get(), transferFail.get(),
             moved, batches,
-            batches == 0 ? "-" : String.format("%.1f", moved / (double) batches));
+            batches == 0 ? "-" : String.format("%.1f", moved / (double) batches),
+            transferMaxBatches.get(), transferCapTruncatedRounds.get());
+    }
+
+    /** Pipeline 收口原因按 tag 聚合的一行；无数据返回 null。 */
+    static String formatTransferReasonSummary() {
+        return transferReasons.isEmpty() ? null : "[TransferReasons] " + formatMap(transferReasons);
     }
 
     private static void printTntSection() {
@@ -362,6 +394,9 @@ public class PerfMetrics {
         transferFail.set(0);
         transferMovedItems.set(0);
         transferBatchCalls.set(0);
+        transferCapTruncatedRounds.set(0);
+        transferMaxBatches.set(0);
+        transferReasons.clear();
         superContentChanged.set(0);
         superHeightmapOnly.set(0);
         superMetadataOnly.set(0);
