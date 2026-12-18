@@ -229,22 +229,63 @@ class LivingStalkFunctionTest {
         assertFalse(StalkComponents.isGrowable(stalk), "基底不符应清掉可生长标志");
     }
 
+    /** 只在指定槽可润湿的流体视图（高列基底左邻随布局变化，不复用默认的 21）。 */
+    private static FluidPresence hydratingOnly(int slot) {
+        return new FluidPresence() {
+            @Override
+            public boolean isEmpty() {
+                return false;
+            }
+
+            @Override
+            public boolean hasFluidAt(int other) {
+                return other == slot;
+            }
+
+            @Override
+            public boolean canHydrateAt(int other) {
+                return other == slot;
+            }
+        };
+    }
+
     @Test
-    @DisplayName("3 格链自限：母体下方连续同类达到 3 段即停，上槽不生成")
+    @DisplayName("3 格链自限：母体加下方同类达到 3 段即停，上槽不生成")
     void threeStalkRun_cappedAtLimit() {
-        // 54 槽 6 行 9 宽，第 4 列：4(基底) / 13 / 22 / 31 / 40(母体) / 49(上槽)
+        // 54 槽 6 行 9 宽，index 增大为下方；第 4 列自下而上：
+        // 49(活土基底) / 40 / 31 / 22(母体顶端) / 13(上槽)；水在基底左邻 48。
         FakeContainerContext ctx = new FakeContainerContext(54, 9);
-        ctx.set(4, living(Items.DIRT));
-        ctx.set(13, living(Items.SUGAR_CANE));
-        ctx.set(22, living(Items.SUGAR_CANE));
+        ctx.set(49, living(Items.DIRT));
+        ctx.set(40, living(Items.SUGAR_CANE));
         ctx.set(31, living(Items.SUGAR_CANE));
+        ctx.set(22, living(Items.SUGAR_CANE));
         ItemStack stalk = living(Items.SUGAR_CANE);
 
-        fn.tick(List.of(new SlotEntry(40, stalk)), ctx,
+        TickContext.registerFluidPresenceResolver(t -> hydratingOnly(48));
+
+        fn.tick(List.of(new SlotEntry(22, stalk)), ctx,
             new TickContext(ctx), level(200L, 0));
 
-        assertTrue(ctx.getItem(49).isEmpty(), "达到 3 段不再向上生成");
+        assertTrue(ctx.getItem(13).isEmpty(), "柱高达到 3 段不再向上生成");
         assertFalse(StalkComponents.isGrowable(stalk), "链满应清掉可生长标志");
+    }
+
+    @Test
+    @DisplayName("2 格链仍可长：母体加下方同类为 2 段时上槽正常生成（上限是 3 不是 2）")
+    void twoStalkRun_stillGrows() {
+        // 同列自下而上：49(活土基底) / 40 / 31(母体顶端) / 22(上槽)；水在 48。
+        FakeContainerContext ctx = new FakeContainerContext(54, 9);
+        ctx.set(49, living(Items.DIRT));
+        ctx.set(40, living(Items.SUGAR_CANE));
+        ItemStack stalk = living(Items.SUGAR_CANE);
+
+        TickContext.registerFluidPresenceResolver(t -> hydratingOnly(48));
+
+        fn.tick(List.of(new SlotEntry(31, stalk)), ctx,
+            new TickContext(ctx), level(200L, 0));
+
+        ItemStack out = ctx.getItem(22);
+        assertTrue(out.is(Items.SUGAR_CANE), "柱高 2 段应继续向上生成第 3 段");
     }
 
     @Test

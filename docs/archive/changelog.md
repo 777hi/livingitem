@@ -21,6 +21,8 @@
 - 🔧 **单次编排返回值改 `TransferOutcome(moved, terminal)`** —— `TransferPipeline.execute` / `CrossContainerTransfer.execute`（及 pull / push / between、`tryPullFromNeighbor` / `tryPushToNeighbor`）由 boolean 改为透出实搬量 + 「一次成交即止」标记：槽位交互成功（施肥）与目标策略 `HANDLED`（末影箱直连 / 路由注册）没有数量口径，一轮只成交一次，保持「一次交互 = 一次传输」（防同 tick 连续施肥）。
 - 测试与文档：新增 `HopperBatchLoopTest` 四例（钳 64 后端 200=64+64+64+8 同节拍搬完 / 预算封顶 / 批数硬上限 / 目标满即停）、`CrossContainerTransferFertilizeTest` 补推送方向施肥一次成交即止；口径写入 living-hopper-tech §0 规则 9 与 §3.4，删 `buffer/transfer-batch-loop.md` 原件并回收过期指针（oversized-stack-audit §2.3 勘误、slot-ops §6）。真机多批吞吐与 MSPT 待另一台机器复测。
 - 吞吐读数：`PerfMetrics.recordTransferVolume(moved, batches)` 接进漏斗轮末，60 秒报告的 `[Transfer]` 行多出 `moved` / `batches` / `avgBatch`（批次循环调了几次 Pipeline、每次平均搬多少），只做仪表盘、不设阈值不进断言。
+- 🐛 **活甘蔗 / 活仙人掌柱高上限 off-by-one** —— 生长计数只数母体下方同类、阈值 3，少算母体自身，实际长到 4 格才停（原版甘蔗计数从 1 起、`i < 3`，上限 3）。改为柱高 = 1 + 下方同类数，达 3 即拒。原 `threeStalkRun_cappedAtLimit` 用例把基底 / 上槽方向摆反（index 增大才是下方），函数在空槽处提前退出、没走到链计数，属假绿；重写为自下而上 `49` 基底 / `40` / `31` / `22` 母体 / `13` 上槽的真 3 段布局，并补「2 段仍生长」边界例。tech §0 G1 / 布局示意图 / 实现节 / 验证清单与设计稿 §7 统一为「柱高含母体 ≤3」。
+- 💬 **活仙人掌 tooltip 加尖刺销毁警告** —— `LivingPrickFunction.addToTooltip` 常显红色提示：四邻非活物品会被整组清除、活物品与空槽除外；与可生长状态无关（尖刺每拍都生效）。中英语言键 `tooltip.livingitem.prick.warning`，`LivingItemTooltipTest` 补活化显示 / 未活化不显示两例，tech §3.1 与验证清单同步。
 
 ## 2026-12-16
 

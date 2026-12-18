@@ -33,6 +33,7 @@
   "tooltip.livingitem.tnt.mode.super": "§c超级§r",
   "tooltip.livingitem.tnt.fuse_expected": "  §7预计引信: §a%s§r",
   "tooltip.livingitem.tnt.fuse_remaining": "§c引信剩余: %s§r",
+  "tooltip.livingitem.prick.warning": "§c⚠ 会清除上下左右相邻槽位中的非活物品§r",
   "text.livingitem.living": "活物品",
   "tooltip.livingitem.flint_and_steel.status": "§e活打火石§r",
   "tooltip.livingitem.tool.mode.passive": "  §7模式: §b被动模式§r",

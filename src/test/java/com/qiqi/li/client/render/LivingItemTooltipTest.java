@@ -20,6 +20,7 @@ import net.minecraft.world.item.TooltipFlag;
 
 import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.api.LivingItemManager;
+import com.qiqi.li.living.domain.prick.LivingPrickFunction;
 import com.qiqi.li.living.domain.water.LivingBucketFunction;
 
 /**
@@ -120,5 +121,29 @@ class LivingItemTooltipTest {
         assertEquals("tooltip.livingitem.title", keyOf(out.get(1)));
         assertEquals(List.of("行A", "行B", "行C"),
             out.subList(2, 5).stream().map(Component::getString).toList());
+    }
+
+    @Test
+    @DisplayName("活化仙人掌 ⇒ 标题后输出尖刺销毁警告（空行 + 警告）")
+    void livingCactus_appendsPrickWarning() {
+        var cactus = new ItemStack(Items.CACTUS);
+        LivingItemManager.setLiving(cactus, true);
+
+        var out = render(List.of(new LivingPrickFunction()), cactus);
+
+        assertEquals(4, out.size(), "空行 + 标题 + 分隔空行 + 警告行");
+        assertEquals("tooltip.livingitem.title", keyOf(out.get(1)));
+        assertEquals("tooltip.livingitem.prick.warning", keyOf(out.get(3)));
+    }
+
+    @Test
+    @DisplayName("未活化仙人掌 ⇒ 尖刺功能不适用，只有标题、无警告")
+    void plainCactus_noPrickWarning() {
+        var cactus = new ItemStack(Items.CACTUS);
+
+        var out = render(List.of(new LivingPrickFunction()), cactus);
+
+        assertEquals(2, out.size());
+        assertEquals("tooltip.livingitem.title", keyOf(out.get(1)));
     }
 }

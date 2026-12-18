@@ -1,14 +1,18 @@
 package com.qiqi.li.living.domain.prick;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerContext;
 import com.qiqi.li.living.container.TickContext;
 
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 
 /**
@@ -28,6 +32,16 @@ public class LivingPrickFunction implements LivingItemFunction {
     @Override
     public String getFunctionId() {
         return "living_prick";
+    }
+
+    @Override
+    public void addToTooltip(Item.TooltipContext context,
+                             Consumer<Component> tooltipAdder,
+                             TooltipFlag flag,
+                             ItemStack stack) {
+        // 破坏性常驻效果，与生长状态无关：活化即每拍清邻格，tooltip 常显警告。
+        tooltipAdder.accept(Component.nullToEmpty(""));
+        tooltipAdder.accept(Component.translatable("tooltip.livingitem.prick.warning"));
     }
 
     @Override

@@ -26,8 +26,8 @@ import net.minecraft.tags.BlockTags;
  * 柱形作物生长领域（活甘蔗 / 活仙人掌）—— 按容器槽位布局结构化自繁，设计稿见
  * {@code docs/buffer/活植株设计稿.md} §0。
  *
- * <p>向下数连续同类（≤3 格），列底格满足各自土壤/水源谓词后，按世界节拍与概率在正上方槽
- * 生成一份只带活化标记的干净母株。</p>
+ * <p>母体加向下连续同类构成柱身（≤3 格），列底格满足各自土壤/水源谓词后，按世界节拍与概率
+ * 在正上方槽生成一份只带活化标记的干净母株。</p>
  */
 public class LivingStalkFunction implements LivingItemFunction {
 
@@ -37,7 +37,7 @@ public class LivingStalkFunction implements LivingItemFunction {
     /** 结构化布局无湿润度，生长概率系数固定 3.0（每拍 1/9）。 */
     private static final float GROWTH_FACTOR = 3.0F;
 
-    /** 列高上限：下方连续同类达到 3 格即停（原版 {@code randomTick} 的 {@code i<3}）。 */
+    /** 柱身最大槽数（含母体自身）：柱高达到 3 即停，对齐原版甘蔗计数从 1 起、{@code i < 3}。 */
     private static final int MAX_STALK_RUN = 3;
 
     /** 原版泥土类方块白名单兜底；标签叠加覆盖第三方方块（单测环境不加载原版标签成员）。 */
@@ -132,19 +132,20 @@ public class LivingStalkFunction implements LivingItemFunction {
         ctx.produce(upper, prototype, prototype.getCount());
     }
 
-    /** 布局可生长性：向下连续同类 < 3 格，且列底格满足各自土壤/水源谓词。 */
+    /** 布局可生长性：柱高（母体 + 向下连续同类）< 3，且列底格满足各自土壤/水源谓词。 */
     private boolean isGrowableLayout(ContainerContext ctx, ItemStack stack, int slot,
                                      FluidPresence fluid, int size, int width) {
-        int run = 0;
+        int belowSame = 0;
         int cursor = slot;
-        while (run < MAX_STALK_RUN) {
+        while (true) {
             int below = ContainerContext.resolveNeighbor(cursor, ContainerContext.E_DOWN, size, width);
             if (below < 0) break;
             if (!ItemStack.isSameItem(ctx.getItem(below), stack)) break;
-            run++;
+            belowSame++;
             cursor = below;
+            // 柱高含母体自身；达到上限即停，不再下探列底。
+            if (1 + belowSame >= MAX_STALK_RUN) return false;
         }
-        if (run >= MAX_STALK_RUN) return false;
 
         int baseSlot = ContainerContext.resolveNeighbor(cursor, ContainerContext.E_DOWN, size, width);
         if (baseSlot < 0) return false;
