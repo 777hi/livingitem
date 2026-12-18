@@ -169,7 +169,7 @@ class LivingStalkFunctionTest {
             new TickContext(ctx), level(200L, 0));
 
         assertTrue(ctx.getItem(4).isEmpty(), "基底份数不足不生长");
-        assertFalse(StalkComponents.isGrowable(stalk), "份数不足应清掉可生长标志");
+        assertFalse(StalkComponents.isStructured(stalk), "份数不足应清掉结构态标志");
     }
 
     @Test
@@ -202,8 +202,8 @@ class LivingStalkFunctionTest {
     }
 
     @Test
-    @DisplayName("可生长标志：满足布局即置 true（非拍沿也写，与生成动作解耦）")
-    void growableFlag_setOnValidLayout() {
+    @DisplayName("结构态标志：满足布局即置 true（非拍沿也写，与生成动作解耦）")
+    void structuredFlag_setOnValidLayout() {
         FakeContainerContext ctx = new FakeContainerContext(27, 9);
         ctx.set(13, living(Items.SUGAR_CANE));
         ctx.set(22, living(Items.DIRT));
@@ -212,12 +212,12 @@ class LivingStalkFunctionTest {
         fn.tick(List.of(new SlotEntry(13, stalk)), ctx,
             new TickContext(ctx), level(201L, 0));
 
-        assertTrue(StalkComponents.isGrowable(stalk), "满足布局应写可生长标志");
+        assertTrue(StalkComponents.isStructured(stalk), "满足布局应写结构态标志");
     }
 
     @Test
-    @DisplayName("可生长标志：基底不符即置 false（清除组件）")
-    void growableFlag_clearedOnInvalidBase() {
+    @DisplayName("结构态标志：基底不符即置 false（清除组件）")
+    void structuredFlag_clearedOnInvalidBase() {
         FakeContainerContext ctx = new FakeContainerContext(27, 9);
         ctx.set(13, living(Items.SUGAR_CANE));
         ctx.set(22, living(Items.COBBLESTONE));
@@ -226,7 +226,7 @@ class LivingStalkFunctionTest {
         fn.tick(List.of(new SlotEntry(13, stalk)), ctx,
             new TickContext(ctx), level(201L, 0));
 
-        assertFalse(StalkComponents.isGrowable(stalk), "基底不符应清掉可生长标志");
+        assertFalse(StalkComponents.isStructured(stalk), "基底不符应清掉结构态标志");
     }
 
     /** 只在指定槽可润湿的流体视图（高列基底左邻随布局变化，不复用默认的 21）。 */
@@ -250,24 +250,28 @@ class LivingStalkFunctionTest {
     }
 
     @Test
-    @DisplayName("3 格链自限：母体加下方同类达到 3 段即停，上槽不生成")
+    @DisplayName("3 格链自限：满柱顶端不生成第 4 格，但整柱 3 格均为结构态（图标不降级）")
     void threeStalkRun_cappedAtLimit() {
         // 54 槽 6 行 9 宽，index 增大为下方；第 4 列自下而上：
-        // 49(活土基底) / 40 / 31 / 22(母体顶端) / 13(上槽)；水在基底左邻 48。
+        // 49(活土基底) / 40(底) / 31(中) / 22(顶) / 13(上槽)；水在基底左邻 48。
         FakeContainerContext ctx = new FakeContainerContext(54, 9);
         ctx.set(49, living(Items.DIRT));
-        ctx.set(40, living(Items.SUGAR_CANE));
-        ctx.set(31, living(Items.SUGAR_CANE));
-        ctx.set(22, living(Items.SUGAR_CANE));
-        ItemStack stalk = living(Items.SUGAR_CANE);
+        ItemStack bottom = living(Items.SUGAR_CANE);
+        ItemStack middle = living(Items.SUGAR_CANE);
+        ItemStack top = living(Items.SUGAR_CANE);
+        ctx.set(40, bottom);
+        ctx.set(31, middle);
+        ctx.set(22, top);
 
         TickContext.registerFluidPresenceResolver(t -> hydratingOnly(48));
 
-        fn.tick(List.of(new SlotEntry(22, stalk)), ctx,
-            new TickContext(ctx), level(200L, 0));
+        fn.tick(List.of(new SlotEntry(40, bottom), new SlotEntry(31, middle), new SlotEntry(22, top)),
+            ctx, new TickContext(ctx), level(200L, 0));
 
         assertTrue(ctx.getItem(13).isEmpty(), "柱高达到 3 段不再向上生成");
-        assertFalse(StalkComponents.isGrowable(stalk), "链满应清掉可生长标志");
+        assertTrue(StalkComponents.isStructured(bottom), "满柱底部为结构态");
+        assertTrue(StalkComponents.isStructured(middle), "满柱中部为结构态");
+        assertTrue(StalkComponents.isStructured(top), "满柱顶端仍是结构态（只是不再生长，图标照常换结构皮肤）");
     }
 
     @Test
@@ -318,11 +322,11 @@ class LivingStalkFunctionTest {
             new TickContext(ctx), level(200L, 0));
 
         assertTrue(ctx.getItem(4).isEmpty(), "不可润湿流体不生长");
-        assertFalse(StalkComponents.isGrowable(stalk), "不可润湿应清掉可生长标志");
+        assertFalse(StalkComponents.isStructured(stalk), "不可润湿应清掉结构态标志");
     }
 
     @Test
-    @DisplayName("基底标志：上邻为可生长柱身 → 置结构基底")
+    @DisplayName("基底标志：上邻为结构态柱身 → 置结构基底")
     void baseFlag_setOnGrowableNeighbor() {
         FakeContainerContext ctx = new FakeContainerContext(27, 9);
         ItemStack stalk = living(Items.SUGAR_CANE);

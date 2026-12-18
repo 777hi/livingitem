@@ -12,7 +12,7 @@ import net.neoforged.neoforge.client.IItemDecorator;
 /**
  * 活甘蔗非结构态活标记装饰器：单件活甘蔗未满足布局时，叠 living.png 四角白记与未活化区分。
  *
- * <p>结构态（可生长）走专属预览模型皮肤，不再叠白记；仙人掌活化后有专属图标，不挂本装饰器。</p>
+ * <p>结构态（{@code isStructured}，含满柱顶端）走专属预览模型皮肤，不再叠白记；仙人掌活化后有专属图标，不挂本装饰器。</p>
  */
 public class LivingSugarCaneMarkDecorator implements IItemDecorator {
 
@@ -22,7 +22,7 @@ public class LivingSugarCaneMarkDecorator implements IItemDecorator {
     /** 纯逻辑守卫（包级可见，供单测）：活且非结构态才画白记。 */
     static boolean shouldRenderMark(ItemStack stack) {
         if (!LivingItemManager.isLivingItem(stack)) return false;
-        return !StalkComponents.isGrowable(stack);
+        return !StalkComponents.isStructured(stack);
     }
 
     @Override

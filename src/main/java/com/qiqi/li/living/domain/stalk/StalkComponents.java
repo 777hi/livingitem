@@ -13,7 +13,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 /**
  * 柱形作物生长领域的组件注册总线。
  *
- * <p>只放总线；访问器 {@link #isGrowable} / {@link #setGrowable} 与使用它的
+ * <p>只放总线；访问器 {@link #isStructured} / {@link #setStructured} 与使用它的
  * {@code <clinit>} 同属一类，避免循环静态初始化。</p>
  */
 public final class StalkComponents {
@@ -21,14 +21,18 @@ public final class StalkComponents {
     public static final DeferredRegister<DataComponentType<?>> REG =
         DeferredRegister.create(Registries.DATA_COMPONENT_TYPE, LivingMod.ID);
 
-    /** 可生长标志（派生数据，仅网络同步）：当前布局是否满足生长条件，渲染预览数据源。 */
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> LIVING_STALK_GROWABLE =
-        REG.register("living_stalk_growable", () ->
+    /**
+     * 结构态标志（派生数据，仅网络同步）：本格柱身是否属于成立的结构
+     * （柱高含自身 ≤ 3 且列底基底合格），渲染预览数据源。
+     * ⚠️ 满柱顶端仍为结构态（图标照常换结构皮肤），只是不再继续生长 —— 生长另判柱高 < 3。
+     */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> LIVING_STALK_STRUCTURED =
+        REG.register("living_stalk_structured", () ->
             DataComponentType.<Boolean>builder()
                 .networkSynchronized(ByteBufCodecs.BOOL)
                 .build());
 
-    /** 结构基底标志（派生数据，仅网络同步）：本格上方是否为可生长的柱身作物，基底格预览数据源。 */
+    /** 结构基底标志（派生数据，仅网络同步）：本格上方是否为结构态的柱身作物，基底格预览数据源。 */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> LIVING_STALK_BASE =
         REG.register("living_stalk_base", () ->
             DataComponentType.<Boolean>builder()
@@ -37,17 +41,17 @@ public final class StalkComponents {
 
     private StalkComponents() {}
 
-    /** 是否满足当前生长布局；未打标志 = 不满足。 */
-    public static boolean isGrowable(ItemStack stack) {
-        return LivingItemManager.getData(stack, LIVING_STALK_GROWABLE.value(), Boolean.FALSE);
+    /** 是否为成立结构的结构态柱身；未打标志 = 不是。 */
+    public static boolean isStructured(ItemStack stack) {
+        return LivingItemManager.getData(stack, LIVING_STALK_STRUCTURED.value(), Boolean.FALSE);
     }
 
-    /** 设置可生长标志；等于默认值时自动移除组件。 */
-    public static void setGrowable(ItemStack stack, boolean growable) {
-        LivingItemManager.setData(stack, LIVING_STALK_GROWABLE.value(), growable, Boolean.FALSE);
+    /** 设置结构态标志；等于默认值时自动移除组件。 */
+    public static void setStructured(ItemStack stack, boolean structured) {
+        LivingItemManager.setData(stack, LIVING_STALK_STRUCTURED.value(), structured, Boolean.FALSE);
     }
 
-    /** 是否为可生长柱身的结构基底；未打标志 = 不是。 */
+    /** 是否为结构态柱身的结构基底；未打标志 = 不是。 */
     public static boolean isBase(ItemStack stack) {
         return LivingItemManager.getData(stack, LIVING_STALK_BASE.value(), Boolean.FALSE);
     }

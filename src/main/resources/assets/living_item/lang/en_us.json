@@ -33,7 +33,7 @@
   "tooltip.livingitem.tnt.mode.super": "§cSuper§r",
   "tooltip.livingitem.tnt.fuse_expected": "  §7Expected fuse: §a%s§r",
   "tooltip.livingitem.tnt.fuse_remaining": "§cFuse remaining: %s§r",
-  "tooltip.livingitem.prick.warning": "§c⚠ Whole stacks of non-living items in the four adjacent slots are destroyed; living items and empty slots are spared§r",
+  "tooltip.livingitem.prick.warning": "§c⚠ Whole stacks of non-living items in the four adjacent slots are destroyed§r",
   "text.livingitem.living": "Living Item",
   "tooltip.livingitem.flint_and_steel.status": "§eLiving Flint & Steel§r",
   "tooltip.livingitem.tool.mode.passive": "  §7Mode: §bPassive§r",

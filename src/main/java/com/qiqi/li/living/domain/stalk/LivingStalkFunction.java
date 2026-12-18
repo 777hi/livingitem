@@ -95,16 +95,16 @@ public class LivingStalkFunction implements LivingItemFunction {
         }
     }
 
-    /** 基底格标志：上邻为可生长柱身则标记为结构基底，否则清除。 */
+    /** 基底格标志：上邻为结构态柱身则标记为结构基底，否则清除。 */
     private static void refreshBase(ContainerContext ctx, SlotEntry entry) {
         int above = StorageSlots.upper(ctx, entry.slotIndex());
         ItemStack aboveStack = above >= 0 ? ctx.getItem(above) : ItemStack.EMPTY;
-        StalkComponents.setBase(entry.stack(), isStalkItem(aboveStack) && StalkComponents.isGrowable(aboveStack));
+        StalkComponents.setBase(entry.stack(), isStalkItem(aboveStack) && StalkComponents.isStructured(aboveStack));
     }
 
     @Override
     public Set<DataComponentType<?>> getOwnedComponentTypes() {
-        return Set.of(StalkComponents.LIVING_STALK_GROWABLE.value(),
+        return Set.of(StalkComponents.LIVING_STALK_STRUCTURED.value(),
             StalkComponents.LIVING_STALK_BASE.value());
     }
 
@@ -113,10 +113,10 @@ public class LivingStalkFunction implements LivingItemFunction {
         ItemStack stack = entry.stack();
         int slot = entry.slotIndex();
 
-        // 布局可生长性与生成动作解耦：每 tick 把布局结论写进组件，供容器预览读取。
-        boolean growable = isGrowableLayout(ctx, stack, slot, fluid, size, width);
-        StalkComponents.setGrowable(stack, growable);
-        if (!growable) return;
+        // 结构态与生成动作解耦：每 tick 把布局结论写进组件，供图标 / 基底预览读取。
+        StalkLayout layout = evaluateLayout(ctx, stack, slot, fluid, size, width);
+        StalkComponents.setStructured(stack, layout.structured());
+        if (!layout.canGrow()) return;
 
         // 节拍门：非拍沿零写入零同步。
         if (now % GROWTH_INTERVAL_TICKS != 0) return;
@@ -132,24 +132,30 @@ public class LivingStalkFunction implements LivingItemFunction {
         ctx.produce(upper, prototype, prototype.getCount());
     }
 
-    /** 布局可生长性：柱高（母体 + 向下连续同类）< 3，且列底格满足各自土壤/水源谓词。 */
-    private boolean isGrowableLayout(ContainerContext ctx, ItemStack stack, int slot,
-                                     FluidPresence fluid, int size, int width) {
-        int belowSame = 0;
+    /** 布局判定结果：结构态（图标 / 基底读）与能否继续向上长（节拍生成门）。 */
+    private record StalkLayout(boolean structured, boolean canGrow) {}
+
+    /**
+     * 布局判定：柱高（母体 + 向下连续同类）≤ 3 且列底格满足各自土壤 / 水源谓词即结构态；
+     * 其中柱高 < 3 的才可继续向上长。满柱顶端仍算结构态，只是不再生长。
+     */
+    private StalkLayout evaluateLayout(ContainerContext ctx, ItemStack stack, int slot,
+                                       FluidPresence fluid, int size, int width) {
+        int columnHeight = 1;
         int cursor = slot;
-        while (true) {
+        while (columnHeight <= MAX_STALK_RUN) {
             int below = ContainerContext.resolveNeighbor(cursor, ContainerContext.E_DOWN, size, width);
             if (below < 0) break;
             if (!ItemStack.isSameItem(ctx.getItem(below), stack)) break;
-            belowSame++;
+            columnHeight++;
             cursor = below;
-            // 柱高含母体自身；达到上限即停，不再下探列底。
-            if (1 + belowSame >= MAX_STALK_RUN) return false;
         }
+        if (columnHeight > MAX_STALK_RUN) return new StalkLayout(false, false);
 
         int baseSlot = ContainerContext.resolveNeighbor(cursor, ContainerContext.E_DOWN, size, width);
-        if (baseSlot < 0) return false;
-        return qualifiesBase(ctx.getItem(baseSlot), stack, fluid, baseSlot, size, width);
+        boolean structured = baseSlot >= 0
+            && qualifiesBase(ctx.getItem(baseSlot), stack, fluid, baseSlot, size, width);
+        return new StalkLayout(structured, structured && columnHeight < MAX_STALK_RUN);
     }
 
     /**

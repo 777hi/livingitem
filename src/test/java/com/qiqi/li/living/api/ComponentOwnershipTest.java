@@ -269,18 +269,18 @@ class ComponentOwnershipTest {
     }
 
     @Test
-    @DisplayName("⑤ 可生长标志（LIVING_STALK_GROWABLE）取消活化即清")
-    void stalkGrowableClearedOnDeactivation() {
+    @DisplayName("⑤ 结构态标志（LIVING_STALK_STRUCTURED）取消活化即清")
+    void stalkStructuredClearedOnDeactivation() {
         ItemStack stack = new ItemStack(Items.SUGAR_CANE);
         LivingItemManager.setLiving(stack, true);
-        StalkComponents.setGrowable(stack, true);
-        assertTrue(stack.has(StalkComponents.LIVING_STALK_GROWABLE.value()),
-            "前提：可生长标志已写入组件");
+        StalkComponents.setStructured(stack, true);
+        assertTrue(stack.has(StalkComponents.LIVING_STALK_STRUCTURED.value()),
+            "前提：结构态标志已写入组件");
 
         LivingItemManager.setLiving(stack, false);
 
-        assertFalse(stack.has(StalkComponents.LIVING_STALK_GROWABLE.value()),
-            "LIVING_STALK_GROWABLE 已由 LivingStalkFunction 声明归属，取消活化时必须被清除");
+        assertFalse(stack.has(StalkComponents.LIVING_STALK_STRUCTURED.value()),
+            "LIVING_STALK_STRUCTURED 已由 LivingStalkFunction 声明归属，取消活化时必须被清除");
         assertFalse(stack.has(LivingComponents.IS_LIVING.value()));
     }
 }

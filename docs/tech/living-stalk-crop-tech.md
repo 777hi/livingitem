@@ -81,7 +81,7 @@
 | 3 | 不做跨容器生成 | 生成只在同容器网格正上方；跨容器传输是活漏斗 `TransferPipeline` 的职责 |
 | 4 | 不做「完全克隆母体全部组件」 | 只带活化标记 + 同堆叠数的干净母株 |
 
-**能力清单**：✅ 结构化自繁 · ✅ 活仙人掌四邻尖刺清空 · ✅ 容器本槽方块预览 · ✅ 可生长标志持久化同步
+**能力清单**：✅ 结构化自繁 · ✅ 活仙人掌四邻尖刺清空 · ✅ 容器本槽方块预览 · ✅ 结构态标志同步
 **验证入口**：生长见 `LivingStalkFunctionTest`；尖刺见 `LivingPrickFunctionTest`；组件归属 / 取消活化清除见 `ComponentOwnershipTest` ⑤
 
 ---
@@ -96,9 +96,9 @@
 | | 生长领域（`domain/stalk`） | 尖刺领域（`domain/prick`） |
 |---|---|---|
 | 认领 | 活甘蔗、活仙人掌母体 + 合格基底格（泥土 / 沙类立方块） | 仅活仙人掌 |
-| 职责 | 列高计数、布局谓词分派、节拍概率闸门、上槽写干净母株、写可生长标志；基底格查上邻柱身写结构基底标志 | 扫描四邻，销毁其中的非活物品 |
+| 职责 | 列高计数、布局谓词分派、节拍概率闸门、上槽写干净母株、写结构态标志；基底格查上邻柱身写结构基底标志 | 扫描四邻，销毁其中的非活物品 |
 | 操作槽位 | 母体写上槽；基底格只写自身标志 | 只清邻格 |
-| 自有组件 | `LIVING_STALK_GROWABLE`（可生长标志）、`LIVING_STALK_BASE`（结构基底标志，供基底预览读取） | 无 |
+| 自有组件 | `LIVING_STALK_STRUCTURED`（结构态标志）、`LIVING_STALK_BASE`（结构基底标志，供基底预览读取） | 无 |
 
 **不冲突口径**：两边操作对象与槽位分离 —— 生长看上槽生成新株，尖刺看邻格清非活物品，
 互不改对方的账；取消活化由框架按 owned 声明统一清自有组件与 `IS_LIVING`。
@@ -109,7 +109,7 @@
 |------|---------|------|
 | `LivingStalkFunction` | `domain/stalk/LivingStalkFunction.java` | 生长功能入口：母体布局判定、节拍概率、上槽写干净母株；基底格查上邻写结构基底标志 |
 | `StalkRegistration` | `domain/stalk/StalkRegistration.java` | 生长领域注册入口，`LivingItemManager.registerFunction` |
-| `StalkComponents` | `domain/stalk/StalkComponents.java` | 可生长 / 结构基底标志组件总线 + `isGrowable` / `isBase` 访问器 |
+| `StalkComponents` | `domain/stalk/StalkComponents.java` | 结构态 / 结构基底标志组件总线 + `isStructured` / `isBase` 访问器 |
 | `LivingStalkBaseDecorator` | `client/render/LivingStalkBaseDecorator.java` | 结构基底格装饰器：承接状态下盖一层方块侧面平面纹理（复用树苗侧面精灵提取） |
 | `LivingPrickFunction` | `domain/prick/LivingPrickFunction.java` | 尖刺功能入口：四邻非活物品整槽清空 |
 | `PrickRegistration` | `domain/prick/PrickRegistration.java` | 尖刺领域注册入口 |
@@ -123,12 +123,13 @@
 `LivingStalkFunction.tick` 对每个母体条目：
 
 1. **列高计数**：从母体向下逐格 `ContainerContext.resolveNeighbor(E_DOWN)` 数连续同类，
-   柱高 = 1（母体）+ 下方同类数；柱高达到 3 即判定不可生长，不再下探列底。
-2. **列底谓词**：未达上限而在异类 / 越界处停止后，再向下一格取列底格。基底堆叠数须 ≥ 母体柱身数量，再按作物分派：
+   柱高 = 1（母体）+ 下方同类数；柱高超过 3 即判非结构态，不再下探列底。
+2. **列底谓词**：柱高 ≤ 3 时（含满柱顶端）在异类 / 越界处停止后，再向下一格取列底格。基底堆叠数须 ≥ 母体柱身数量，再按作物分派：
    - 仙人掌：列底须为活沙（沙白名单 ∪ `#sand`）。
    - 甘蔗：列底须为活土 / 活沙，且四邻至少一格 `FluidPresence.canHydrateAt` 为真。
-3. **写标志**：布局结论（可生长 / 不可生长）写入 `StalkComponents.LIVING_STALK_GROWABLE`，
-   与生成动作解耦 —— 布局判定每 tick 都跑，节拍概率只在拍沿生效。
+3. **写标志与生长门**：结构态结论（柱高 ≤ 3 且列底合格）写入 `StalkComponents.LIVING_STALK_STRUCTURED`，
+   与生成动作解耦 —— 布局判定每 tick 都跑。**能否继续长** = 结构态 且 柱高 < 3；
+   节拍概率只在拍沿生效。满 3 格柱的 3 格全为结构态（顶端图标不降级），顶端只是不再生成第 4 格。
 
 ### 2.2 节拍与概率
 
@@ -168,15 +169,16 @@ tooltip 由 `LivingPrickFunction.addToTooltip` 常显红色销毁警告（语言
 
 ## 4. 数据结构
 
-### `LIVING_STALK_GROWABLE`（可生长标志）
+### `LIVING_STALK_STRUCTURED`（结构态标志）
 
 | 项 | 口径 |
 |---|---|
 | 类型 | `DataComponentType<Boolean>`，派生标志，仅网络同步，无持久化 |
+| 语义 | 柱高（含自身）≤ 3 且列底基底合格；**满柱顶端仍为结构态**（只是不再生长） |
 | 归属 | `LivingStalkFunction.getOwnedComponentTypes()` 声明；取消活化随框架清除 |
 | 忽略 | **不进** `getIgnoredComponentTypes` —— 布局变化必须触发容器同步 |
 | 写入 | 生长领域每 tick 按布局结论写 / 清；等于默认值时组件自动移除 |
-| 读取 | 图标变体 predicate 经 `StalkComponents.isGrowable` 读取，模型层分派 |
+| 读取 | 图标变体 predicate 经 `StalkComponents.isStructured` 读取，模型层分派 |
 
 尖刺领域无运行时数据，唯一通用标记是 `IS_LIVING`。
 
@@ -187,17 +189,18 @@ tooltip 由 `LivingPrickFunction.addToTooltip` 常显红色销毁警告（语言
 **为什么结构标志要落组件**：图标变体 predicate / 装饰器签名只拿 `ItemStack`，读不到槽表与邻格；
 布局判定是领域逻辑，留在服务端算完写进物品组件，渲染只读组件。先例：耕地种植组件、树苗种植组件、熔炉燃烧标志。
 
-- **甘蔗**：进 `LivingIconSpec`，结构态（`isGrowable`）换预览平面精灵本地模型
+- **甘蔗**：进 `LivingIconSpec`，结构态（`isStructured`）换预览平面精灵本地模型
   （`item/generated`，layer0 引用原版 `block/sugar_cane`）；非结构态回退原版物品模型，并由
   `LivingSugarCaneMarkDecorator` 叠 `living.png` 活标记白记与未活化区分；结构态走专属皮肤不叠白记。
-- **仙人掌**：进 `LivingIconSpec`，结构态（`isGrowable`）换侧面精灵本地模型
-  （`item/generated`，layer0 引用原版 `block/cactus_side`）；非结构态（`!isGrowable`）换顶面精灵本地模型
+- **仙人掌**：进 `LivingIconSpec`，结构态（`isStructured`）换侧面精灵本地模型
+  （`item/generated`，layer0 引用原版 `block/cactus_side`）；非结构态（`!isStructured`）换顶面精灵本地模型
   （`item/generated`，layer0 引用原版 `block/cactus_top`）。活化后已有专属图标，不叠活标记白记。
 - **基底格（活土 / 活沙）**：走装饰器覆盖，不进模型变体。`LivingStalkBaseDecorator` 按 `BlockItem` 全量注册，
-  渲染时读基底格自身 `LIVING_STALK_BASE` 标志：上邻为可生长柱身则盖一层方块侧面平面纹理
+  渲染时读基底格自身 `LIVING_STALK_BASE` 标志：上邻为结构态柱身则盖一层方块侧面平面纹理
   （复用树苗 `SaplingBaseSprites` 从方块模型取非 tint 侧面）；未承接保持原版 3D + 活标记，已承接不再叠白框。
   基底是多物品集合、判定依赖方块标签（烘焙期不可用），故沿用树苗装饰器路线而非模型逐物品注册。
-- 柱身变体由模型层真替换，本槽只渲染一层，不再叠 Overlay 方块预览；满足布局才换，普通物品与非结构态回退原版。
+- 柱身变体由模型层真替换，本槽只渲染一层，不再叠 Overlay 方块预览；结构态（柱高 ≤ 3 且基底合格，含满柱顶端）才换，普通物品与非结构态回退原版。
+  ⚠️ 满 3 格柱的 3 格都显示结构态图标：图标读「结构态」，别跟「可继续生长（柱高 < 3）」混成一个标志。
 
 **边界**：模型层变体在手持 / 掉落物 / 展示框回退原版外观；装饰器盖底层 3D 仍画一遍再被盖住，变换溢出 16×16 边缘可能露像素；平面精灵观感以客户端 GUI 实机烟测为准。
 
@@ -216,15 +219,16 @@ tooltip 由 `LivingPrickFunction.addToTooltip` 常显红色销毁警告（语言
 - [ ] 柱高（含母体）达到 3 格即停、不生成第 4 格；柱高 2 格仍正常长（`LivingStalkFunctionTest` 链上限用例）
 - [ ] 节拍门非拍沿不生成；概率落空不生成；上槽被占不动
 
-### 可生长标志
+### 结构态标志
 
-- [ ] 满足布局置可生长标志；基底不符 / 链满 / 不可润湿清掉标志
+- [ ] 满足布局（柱高 ≤ 3 且列底合格）置结构态标志；基底不符 / 超 3 格 / 不可润湿清掉标志
+- [ ] 满 3 格柱的 3 格全为结构态（顶端不降级成普通图标），但顶端不再生成第 4 格
 - [ ] 标志不进忽略集合，布局变化触发容器同步
-- [ ] 取消活化时可生长标志随 owned 声明被清除
+- [ ] 取消活化时结构态标志随 owned 声明被清除
 
 ### 结构基底标志
 
-- [ ] 上邻为可生长柱身 → 基底格置结构基底标志；上邻非柱身 / 柱身不可生长则清除
+- [ ] 上邻为结构态柱身 → 基底格置结构基底标志；上邻非柱身 / 柱身非结构态则清除
 - [ ] 基底格标志不进忽略集合，承接状态变化触发容器同步
 - [ ] 取消活化时基底格标志随 owned 声明被清除
 
@@ -239,5 +243,5 @@ tooltip 由 `LivingPrickFunction.addToTooltip` 常显红色销毁警告（语言
 - [ ] 结构态甘蔗换预览平面精灵；结构态仙人掌换侧面精灵
 - [ ] 仙人掌非结构态显示顶面精灵；甘蔗非结构态回退原版物品模型并叠活标记白记，结构态不叠
 - [ ] 已承接基底格盖方块侧面平面纹理；未承接保持原版 3D + 活标记，已承接不叠白框
-- [ ] 满足布局才换变体，普通物品与非结构态不透出底层叠影
+- [ ] 结构态（柱高 ≤ 3 且基底合格，含满柱顶端）才换变体，普通物品与非结构态不透出底层叠影
 - [ ] 手持 / 掉落物 / 展示框回退原版外观

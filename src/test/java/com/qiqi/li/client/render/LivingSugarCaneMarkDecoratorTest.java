@@ -19,10 +19,10 @@ import com.qiqi.li.living.domain.stalk.StalkComponents;
  */
 class LivingSugarCaneMarkDecoratorTest {
 
-    private static ItemStack livingCane(boolean growable) {
+    private static ItemStack livingCane(boolean structured) {
         ItemStack stack = new ItemStack(Items.SUGAR_CANE, 1);
         LivingItemManager.setLiving(stack, true);
-        StalkComponents.setGrowable(stack, growable);
+        StalkComponents.setStructured(stack, structured);
         return stack;
     }
 
@@ -34,7 +34,7 @@ class LivingSugarCaneMarkDecoratorTest {
     }
 
     @Test
-    @DisplayName("活甘蔗结构态（可生长）→ 不画，走专属预览皮肤")
+    @DisplayName("活甘蔗结构态 → 不画，走专属预览皮肤")
     void livingStructured_noMark() {
         assertFalse(LivingSugarCaneMarkDecorator.shouldRenderMark(livingCane(true)),
             "结构态由预览模型表达，不叠白记");
