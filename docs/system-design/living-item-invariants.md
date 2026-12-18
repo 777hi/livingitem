@@ -87,7 +87,9 @@
 
 **发包去重**：走 `BroadcastDedup.merge`，`online` 必须是**全服**玩家（用本维度玩家会误删
 其它维度的记录 ⇒ 每 tick 重发）。去重表可以全服一张，但它属于「发包去重」，不属于本节的
-「跨 tick 动作状态」。
+「跨 tick 动作状态」。去重状态必须连同**维度**一起存（`BroadcastDedup.Sent` +
+`needsResend`）：客户端缓存按维度校验，切维度后即使条目内容相同也必须重发新维度包，
+否则新维度查缓存为空直到内容变化。
 
 **守卫**：`BeaconChestHostDimensionTest` / `LivingToolHostSyncDimensionTest` /
 `BeaconPlayerHostSyncTest` 都用两个 `ServerLevel` 替身 + 共用坐标驱动两个维度；新增或改

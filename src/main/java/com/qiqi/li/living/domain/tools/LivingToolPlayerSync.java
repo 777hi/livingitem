@@ -27,8 +27,8 @@ import net.minecraft.world.item.ItemStack;
  *   <li><b>按距离定向</b>：{@link #RADIUS} 必须与 {@code LivingToolHostSync.RADIUS}
  *       （32）一致 —— 两者都是"活工具的可视范围"，不一致会出现"看得到环、看不到射线"。</li>
  *   <li><b>只在内容变化时才发</b>（逐项比较渲染等价性）—— 内容变化频率本就极低。</li>
- *   <li><b>整体替换 + 快照</b>：每 tick 重建 {@link #lastSent}，离线 / 换维度的记录自然消失，
- *       不需要额外的过期清理。</li>
+ *   <li><b>整体替换 + 快照</b>：每 tick 重建 {@link #lastSent}，离线记录淘汰；
+ *       记录自带发送维度，换维度后首包必重发。</li>
  * </ul>
  *
  * <p>⚠️ <b>自己那一份不发</b>：自己的工具由本机渲染（读自己的背包，更实时、且能走挖掘环）。
@@ -42,8 +42,8 @@ public final class LivingToolPlayerSync {
     /** 广播半径（格）。⚠️ 必须与 {@code LivingToolHostSync.RADIUS} 一致（见类注释）。 */
     public static final double RADIUS = 32.0;
 
-    /** 每个观察者上次收到的条目（用于内容去重）。 */
-    private static Map<UUID, List<LivingToolPlayerPacket.Entry>> lastSent = new HashMap<>();
+    /** 每个观察者上次收到的条目 + 维度（切维度必须重发，客户端缓存按维度校验）。 */
+    private static Map<UUID, BroadcastDedup.Sent<LivingToolPlayerPacket.Entry>> lastSent = new HashMap<>();
 
     private LivingToolPlayerSync() {
     }
@@ -80,7 +80,7 @@ public final class LivingToolPlayerSync {
         // ② 逐个观察者：滤出"别人的、且在半径内的"，内容变了才发
         ResourceLocation dimension = level.dimension().location();
         double r2 = RADIUS * RADIUS;
-        Map<UUID, List<LivingToolPlayerPacket.Entry>> next = new HashMap<>();
+        Map<UUID, BroadcastDedup.Sent<LivingToolPlayerPacket.Entry>> next = new HashMap<>();
         for (ServerPlayer viewer : players) {
             if (viewer.level() != level) {
                 continue;
@@ -95,10 +95,11 @@ public final class LivingToolPlayerSync {
                     mine.add(entry);
                 }
             }
-            if (!same(mine, lastSent.get(viewer.getUUID()))) {
+            if (BroadcastDedup.needsResend(lastSent.get(viewer.getUUID()), dimension, mine,
+                    LivingToolPlayerSync::same)) {
                 viewer.connection.send(new LivingToolPlayerPacket(dimension, mine));
             }
-            next.put(viewer.getUUID(), mine);
+            next.put(viewer.getUUID(), new BroadcastDedup.Sent<>(dimension, mine));
         }
 
         // ⚠️ 逐维度调用 + 一张全服表 ⇒ 不能整体 clear（见 BroadcastDedup）

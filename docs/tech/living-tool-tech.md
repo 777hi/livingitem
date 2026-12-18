@@ -2068,7 +2068,8 @@ C 批，见 TODO 实体宿主节）——没有挖掘活动就没有动画可画
 | b | **只发半径内的在线玩家** ⭐（建议 **R = 32**，与 `LivingToolRayRenderer.MAX_DISTANCE` 对齐） |
 
 **客户端清理**：每次收到包就**整体替换**缓存 —— 不需要处理"移除"逻辑，
-玩家走远 / 换维度 / 世界里已无活工具时收到空（或不发但下包覆盖）即自然清空。
+玩家走远 / 世界里已无活工具时收到空（或不发但下包覆盖）即自然清空；
+换维度时客户端按新维度查缓存，服务端去重键含维度 ⇒ 新维度首轮必重发并整体替换。
 
 ### 12.3 客户端如何「自己推断」动画（`K31` 修订）
 
@@ -2129,7 +2130,7 @@ cast 到 `RegistryFriendlyByteBuf`（`ItemStack.STREAM_CODEC` 需要注册表访
 | **跨维度** | 每条登记**自带上报维度**，flush 只取本维度条目（§12.6）；包里仍只带 flush 维度 |
 | **容器被破坏** | 下一轮收集时条目消失 → 该玩家签名变化 → 发新包 → 客户端整体替换 ✅ |
 | **容器内容变了**（耐久 / 记忆） | 每轮收集的都是**当前** ItemStack → 签名变化 → 自动发 ✅ |
-| **玩家刚进维度** | 首轮必发（签名从"无"变成有）✅ |
+| **玩家刚进 / 换维度** | 首轮必发（去重键含维度：即便条目与上一维度完全相同也发新维度包，否则客户端按新维度查缓存为空）✅ |
 
 ### 12.6 跨维度铁律（2026-10-27 审查修，与 `BeaconPlayerHostSync` 同一条）
 
@@ -2146,7 +2147,7 @@ cast 到 `RegistryFriendlyByteBuf`（`ItemStack.STREAM_CODEC` 需要注册表访
   每条登记自带上报维度（`report(host, dimension, tools)`），flush 按维度取
   —— 方块 / 实体宿主的跨维度隔离**从「抽干顺序」的隐式约定变成显式判定**
   （同坐标方块在两维度都存在，没有显式维度就会互相漏）。
-- 回归：`LivingToolHostSyncDimensionTest`（两个 `ServerLevel` 替身驱动双维度 flush）。
+- 回归：`LivingToolHostSyncDimensionTest`（两个 `ServerLevel` 替身驱动双维度 flush；含「切维度条目相同也必须重发新维度包」）、`BeaconChestHostDimensionTest` / `BeaconPlayerHostSyncTest` 同型用例，`BroadcastDedupTest` 钉 `needsResend` 的维度优先判据。
 
 ---
 

@@ -60,8 +60,8 @@ public final class BeaconPlayerHostSync {
     /** 本 tick 登记的玩家宿主（由 {@code BeaconFunction#tick} 填入）。 */
     private static final Map<UUID, Host> current = new LinkedHashMap<>();
 
-    /** 每个观察者上次收到的条目（内容去重）。 */
-    private static Map<UUID, List<BeaconPlayerHostPacket.Entry>> lastSent = new HashMap<>();
+    /** 每个观察者上次收到的条目 + 维度（切维度必须重发，客户端缓存按维度校验）。 */
+    private static Map<UUID, BroadcastDedup.Sent<BeaconPlayerHostPacket.Entry>> lastSent = new HashMap<>();
 
     static {
         StaticCacheRegistry.onServerStop(s -> BeaconPlayerHostSync.clear());
@@ -123,7 +123,7 @@ public final class BeaconPlayerHostSync {
 
         // ② 逐个观察者：滤出"别人的、且在半径内的"，内容变了才发
         ResourceLocation dimension = level.dimension().location();
-        Map<UUID, List<BeaconPlayerHostPacket.Entry>> next = new HashMap<>();
+        Map<UUID, BroadcastDedup.Sent<BeaconPlayerHostPacket.Entry>> next = new HashMap<>();
         for (ServerPlayer viewer : players) {
             if (viewer.level() != level) {
                 continue;
@@ -140,10 +140,10 @@ public final class BeaconPlayerHostSync {
                     mine.add(entry);
                 }
             }
-            if (!mine.equals(lastSent.get(viewer.getUUID()))) {
+            if (BroadcastDedup.needsResend(lastSent.get(viewer.getUUID()), dimension, mine)) {
                 viewer.connection.send(new BeaconPlayerHostPacket(dimension, mine));
             }
-            next.put(viewer.getUUID(), mine);
+            next.put(viewer.getUUID(), new BroadcastDedup.Sent<>(dimension, mine));
         }
 
         // ⚠️ 逐维度调用 + 一张全服表 ⇒ 不能整体 clear（见 BroadcastDedup）

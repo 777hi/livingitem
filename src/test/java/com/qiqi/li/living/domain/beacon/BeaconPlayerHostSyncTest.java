@@ -45,6 +45,7 @@ class BeaconPlayerHostSyncTest {
     private ServerPlayer netherViewer;
     private ServerPlayer netherOwner;
     private ServerGamePacketListenerImpl owConn;
+    private ServerGamePacketListenerImpl owOwnerConn;
     private ServerGamePacketListenerImpl netherConn;
 
     @BeforeEach
@@ -70,7 +71,7 @@ class BeaconPlayerHostSyncTest {
         owConn = connOf(owViewer);
         netherConn = connOf(netherViewer);
         // ⚠️ 主人也会作为观察者收到别人的条目 ⇒ 每个玩家都要有 connection（否则 flush NPE）
-        connOf(owOwner);
+        owOwnerConn = connOf(owOwner);
         connOf(netherOwner);
 
         List<ServerPlayer> all = List.of(owViewer, owOwner, netherViewer, netherOwner);
@@ -167,5 +168,30 @@ class BeaconPlayerHostSyncTest {
 
         assertEquals(List.of(owViewer.getUUID()), sentOwners(owConn),
             "物品形态的内容客户端读不到 ⇒ 必须发给自己，否则背在身上没有光束");
+    }
+
+    @Test
+    @DisplayName("切维度后物品形态信标条目相同也必须重发新维度包")
+    void dimensionChangeSameItemFormBeacon_resendsNewDimension() {
+        UUID containerUuid = UUID.randomUUID();
+        BeaconPlayerHostSync.beginTick();
+        BeaconPlayerHostSync.report(owOwner.getUUID(), containerUuid, 2, List.of(0xFFFF0000));
+        BeaconPlayerHostSync.flush(overworld);
+
+        // 玩家切到下界，背包里的信标没变 ⇒ 条目与上次完全相同
+        when(owOwner.level()).thenReturn(nether);
+        BeaconPlayerHostSync.beginTick();
+        BeaconPlayerHostSync.report(owOwner.getUUID(), containerUuid, 2, List.of(0xFFFF0000));
+        BeaconPlayerHostSync.flush(overworld);
+        BeaconPlayerHostSync.flush(nether);
+
+        ArgumentCaptor<BeaconPlayerHostPacket> captor =
+            ArgumentCaptor.forClass(BeaconPlayerHostPacket.class);
+        verify(owOwnerConn, times(2)).send(captor.capture());
+        BeaconPlayerHostPacket last = captor.getAllValues().get(1);
+        assertEquals(Level.NETHER.location(), last.dimension(),
+            "不重发则客户端缓存仍是主世界维度 ⇒ 下界查缓存为空、背包信标无光束");
+        assertEquals(List.of(owOwner.getUUID()),
+            last.entries().stream().map(BeaconPlayerHostPacket.Entry::playerId).toList());
     }
 }

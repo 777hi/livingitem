@@ -91,8 +91,8 @@ public final class BeaconChestHost {
     /** 上次 flush 时开着盖的容器 → 盖位置，按维度分桶（关盖检测：整箱再无信标才关）。 */
     private static final PerLevelCache<String, List<BlockPos>> activeLids = new PerLevelCache<>();
 
-    /** 每个玩家上次发出的条目（内容去重）。 */
-    private static Map<UUID, List<BeaconHostPacket.Entry>> lastSent = new HashMap<>();
+    /** 每个玩家上次发出的条目 + 维度（切维度必须重发，客户端缓存按维度校验）。 */
+    private static Map<UUID, BroadcastDedup.Sent<BeaconHostPacket.Entry>> lastSent = new HashMap<>();
 
     static {
         // static 缓存清理：登记与 clear() 同文件（见 StaticCacheRegistry 类注释「登记位置」）
@@ -203,7 +203,7 @@ public final class BeaconChestHost {
 
         // ④ S2C：每枚信标一条（同箱多枚 = 同位置多条、颜色各自不同；全同的去重）
         List<BeaconHostPacket.Entry> all = assembleEntries(hosts.values());
-        Map<UUID, List<BeaconHostPacket.Entry>> next = new HashMap<>();
+        Map<UUID, BroadcastDedup.Sent<BeaconHostPacket.Entry>> next = new HashMap<>();
         // 全服在线玩家（⚠️ 不是本维度的：merge 用它淘汰离线记录，用本维度会误删其它维度玩家）
         List<ServerPlayer> players = level.getServer().getPlayerList().getPlayers();
         Set<UUID> online = new HashSet<>(players.size());
@@ -220,10 +220,10 @@ public final class BeaconChestHost {
                     mine.add(entry);
                 }
             }
-            if (!mine.equals(lastSent.get(player.getUUID()))) {
+            if (BroadcastDedup.needsResend(lastSent.get(player.getUUID()), dimension, mine)) {
                 player.connection.send(new BeaconHostPacket(dimension, mine));
             }
-            next.put(player.getUUID(), mine);
+            next.put(player.getUUID(), new BroadcastDedup.Sent<>(dimension, mine));
         }
         // ⚠️ 逐维度调用 + 一张全服表 ⇒ 不能整体 clear（见 BroadcastDedup）
         lastSent = BroadcastDedup.merge(lastSent, next, online);

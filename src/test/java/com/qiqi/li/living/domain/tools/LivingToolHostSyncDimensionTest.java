@@ -56,6 +56,7 @@ class LivingToolHostSyncDimensionTest {
     private ServerPlayer netherViewer;
     private ServerPlayer netherOwner;
     private ServerGamePacketListenerImpl owConn;
+    private ServerGamePacketListenerImpl owOwnerConn;
     private ServerGamePacketListenerImpl netherConn;
 
     @BeforeEach
@@ -82,7 +83,7 @@ class LivingToolHostSyncDimensionTest {
         netherConn = connOf(netherViewer);
         // ⚠️ 宿主自己也会作为观察者收到（K2 不跳自己 —— 物品形态内容客户端读不到）
         //    ⇒ 每个玩家都要有 connection（否则 flush NPE）
-        connOf(owOwner);
+        owOwnerConn = connOf(owOwner);
         connOf(netherOwner);
 
         List<ServerPlayer> all = List.of(owViewer, owOwner, netherViewer, netherOwner);
@@ -193,5 +194,31 @@ class LivingToolHostSyncDimensionTest {
         LivingToolHostSync.flush(overworld);
 
         verify(owConn, times(1)).send(org.mockito.ArgumentMatchers.any(LivingToolHostPacket.class));
+    }
+
+    @Test
+    @DisplayName("切维度后条目完全相同也必须重发新维度包（否则客户端缓存按新维度查为空）")
+    void dimensionChangeSameEntries_resendsNewDimension() {
+        LivingToolHostSync.beginTick();
+        LivingToolHostSync.report(HostRef.ofPlayer(owOwner.getUUID(), 3),
+            Level.OVERWORLD.location(), toolRays());
+        LivingToolHostSync.flush(overworld);
+
+        // 玩家切到下界，背包工具没变 ⇒ mine 与上次发出的条目完全一致
+        when(owOwner.level()).thenReturn(nether);
+        LivingToolHostSync.beginTick();
+        LivingToolHostSync.report(HostRef.ofPlayer(owOwner.getUUID(), 3),
+            Level.NETHER.location(), toolRays());
+        LivingToolHostSync.flush(overworld);
+        LivingToolHostSync.flush(nether);
+
+        ArgumentCaptor<LivingToolHostPacket> captor =
+            ArgumentCaptor.forClass(LivingToolHostPacket.class);
+        verify(owOwnerConn, times(2)).send(captor.capture());
+        LivingToolHostPacket last = captor.getAllValues().get(1);
+        assertEquals(Level.NETHER.location(), last.dimension(),
+            "不重发则客户端缓存仍是主世界维度 ⇒ 新维度查缓存为空（辅助 / 工具环全部失效）");
+        assertEquals(List.of(HostRef.ofPlayer(owOwner.getUUID(), 3)),
+            last.entries().stream().map(Entry::host).toList());
     }
 }

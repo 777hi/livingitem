@@ -75,8 +75,8 @@ public final class LivingToolHostSync {
      */
     private static final Map<HostRef, Reported> current = new LinkedHashMap<>();
 
-    /** 每个玩家上次发出的条目（用于内容去重）。 */
-    private static Map<UUID, List<LivingToolHostPacket.Entry>> lastSent = new HashMap<>();
+    /** 每个玩家上次发出的条目 + 维度（切维度必须重发，客户端缓存按维度校验）。 */
+    private static Map<UUID, BroadcastDedup.Sent<LivingToolHostPacket.Entry>> lastSent = new HashMap<>();
 
     static {
         // static 缓存清理：登记与 clear() 同文件（见 StaticCacheRegistry 类注释「登记位置」）
@@ -135,7 +135,7 @@ public final class LivingToolHostSync {
         ResourceLocation dimension = level.dimension().location();
         List<LivingToolHostPacket.Entry> all = entriesFor(dimension);
 
-        Map<UUID, List<LivingToolHostPacket.Entry>> next = new HashMap<>();
+        Map<UUID, BroadcastDedup.Sent<LivingToolHostPacket.Entry>> next = new HashMap<>();
         Set<UUID> online = new HashSet<>();
         for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
             online.add(player.getUUID());
@@ -143,10 +143,11 @@ public final class LivingToolHostSync {
                 continue;   // 只处理本维度的玩家
             }
             List<LivingToolHostPacket.Entry> mine = filterInRange(level, all, player);
-            if (!same(mine, lastSent.get(player.getUUID()))) {
+            if (BroadcastDedup.needsResend(lastSent.get(player.getUUID()), dimension, mine,
+                    LivingToolHostSync::same)) {
                 player.connection.send(new LivingToolHostPacket(dimension, mine));
             }
-            next.put(player.getUUID(), mine);
+            next.put(player.getUUID(), new BroadcastDedup.Sent<>(dimension, mine));
         }
 
         // ⚠️ 不能整体 clear：本方法【逐维度】调用（server.getAllLevels() 恒有主世界/地狱/末地

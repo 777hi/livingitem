@@ -5,12 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * 定向广播去重表的跨维度合并不变量（2026-10-23 定，2026-10-26 抽成共享工具）。
@@ -84,5 +87,44 @@ class BroadcastDedupTest {
 
         assertEquals(1, merged.size());
         assertEquals("new", merged.get(IN_OVERWORLD), "本 tick 的结果必须覆盖旧记录");
+    }
+
+    private static final ResourceLocation OVERWORLD =
+        ResourceLocation.fromNamespaceAndPath("minecraft", "overworld");
+    private static final ResourceLocation NETHER =
+        ResourceLocation.fromNamespaceAndPath("minecraft", "nether");
+
+    @Test
+    @DisplayName("同维度内容相同 ⇒ 不重发")
+    void sameDimensionSameContent_noResend() {
+        BroadcastDedup.Sent<String> previous =
+            new BroadcastDedup.Sent<>(OVERWORLD, List.of("a", "b"));
+
+        assertFalse(BroadcastDedup.needsResend(previous, OVERWORLD, List.of("a", "b")));
+    }
+
+    @Test
+    @DisplayName("同维度内容变化 ⇒ 重发")
+    void sameDimensionContentChanged_resends() {
+        BroadcastDedup.Sent<String> previous =
+            new BroadcastDedup.Sent<>(OVERWORLD, List.of("a"));
+
+        assertTrue(BroadcastDedup.needsResend(previous, OVERWORLD, List.of("b")));
+    }
+
+    @Test
+    @DisplayName("切维度后条目完全相同也必须重发（客户端缓存按维度校验，旧包对新维度等于不存在）")
+    void dimensionChangedSameContent_resends() {
+        BroadcastDedup.Sent<String> previous =
+            new BroadcastDedup.Sent<>(OVERWORLD, List.of("a", "b"));
+
+        assertTrue(BroadcastDedup.needsResend(previous, NETHER, List.of("a", "b")),
+            "去重键漏了维度 ⇒ 切维度后不重发，客户端整条通道在新维度为空");
+    }
+
+    @Test
+    @DisplayName("没发过 ⇒ 重发")
+    void noPrevious_resends() {
+        assertTrue(BroadcastDedup.needsResend(null, OVERWORLD, List.of()));
     }
 }

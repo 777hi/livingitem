@@ -1,5 +1,6 @@
 package com.qiqi.li.living.domain.beacon;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,17 +12,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.function.LongSupplier;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -146,5 +151,41 @@ class BeaconChestHostDimensionTest {
 
         verify(overworld, never()).getBlockState(any(BlockPos.class));
         verify(overworld, never()).blockEvent(any(BlockPos.class), any(), anyInt(), eq(0));
+    }
+
+    @Test
+    @DisplayName("换维度后同坐标同条目的信标也必须重发新维度包（客户端缓存按维度校验）")
+    void dimensionChangeSameEntry_resendsNewDimension() {
+        ServerPlayer player = mock(ServerPlayer.class);
+        ServerGamePacketListenerImpl conn = mock(ServerGamePacketListenerImpl.class);
+        player.connection = conn;
+        when(player.getUUID()).thenReturn(UUID.randomUUID());
+        when(player.getX()).thenReturn(SHARED_POS.getX() + 0.5);
+        when(player.getZ()).thenReturn(SHARED_POS.getZ() + 0.5);
+        when(player.level()).thenReturn(overworld);
+
+        MinecraftServer server = mock(MinecraftServer.class);
+        PlayerList playerList = mock(PlayerList.class);
+        when(playerList.getPlayers()).thenReturn(List.of(player));
+        when(server.getPlayerList()).thenReturn(playerList);
+        when(overworld.getServer()).thenReturn(server);
+        when(nether.getServer()).thenReturn(server);
+
+        report(overworld, OVER_KEY, 3);
+        BeaconChestHost.flush(overworld);
+
+        // 玩家切到下界，同坐标同等级同玻璃色 ⇒ 条目与上次完全相同
+        when(player.level()).thenReturn(nether);
+        report(nether, NETHER_KEY, 3);
+        BeaconChestHost.flush(overworld);
+        BeaconChestHost.flush(nether);
+
+        ArgumentCaptor<BeaconHostPacket> captor = ArgumentCaptor.forClass(BeaconHostPacket.class);
+        verify(conn, times(2)).send(captor.capture());
+        BeaconHostPacket last = captor.getAllValues().get(1);
+        assertEquals(Level.NETHER.location(), last.dimension(),
+            "不重发则客户端缓存仍是主世界维度 ⇒ 下界查缓存为空、光束消失");
+        assertEquals(List.of(SHARED_POS),
+            last.entries().stream().map(BeaconHostPacket.Entry::pos).toList());
     }
 }
