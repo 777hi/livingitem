@@ -138,16 +138,17 @@ public final class ContainerHandoff {
         IAttachmentHolder host = PENDING.get();
         PENDING.remove();
         if (host == null) {
-            ModLog.CONTAINER.info("[ContainerHandoff] handoff 早退：没有捕获到宿主");
+            ModLog.CONTAINER.debug("[ContainerHandoff] handoff 早退：没有捕获到宿主");
             return false;
         }
         if (target == null || target.isEmpty()) {
-            ModLog.CONTAINER.info("[ContainerHandoff] handoff 早退：目标物品为空");
+            ModLog.CONTAINER.debug("[ContainerHandoff] handoff 早退：目标物品为空");
             return false;
         }
 
-        // 成功路径只打 DEBUG：正常游玩每次拾取/放置都会走到这里，INFO 会刷屏；
-        // 早退/失败走 INFO/WARN（罕见，必须看得见）。
+        // 正常路径与「跳过」早退都走 DEBUG：第三方搬背包的 mixin 对每件背包都触发，
+        // 早退并不罕见（没捕获到宿主 / 各领域的 contentRetaining 否决），INFO 会刷屏。
+        // 真正的失败（Mover 抛异常）走 ERROR（I-C6 降级可观测）。
         ModLog.CONTAINER.debug("[ContainerHandoff] handoff: movers={} host={} target={}",
             MOVERS.size(), host.getClass().getSimpleName(), target.getItem());
 
@@ -196,11 +197,11 @@ public final class ContainerHandoff {
         ItemStack source = PENDING_RESTORE.get();
         PENDING_RESTORE.remove();
         if (host == null) {
-            ModLog.CONTAINER.info("[ContainerHandoff] restoreTo 早退：宿主为空（方块没落地？）");
+            ModLog.CONTAINER.debug("[ContainerHandoff] restoreTo 早退：宿主为空（方块没落地？）");
             return false;
         }
         if (source == null || source.isEmpty()) {
-            ModLog.CONTAINER.info("[ContainerHandoff] restoreTo 早退：没有暂存到物品");
+            ModLog.CONTAINER.debug("[ContainerHandoff] restoreTo 早退：没有暂存到物品");
             return false;
         }
 

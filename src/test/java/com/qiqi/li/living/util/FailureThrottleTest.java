@@ -86,6 +86,45 @@ class FailureThrottleTest {
     }
 
     @Test
+    @DisplayName("告警同 key 窗口内只打一次，其余计数抑制，且不占异常 key 表")
+    void warning_sameKeyWithinWindow_isSuppressed() {
+        FailureThrottle.warn("w", "simulated warning about {} ({})", "slot", 0);
+        now.set(500);
+        FailureThrottle.warn("w", "simulated warning about {} ({})", "slot", 0);
+
+        assertEquals(1, FailureThrottle.warningLoggedCount("w"));
+        assertEquals(1, FailureThrottle.warningSuppressedCount("w"));
+        assertEquals(1, FailureThrottle.trackedWarningKeys());
+        assertEquals(0, FailureThrottle.trackedKeys());
+    }
+
+    @Test
+    @DisplayName("告警超过窗口后再次完整报告，并重置抑制计数")
+    void warning_afterWindow_logsAgain() {
+        FailureThrottle.warn("w", "warned {} {}", 1, 2);
+        now.set(1_000);
+        FailureThrottle.warn("w", "warned {} {}", 1, 2);
+
+        assertEquals(2, FailureThrottle.warningLoggedCount("w"));
+        assertEquals(0, FailureThrottle.warningSuppressedCount("w"));
+    }
+
+    @Test
+    @DisplayName("告警 key 自身上限淘汰最久未使用的，且不挤占异常 key")
+    void warning_capacity_isolatedFromFailures() {
+        FailureThrottle.configureForTest(1_000, 10_000, 2, now::get);
+        FailureThrottle.report("f", new RuntimeException());
+        FailureThrottle.warn("w1", "x");
+        FailureThrottle.warn("w2", "x");
+        FailureThrottle.warn("w3", "x");
+
+        assertEquals(1, FailureThrottle.loggedCount("f"), "告警 key 增多不得挤掉异常 key");
+        assertEquals(2, FailureThrottle.trackedWarningKeys());
+        assertEquals(-1, FailureThrottle.warningLoggedCount("w1"), "告警表最旧的 key 应被淘汰");
+        assertEquals(1, FailureThrottle.warningLoggedCount("w3"));
+    }
+
+    @Test
     @DisplayName("停服清理已登记（否则跨存档的抑制窗口会吃掉新存档的首条完整栈）")
     void serverStopCleanup_isRegistered() {
         // 2026-11-01 之前这里没有登记：单机换存档时旧 key 仍在「60s 内只计数」窗口里

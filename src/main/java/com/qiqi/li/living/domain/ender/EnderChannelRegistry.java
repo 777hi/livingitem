@@ -711,7 +711,7 @@ public final class EnderChannelRegistry {
         }
 
         if (!toRemove.isEmpty()) {
-            LOGGER.info("EnderChannelRegistry: chunkUnload dim={}, chunk=({},{}), removed={} entries",
+            LOGGER.debug("EnderChannelRegistry: chunkUnload dim={}, chunk=({},{}), removed={} entries",
                 dim.location(), chunkPos.x, chunkPos.z, toRemove.size());
         }
     }

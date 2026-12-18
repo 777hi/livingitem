@@ -3,6 +3,9 @@ package com.qiqi.li.living.perf;
 import com.qiqi.li.logging.ModLog;
 import com.qiqi.li.living.util.StaticCacheRegistry;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -10,20 +13,24 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
 
 /**
- * 性能监控指标 —— 收集、记录、分析模组运行时的性能数据。
+ * 性能监控指标 —— 收集、记录、分析模组运行时的性能数据（日志侧性能仪表盘，配合 spark 等采样器使用）。
  *
  * <h3>监控子系统</h3>
  * <ul>
- *   <li><b>Container</b>：容器处理耗时、活物品数量、功能调用次数</li>
- *   <li><b>Teleport</b>：传送次数、区块加载耗时、总传送耗时</li>
- *   <li><b>Cache</b>：容器区块缓存大小、自清理移除数</li>
+ *   <li><b>Tick</b>：本模组 {@code onServerTick} 处理器每拍总耗时（avg / P99 / max）、窗口内 tick 数与 TPS、
+ *       服务端最近 100 拍 MSPT（avg / max）、本模组占比；以及处理器内各阶段每拍 avg / max</li>
+ *   <li><b>Container</b>：容器 <code>processContext</code> 调用耗时（avg / P99 / max / 每拍总量）、
+ *       最慢容器 top-N（按 cacheKey 归集窗口累计）、活物品数量、功能调用次数</li>
+ *   <li><b>Function</b>：各功能 tick 与容器级数据 tick 的调用数 / avg / max / total</li>
+ *   <li><b>Cache</b>：容器区块缓存大小（跨维度合计）、自清理移除数、快照重建 / 命中</li>
  *   <li><b>Transfer</b>：活漏斗传输成功/失败次数、批次循环的实搬件数 / 调用批次数 / 单轮最大批数 / 触顶轮数、Pipeline 收口原因聚合</li>
  *   <li><b>TNT</b>：SUPER 实际清空 / 仅修高度图 / 完全 no-op 次数</li>
  * </ul>
  *
  * <h3>报告格式</h3>
- * 每 60 秒自动打印一次报告，包含各子系统的汇总数据。
- * 报告触发点在 {@link com.qiqi.li.living.container.ContainerLivingItemHandler#processContext} 中。
+ * 每 60 秒自动打印一次报告（窗口时长按实际经过时间显示），包含各子系统的汇总数据。
+ * 报告触发点在 {@link com.qiqi.li.LivingItem#onServerTick} 末尾（窗口收口在单个服务端 tick 边界，
+ * 无容器可 tick 时也会落盘）。字段口径见 docs/system-design/living-item-infrastructure.md §10.1。
  */
 public class PerfMetrics {
 
@@ -73,6 +80,47 @@ public class PerfMetrics {
     // ===== processContext 分阶段耗时 =====
     private static final Map<String, PhaseStats> phaseStats = new ConcurrentHashMap<>();
 
+    // ===== P99 估算（环形缓冲区） =====
+    private static final int P99_BUFFER_SIZE = 1024;
+    private static final AtomicLongArray p99Buffer = new AtomicLongArray(P99_BUFFER_SIZE);
+    private static final AtomicInteger p99Index = new AtomicInteger(0);
+
+    // ===== 本模组 onServerTick 处理器总账（每 tick 末收口） =====
+    private static final AtomicLong serverTickTotalNanos = new AtomicLong(0);
+    private static final AtomicInteger serverTickCount = new AtomicInteger(0);
+    private static final AtomicLong serverTickMaxNanos = new AtomicLong(0);
+    private static final AtomicLongArray tickP99Buffer = new AtomicLongArray(P99_BUFFER_SIZE);
+    private static final AtomicInteger tickP99Index = new AtomicInteger(0);
+    private static volatile long lastServerAvgTickNanos = 0;
+    private static volatile long lastServerMaxTickNanos = 0;
+    private static volatile long windowStartMs = System.currentTimeMillis();
+
+    // ===== 处理器顶层阶段耗时（每 tick 每阶段记一次） =====
+    private static final Map<String, PhaseStats> tickPhases = new ConcurrentHashMap<>();
+
+    // ===== 窗口内各容器 / 各功能耗时（按 cacheKey / functionId 归集；仅服务端线程更新） =====
+    private static final Map<String, TimingStat> containerTimings = new ConcurrentHashMap<>();
+    private static final Map<String, TimingStat> functionTimings = new ConcurrentHashMap<>();
+    private static final Map<String, TimingStat> containerDataTimings = new ConcurrentHashMap<>();
+
+    /** 同 key 在窗口内的累计读数；仅服务端线程写入，printReport 在同一线程读取。 */
+    private static final class TimingStat {
+        final String key;
+        long totalNanos;
+        long maxNanos;
+        int calls;
+
+        TimingStat(String key) {
+            this.key = key;
+        }
+
+        void add(long nanos) {
+            totalNanos += nanos;
+            if (nanos > maxNanos) maxNanos = nanos;
+            calls++;
+        }
+    }
+
     private static class PhaseStats {
         final AtomicLong totalNanos = new AtomicLong(0);
         final AtomicLong maxNanos = new AtomicLong(0);
@@ -83,14 +131,10 @@ public class PerfMetrics {
     private static final long REPORT_INTERVAL_MS = 60_000;
     private static volatile long lastReportTime = System.currentTimeMillis();
 
-    // ===== P99 估算（环形缓冲区） =====
-    private static final int P99_BUFFER_SIZE = 1024;
-    private static final AtomicLongArray p99Buffer = new AtomicLongArray(P99_BUFFER_SIZE);
-    private static final AtomicInteger p99Index = new AtomicInteger(0);
-
     static {
         for (int i = 0; i < P99_BUFFER_SIZE; i++) {
             p99Buffer.set(i, -1);
+            tickP99Buffer.set(i, -1);
         }
         StaticCacheRegistry.onServerStop(server -> reset());
     }
@@ -101,7 +145,8 @@ public class PerfMetrics {
     // Container 处理
     // ══════════════════════════════════════════════
 
-    public static void recordTick(long elapsedNanos) {
+    /** 记一次容器处理调用耗时；{@code cacheKey} 用于 [SlowContainers] 归集（可为 null，只记总账）。 */
+    public static void recordTick(String cacheKey, long elapsedNanos) {
         containerTickTotalNanos.addAndGet(elapsedNanos);
         containerTickCount.incrementAndGet();
         containerTickMaxNanos.accumulateAndGet(elapsedNanos, Math::max);
@@ -110,6 +155,9 @@ public class PerfMetrics {
         }
         int idx = p99Index.getAndIncrement() & (P99_BUFFER_SIZE - 1);
         p99Buffer.set(idx, elapsedNanos);
+        if (cacheKey != null) {
+            containerTimings.computeIfAbsent(cacheKey, TimingStat::new).add(elapsedNanos);
+        }
     }
 
     public static void addLivingItem(String functionId, int count) {
@@ -216,6 +264,44 @@ public class PerfMetrics {
     }
 
     // ══════════════════════════════════════════════
+    // 服务端 tick 总账 / 顶层阶段 / 按容器 / 按功能
+    // ══════════════════════════════════════════════
+
+    /**
+     * 每个服务端 tick 末调用一次：记本模组 {@code onServerTick} 处理器本拍总耗时，
+     * 并采样服务端最近 100 拍的 MSPT（avg / max）供 [Tick] 行使用。
+     */
+    public static void recordServerTick(long elapsedNanos, long serverAvgTickNanos, long serverMaxTickNanos) {
+        serverTickTotalNanos.addAndGet(elapsedNanos);
+        serverTickCount.incrementAndGet();
+        serverTickMaxNanos.accumulateAndGet(elapsedNanos, Math::max);
+        lastServerAvgTickNanos = serverAvgTickNanos;
+        lastServerMaxTickNanos = serverMaxTickNanos;
+        int idx = tickP99Index.getAndIncrement() & (P99_BUFFER_SIZE - 1);
+        tickP99Buffer.set(idx, elapsedNanos);
+    }
+
+    /** 记本模组处理器内一个顶层阶段的本拍耗时（每 tick 每阶段一次）。 */
+    public static void recordTickPhase(String phase, long elapsedNanos) {
+        PhaseStats stats = tickPhases.computeIfAbsent(phase, k -> new PhaseStats());
+        stats.totalNanos.addAndGet(elapsedNanos);
+        stats.count.incrementAndGet();
+        stats.maxNanos.accumulateAndGet(elapsedNanos, Math::max);
+    }
+
+    /** 记一次功能 tick（阶段 2）的耗时。 */
+    public static void recordFunctionTime(String functionId, long elapsedNanos) {
+        if (functionId == null) return;
+        functionTimings.computeIfAbsent(functionId, TimingStat::new).add(elapsedNanos);
+    }
+
+    /** 记一次容器级数据 tick（阶段 3）的耗时。 */
+    public static void recordContainerDataTime(String functionId, long elapsedNanos) {
+        if (functionId == null) return;
+        containerDataTimings.computeIfAbsent(functionId, TimingStat::new).add(elapsedNanos);
+    }
+
+    // ══════════════════════════════════════════════
     // 报告
     // ══════════════════════════════════════════════
 
@@ -229,8 +315,10 @@ public class PerfMetrics {
     }
 
     public static synchronized void printReport() {
-        ModLog.PERF.info("=== Performance report (last 60s) ===");
+        long windowMs = Math.max(1L, System.currentTimeMillis() - windowStartMs);
+        ModLog.PERF.info("=== Performance report (last {}) ===", formatSeconds(windowMs));
 
+        printTickSection();
         printContainerSection();
         printCacheSection();
         printTransferSection();
@@ -241,22 +329,80 @@ public class PerfMetrics {
         reset();
     }
 
+    private static void printTickSection() {
+        String tick = formatTickSummary();
+        if (tick != null) ModLog.PERF.info(tick);
+        String phases = formatTickPhases();
+        if (phases != null) ModLog.PERF.info(phases);
+    }
+
+    /** [Tick] 行：窗口内 tick 数 / TPS、服务端最近 100 拍 MSPT 与本模组处理器耗时及占比。 */
+    static String formatTickSummary() {
+        int ticks = serverTickCount.get();
+        if (ticks == 0) return null;
+
+        long total = serverTickTotalNanos.get();
+        long avg = total / ticks;
+        long max = serverTickMaxNanos.get();
+        long p99 = computeP99(tickP99Buffer, ticks);
+        long windowMs = Math.max(1L, System.currentTimeMillis() - windowStartMs);
+        double tps = ticks * 1000.0 / windowMs;
+        long serverAvg = lastServerAvgTickNanos;
+        long serverMax = lastServerMaxTickNanos;
+        boolean hasServer = serverAvg > 0;
+        String share = hasServer ? String.format(Locale.ROOT, "%.1f%%", avg * 100.0 / serverAvg) : "-";
+        return String.format(Locale.ROOT,
+            "[Tick] ticks=%d, window=%s, tps=%.1f, serverMsptAvg=%s, serverMsptMax100=%s, "
+                + "oursAvg=%s, oursP99=%s, oursMax=%s, oursShare~=%s",
+            ticks, formatSeconds(windowMs), tps,
+            hasServer ? formatNanos(serverAvg) : "-",
+            hasServer ? formatNanos(serverMax) : "-",
+            formatNanos(avg), formatNanos(p99), formatNanos(max), share);
+    }
+
+    /** [TickPhases] 行：处理器内各顶层阶段每拍 avg / max（avg 按窗口 tick 数摊平）。 */
+    static String formatTickPhases() {
+        if (tickPhases.isEmpty()) return null;
+        int ticks = Math.max(1, serverTickCount.get());
+        List<Map.Entry<String, PhaseStats>> list = new ArrayList<>(tickPhases.entrySet());
+        list.sort((a, b) -> {
+            int c = Long.compare(b.getValue().totalNanos.get(), a.getValue().totalNanos.get());
+            return c != 0 ? c : a.getKey().compareTo(b.getKey());
+        });
+        StringBuilder sb = new StringBuilder("[TickPhases] avg/max per tick:");
+        for (var e : list) {
+            PhaseStats s = e.getValue();
+            sb.append(' ').append(e.getKey()).append('=')
+              .append(formatNanos(s.totalNanos.get() / ticks)).append('/')
+              .append(formatNanos(s.maxNanos.get()));
+        }
+        return sb.toString();
+    }
+
     private static void printContainerSection() {
         int count = containerTickCount.get();
         if (count == 0) return;
 
-        long avgNanos = containerTickTotalNanos.get() / count;
+        int ticks = serverTickCount.get();
+        long totalNanos = containerTickTotalNanos.get();
+        long avgNanos = totalNanos / count;
         int overThreshold = containerOverThreshold.get();
+        String callsPerTick = ticks > 0 ? String.format(Locale.ROOT, "%.1f", count / (double) ticks) : "-";
+        String totalPerTick = ticks > 0 ? formatNanos(totalNanos / ticks) : "-";
 
-        ModLog.PERF.info("[Container] calls={}, avg={}, P99={}, max={}, over{}={}",
-            count, formatNanos(avgNanos), formatNanos(computeP99()),
-            formatNanos(containerTickMaxNanos.get()),
+        ModLog.PERF.info(
+            "[Container] calls={}, callsPerTick={}, avg={}, P99={}, max={}, totalPerTick={}, over{}={}",
+            count, callsPerTick, formatNanos(avgNanos), formatNanos(computeP99(p99Buffer, count)),
+            formatNanos(containerTickMaxNanos.get()), totalPerTick,
             formatNanos(CONTAINER_THRESHOLD_NANOS), overThreshold);
+        printSlowContainers();
         long skips = idleSuffixSkips.get();
         ModLog.PERF.info("[IdleSuffix] full={}, skipped={} (skipRate={}%)",
             Math.max(0, count - skips), skips, count == 0 ? "-" : (skips * 100 / count));
         ModLog.PERF.info("[LivingItems] {}", formatMap(livingItemCounts));
         ModLog.PERF.info("[FunctionCalls] {}", formatMap(functionCalls));
+        printTimingSummary("[FunctionTime]", functionTimings);
+        printTimingSummary("[ContainerDataTime]", containerDataTimings);
 
         if (!phaseStats.isEmpty()) {
             StringBuilder sb = new StringBuilder("[Phases]");
@@ -272,12 +418,87 @@ public class PerfMetrics {
         }
     }
 
+    private static final int SLOW_CONTAINER_LIMIT = 5;
+
+    private static void printSlowContainers() {
+        String line = formatSlowContainers(SLOW_CONTAINER_LIMIT);
+        if (line != null) ModLog.PERF.info(line);
+    }
+
+    /** [SlowContainers] 行：按窗口累计耗时取前 N 个容器（并列按 max、key 定序，输出稳定）。 */
+    static String formatSlowContainers(int limit) {
+        if (containerTimings.isEmpty()) return null;
+        List<TimingStat> list = new ArrayList<>(containerTimings.values());
+        list.sort((a, b) -> {
+            int c = Long.compare(b.totalNanos, a.totalNanos);
+            if (c != 0) return c;
+            c = Long.compare(b.maxNanos, a.maxNanos);
+            return c != 0 ? c : a.key.compareTo(b.key);
+        });
+        int n = Math.min(Math.max(0, limit), list.size());
+        StringBuilder sb = new StringBuilder("[SlowContainers] top").append(n).append(':');
+        for (int i = 0; i < n; i++) {
+            TimingStat s = list.get(i);
+            sb.append(' ').append(s.key)
+              .append("(calls=").append(s.calls)
+              .append(", avg=").append(formatNanos(s.totalNanos / Math.max(1, s.calls)))
+              .append(", max=").append(formatNanos(s.maxNanos))
+              .append(", total=").append(formatTotalNanos(s.totalNanos))
+              .append(')');
+        }
+        return sb.toString();
+    }
+
+    private static void printTimingSummary(String tag, Map<String, TimingStat> map) {
+        String line = formatTimingSummary(tag, map);
+        if (line != null) ModLog.PERF.info(line);
+    }
+
+    /** 按功能 / 容器级数据归集的耗时行；按 total 降序、id 并列定序。 */
+    static String formatTimingSummary(String tag, Map<String, TimingStat> map) {
+        if (map.isEmpty()) return null;
+        List<TimingStat> list = new ArrayList<>(map.values());
+        list.sort((a, b) -> {
+            int c = Long.compare(b.totalNanos, a.totalNanos);
+            return c != 0 ? c : a.key.compareTo(b.key);
+        });
+        StringBuilder sb = new StringBuilder(tag);
+        for (TimingStat s : list) {
+            sb.append(' ').append(s.key)
+              .append(": calls=").append(s.calls)
+              .append(", avg=").append(formatNanos(s.totalNanos / Math.max(1, s.calls)))
+              .append(", max=").append(formatNanos(s.maxNanos))
+              .append(", total=").append(formatTotalNanos(s.totalNanos));
+        }
+        return sb.toString();
+    }
+
+    static String formatFunctionTimeSummary() {
+        return formatTimingSummary("[FunctionTime]", functionTimings);
+    }
+
+    static String formatContainerDataTimeSummary() {
+        return formatTimingSummary("[ContainerDataTime]", containerDataTimings);
+    }
+
+    private static String formatSeconds(long ms) {
+        return String.format(Locale.ROOT, "%.1fs", ms / 1000.0);
+    }
+
     /** 纳秒格式化：不足 1ms 显示微秒，避免整数除法把亚毫秒耗时显示为 0 */
     private static String formatNanos(long nanos) {
         if (nanos < 1_000_000L) {
-            return String.format("%.1fus", nanos / 1_000.0);
+            return String.format(Locale.ROOT, "%.1fus", nanos / 1_000.0);
         }
-        return String.format("%.2fms", nanos / 1_000_000.0);
+        return String.format(Locale.ROOT, "%.2fms", nanos / 1_000_000.0);
+    }
+
+    /** 累计耗时格式化：≥1s 用秒，避免大窗口的 total 显示成 60000.00ms。 */
+    private static String formatTotalNanos(long nanos) {
+        if (nanos >= 1_000_000_000L) {
+            return String.format(Locale.ROOT, "%.2fs", nanos / 1_000_000_000.0);
+        }
+        return formatNanos(nanos);
     }
 
     private static void printCacheSection() {
@@ -344,15 +565,14 @@ public class PerfMetrics {
     // P99 计算
     // ══════════════════════════════════════════════
 
-    private static long computeP99() {
-        int count = containerTickCount.get();
+    private static long computeP99(AtomicLongArray buffer, int count) {
         if (count == 0) return 0;
 
         int validCount = Math.min(count, P99_BUFFER_SIZE);
         long[] sorted = new long[validCount];
         int idx = 0;
         for (int i = 0; i < P99_BUFFER_SIZE; i++) {
-            long val = p99Buffer.get(i);
+            long val = buffer.get(i);
             if (val >= 0 && idx < validCount) {
                 sorted[idx++] = val;
             }
@@ -403,10 +623,22 @@ public class PerfMetrics {
         superNoOp.set(0);
         pendingBlockEntitiesCleared.set(0);
         phaseStats.clear();
+        serverTickTotalNanos.set(0);
+        serverTickCount.set(0);
+        serverTickMaxNanos.set(0);
+        lastServerAvgTickNanos = 0;
+        lastServerMaxTickNanos = 0;
+        tickPhases.clear();
+        containerTimings.clear();
+        functionTimings.clear();
+        containerDataTimings.clear();
         for (int i = 0; i < P99_BUFFER_SIZE; i++) {
             p99Buffer.set(i, -1);
+            tickP99Buffer.set(i, -1);
         }
         p99Index.set(0);
+        tickP99Index.set(0);
+        windowStartMs = System.currentTimeMillis();
     }
 
     static void resetForTest() {

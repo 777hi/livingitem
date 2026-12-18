@@ -128,11 +128,11 @@ public final class ContainerDataMigration {
      */
     public static boolean moveOut(IAttachmentHolder host, ItemStack target) {
         if (target.isEmpty()) {
-            ModLog.CONTAINER.info("[交接] moveOut 早退：目标物品为空");
+            ModLog.CONTAINER.debug("[交接] moveOut 早退：目标物品为空");
             return false;
         }
         if (!retainsContents(host)) {
-            ModLog.CONTAINER.info("[交接] moveOut 早退：宿主未声明 contentRetaining（{}）",
+            ModLog.CONTAINER.debug("[交接] moveOut 早退：宿主未声明 contentRetaining（{}）",
                 host == null ? "null" : host.getClass().getSimpleName());
             return false;
         }
@@ -150,7 +150,7 @@ public final class ContainerDataMigration {
         // ② 兜底：没有身份（老存档 / 未活化）⇒ 搬数据快照，走组件过渡
         ContainerFluidData data = host.getData(WaterComponents.CONTAINER_FLUID_DATA);
         if (data == null || data.isEmpty()) {
-            ModLog.CONTAINER.info("[交接] moveOut 早退：宿主无流体数据（{}）",
+            ModLog.CONTAINER.debug("[交接] moveOut 早退：宿主无流体数据（{}）",
                 host.getClass().getSimpleName());
             return false;
         }
@@ -189,7 +189,7 @@ public final class ContainerDataMigration {
      */
     public static void moveIn(IAttachmentHolder host, ItemStack source) {
         if (!retainsContents(host)) {
-            ModLog.CONTAINER.info("[交接] moveIn 早退：宿主未声明 contentRetaining（{}）",
+            ModLog.CONTAINER.debug("[交接] moveIn 早退：宿主未声明 contentRetaining（{}）",
                 host == null ? "null" : host.getClass().getSimpleName());
             return;
         }
@@ -207,7 +207,7 @@ public final class ContainerDataMigration {
         // ② 兜底：没有身份 ⇒ 搬组件里的数据快照（老存档）
         FluidSourcesSnapshot snapshot = source.get(WaterComponents.CONTAINER_FLUID_DATA_ITEM.get());
         if (snapshot == null || snapshot.isEmpty()) {
-            ModLog.CONTAINER.info("[交接] moveIn 早退：物品上没有流体组件（item={}）", source.getItem());
+            ModLog.CONTAINER.debug("[交接] moveIn 早退：物品上没有流体组件（item={}）", source.getItem());
             return;
         }
 

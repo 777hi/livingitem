@@ -26,6 +26,7 @@ import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerContext;
 import com.qiqi.li.living.container.TickContext;
+import com.qiqi.li.living.util.FailureThrottle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -250,7 +251,9 @@ public class LivingFarmlandFunction implements LivingItemFunction {
         if (actual < outputCount) {
             // 违约容器下的差额：produce 已留 WARN，这里记「按已交付记账、推进轮次」
             // 的处置，避免排查时只看到「产量莫名变少」
-            LOGGER.warn("活耕地产出：槽位 {} 本轮计划 {}，实际放入 {} —— 按已交付记账推进",
+            FailureThrottle.warn(
+                "warn.farmland.produce:" + ctx.getCacheKey() + ":" + growthSlot,
+                "活耕地产出：槽位 {} 本轮计划 {}，实际放入 {} —— 按已交付记账推进",
                 growthSlot, outputCount, actual);
         }
 

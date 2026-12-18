@@ -796,7 +796,7 @@ public class ContainerLivingItemHandler {
         boolean continuousWork = !hasLivingItems && hasContinuousSelfSustainingWork(context);
         if (discardInvalidatedScan(tickEntry, monitorKey)) return WorkResult.UNCONFIRMED;
         if (!hasLivingItems && !continuousWork && tickEntry != null && tickEntry.suffixSettled) {
-            finishIdleSuffix(context, monitorKey, startNanos);
+            finishIdleSuffix(context, cacheKey, monitorKey, startNanos);
             return isInvalidated(tickEntry) ? WorkResult.UNCONFIRMED : WorkResult.SETTLED;
         }
         if (tickEntry != null) {
@@ -880,11 +880,8 @@ public class ContainerLivingItemHandler {
             tickEntry.suffixSettled = true;
         }
 
-        PerfMetrics.recordTick(flushSlotsEndNanos - startNanos);
+        PerfMetrics.recordTick(cacheKey, flushSlotsEndNanos - startNanos);
         com.qiqi.li.living.debug.ContainerMonitor.afterProcess(monitorKey, context);
-        if (PerfMetrics.shouldReport()) {
-            PerfMetrics.printReport();
-        }
         if (isInvalidated(tickEntry)) return WorkResult.UNCONFIRMED;
         if (recheck) return WorkResult.RECHECK;
         return hasWork ? WorkResult.WORKING : WorkResult.SETTLED;
@@ -909,7 +906,7 @@ public class ContainerLivingItemHandler {
         tickEntry.contentSig = Integer.MIN_VALUE;
         tickEntry.cachedSnapshot = null;
         tickEntry.cachedSnapshotRevision = -1;
-        finishIdleSuffix(context, monitorKey, startNanos);
+        finishIdleSuffix(context, cacheKey, monitorKey, startNanos);
         return true;
     }
 
@@ -932,15 +929,13 @@ public class ContainerLivingItemHandler {
         return true;
     }
 
-    private static void finishIdleSuffix(ContainerContext context, String monitorKey, long startNanos) {
+    private static void finishIdleSuffix(ContainerContext context, String cacheKey, String monitorKey,
+                                         long startNanos) {
         long elapsed = System.nanoTime() - startNanos;
         PerfMetrics.recordPhase("scan", elapsed);
-        PerfMetrics.recordTick(elapsed);
+        PerfMetrics.recordTick(cacheKey, elapsed);
         PerfMetrics.recordIdleSuffixSkip();
         com.qiqi.li.living.debug.ContainerMonitor.afterProcess(monitorKey, context);
-        if (PerfMetrics.shouldReport()) {
-            PerfMetrics.printReport();
-        }
     }
 
     /**
@@ -961,7 +956,6 @@ public class ContainerLivingItemHandler {
 
         for (var entry : grouped.entrySet()) {
             PerfMetrics.addLivingItem(entry.getKey().getFunctionId(), entry.getValue().size());
-            PerfMetrics.recordFunctionCall(entry.getKey().getFunctionId());
         }
     }
 
@@ -991,7 +985,11 @@ public class ContainerLivingItemHandler {
             if (!scanned.isEmpty() && entries.isEmpty()
                     && !LivingItemManager.getSelfSustainingFunctions().contains(entry.getKey())) continue;
             if (tick.isRuntimeCacheInvalidated()) return;
+            String functionId = entry.getKey().getFunctionId();
+            PerfMetrics.recordFunctionCall(functionId);
+            long funcStartNanos = System.nanoTime();
             entry.getKey().tick(entries, context, tick, level);
+            PerfMetrics.recordFunctionTime(functionId, System.nanoTime() - funcStartNanos);
         }
     }
 
@@ -1078,7 +1076,10 @@ public class ContainerLivingItemHandler {
             if (!scanned.isEmpty() && current.isEmpty()
                     && !LivingItemManager.getSelfSustainingFunctions().contains(entry.getKey())) continue;
             if (tick.isRuntimeCacheInvalidated()) return;
+            long dataStartNanos = System.nanoTime();
             ((HasContainerData) entry.getKey()).tickContainerData(current, context, tick);
+            PerfMetrics.recordContainerDataTime(entry.getKey().getFunctionId(),
+                System.nanoTime() - dataStartNanos);
         }
     }
 

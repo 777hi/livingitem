@@ -1,6 +1,7 @@
 package com.qiqi.li.living.container;
 
-import com.mojang.logging.LogUtils;
+import com.qiqi.li.logging.ModLog;
+import com.qiqi.li.living.util.FailureThrottle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
@@ -44,16 +45,18 @@ public interface ContainerContext extends SlotInfoProvider, ContainerSync, Conta
      * {@code I-C6}「降级必须可观测」，{@code I-C7}「不得静默继续」。
      * 与 {@code SlotAccessor.ROLLBACK_LOGGER} 同族，但入口不同（那边是传输引擎的兜底）。</p>
      */
-    Logger ROLLBACK_LOGGER = LogUtils.getLogger();
+    Logger ROLLBACK_LOGGER = ModLog.CONTAINER;
 
     /**
      * 数量操作原语（{@link #move} / {@link #produce} / {@link #consume} / {@link #transform}）
      * 的降级日志 —— 只在「预算与实收不符」时用（WARN 级）。
+     * move / produce / consume 的差额告警经 {@link FailureThrottle#warn} 按容器 + 槽位限频；
+     * 组件提交 / transform 的失败直接落本 logger（低频，不走限频）。
      *
      * <p>与 {@link #ROLLBACK_LOGGER} 的分工：那边是「恢复失败 = 可能已复制」的 ERROR，
      * 这边是「差额已被正确记账、无复制面」的可观测留痕（`I-C6`：降级必须可观测）。</p>
      */
-    Logger SLOT_OPS_LOGGER = LogUtils.getLogger();
+    Logger SLOT_OPS_LOGGER = ModLog.CONTAINER;
 
     default boolean isValidSlot(int logicalSlot) {
         return logicalSlot >= 0 && logicalSlot < getSize();
@@ -716,7 +719,8 @@ public interface ContainerContext extends SlotInfoProvider, ContainerSync, Conta
             // 少放不回滚：放入部分是真移动，只扣实际量（差额方向只会是少搬，无复制面）
             actual = Math.max(0, afterTarget.getCount() - target.getCount());
             if (actual < planned) {
-                SLOT_OPS_LOGGER.warn("move: 目标槽 {} 计划写入 {}，实际 {} —— 源槽只扣实际量",
+                FailureThrottle.warn("warn.move:" + getCacheKey() + ":" + to,
+                    "move: 目标槽 {} 计划写入 {}，实际 {} —— 源槽只扣实际量",
                     to, planned, actual);
             }
         } else {
@@ -785,7 +789,8 @@ public interface ContainerContext extends SlotInfoProvider, ContainerSync, Conta
         } else if (!after.isEmpty() && ItemStack.isSameItemSameComponents(after, prototype)) {
             actual = Math.max(0, after.getCount() - target.getCount());
             if (actual < planned) {
-                SLOT_OPS_LOGGER.warn("produce: 槽位 {} 计划放入 {}×{}，实际 {} —— 余量 {} 个未落地",
+                FailureThrottle.warn("warn.produce:" + getCacheKey() + ":" + slot,
+                    "produce: 槽位 {} 计划放入 {}×{}，实际 {} —— 余量 {} 个未落地",
                     slot, planned, prototype.getItem(), actual, planned - actual);
             }
         } else {
@@ -824,7 +829,8 @@ public interface ContainerContext extends SlotInfoProvider, ContainerSync, Conta
         setItem(slot, expected.copy());
         ItemStack after = getItem(slot);
         if (!ItemStack.matches(after, expected)) {
-            SLOT_OPS_LOGGER.warn("consume: 槽位 {} 写回不符（期望余 {}，实际 {}）—— 按「没扣到」处理",
+            FailureThrottle.warn("warn.consume:" + getCacheKey() + ":" + slot,
+                "consume: 槽位 {} 写回不符（期望余 {}，实际 {}）—— 按「没扣到」处理",
                 slot, left, after.getCount());
             rollbackSlot(this, slot, source, "consume 写回不符");
             syncSlotToClients(slot, getItem(slot));

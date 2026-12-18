@@ -19,8 +19,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
-import com.mojang.logging.LogUtils;
-import org.slf4j.Logger;
+import com.qiqi.li.living.util.FailureThrottle;
 
 /**
  * {@link ContainerContext} 的通用实现，基于 IItemHandler。
@@ -32,8 +31,6 @@ import org.slf4j.Logger;
  * - syncSlotToClients：手动同步 DataComponent 变化到客户端
  */
 public class SimpleContainerContext implements TickableContainerContext {
-
-    private static final Logger LOGGER = LogUtils.getLogger();
 
     /** 测试专用构造器的 key 序号（见 {@link #SimpleContainerContext(IItemHandler)}）。 */
     private static final java.util.concurrent.atomic.AtomicInteger TEST_SEQ =
@@ -273,7 +270,8 @@ public class SimpleContainerContext implements TickableContainerContext {
         if (stack.isEmpty()) return stack;
         int limit = handler.getSlotLimit(slot);
         if (limit > 0 && stack.getCount() > limit) {
-            LOGGER.warn("SimpleContainerContext.setItem: 槽位 {} 上限 {}，写入 {} 个 {} 已截断",
+            FailureThrottle.warn("warn.setItem.clamp:" + getCacheKey() + ":" + slot,
+                "SimpleContainerContext.setItem: 槽位 {} 上限 {}，写入 {} 个 {} 已截断",
                 slot, limit, stack.getCount(), stack.getItem());
             return stack.copyWithCount(limit);
         }
@@ -325,7 +323,8 @@ public class SimpleContainerContext implements TickableContainerContext {
             if (!extracted.isEmpty()) {
                 handler.insertItem(slot, extracted, false);   // 尽量还原
             }
-            LOGGER.warn("SimpleContainerContext.setItem: 槽位 {} 抽取不完整（{} / {}），放弃写入以免复制",
+            FailureThrottle.warn("warn.setItem.extract:" + getCacheKey() + ":" + slot,
+                "SimpleContainerContext.setItem: 槽位 {} 抽取不完整（{} / {}），放弃写入以免复制",
                 slot, extracted.getCount(), before.getCount());
             return;
         }
@@ -336,14 +335,16 @@ public class SimpleContainerContext implements TickableContainerContext {
             inventory.armor.set(slot - 36, target);
             syncSlotToClients(slot, target);
         } else if (!remaining.isEmpty()) {
-            LOGGER.warn("SimpleContainerContext.setItem: {} 个 {} 未能写回槽位 {}（容器拒绝或重定向）",
+            FailureThrottle.warn("warn.setItem.insert:" + getCacheKey() + ":" + slot,
+                "SimpleContainerContext.setItem: {} 个 {} 未能写回槽位 {}（容器拒绝或重定向）",
                 remaining.getCount(), target.getItem(), slot);
         }
 
         // ④ 写后校验：目标槽必须就是期望内容（防整库重定向）
         ItemStack after = handler.getStackInSlot(slot);
         if (!ItemStack.matches(after, target)) {
-            LOGGER.warn("SimpleContainerContext.setItem: 写后校验失败 —— 槽位 {} 期望 {}×{}，实际 {}×{}",
+            FailureThrottle.warn("warn.setItem.verify:" + getCacheKey() + ":" + slot,
+                "SimpleContainerContext.setItem: 写后校验失败 —— 槽位 {} 期望 {}×{}，实际 {}×{}",
                 slot, target.getItem(), target.getCount(), after.getItem(), after.getCount());
         }
     }

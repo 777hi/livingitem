@@ -194,7 +194,7 @@ final class SaplingSamples extends SavedData {
         if (!rejection.isTemporary()) {
             state.support.put(key, new Verdict(false, rejection));
         }
-        ModLog.GENERAL.info("活树苗：{} 无法虚拟种植（{}）{}，已拒绝并不扣种子",
+        ModLog.GENERAL.debug("活树苗：{} 无法虚拟种植（{}）{}，已拒绝并不扣种子",
             key.seed(), rejection, reason == null ? "" : "，中止：" + reason);
         return new Trial(false, true, rejection, null, false);
     }

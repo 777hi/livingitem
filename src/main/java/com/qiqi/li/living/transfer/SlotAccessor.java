@@ -2,7 +2,8 @@ package com.qiqi.li.living.transfer;
 
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
-import com.mojang.logging.LogUtils;
+import com.qiqi.li.logging.ModLog;
+import com.qiqi.li.living.util.FailureThrottle;
 
 /**
  * 槽位访问器 —— 统一抽象不同存储后端的读写操作。
@@ -23,7 +24,7 @@ import com.mojang.logging.LogUtils;
  */
 public interface SlotAccessor {
 
-    Logger ROLLBACK_LOGGER = LogUtils.getLogger();
+    Logger ROLLBACK_LOGGER = ModLog.CONTAINER;
 
     /**
      * 从槽位提取物品。
@@ -167,15 +168,21 @@ public interface SlotAccessor {
         int actualInserted = remainingBefore - remainingAfter;
         // 目标契约的权威事实是传入栈被改成余量；返回值只作违约诊断，不能拿谎报量扣源。
         if (reportedInserted != actualInserted) {
-            ROLLBACK_LOGGER.warn("SlotAccessor insert report mismatch: reported={} actual={} (source={}, target={}, item={})",
-                reportedInserted, actualInserted, source.getClass().getSimpleName(), target.getClass().getSimpleName(),
-                extracted.getItem());
+            String sourceName = source.unwrap().getClass().getSimpleName();
+            String targetName = target.unwrap().getClass().getSimpleName();
+            FailureThrottle.warn("warn.slot_accessor:" + sourceName + ">" + targetName + ":"
+                    + extracted.getItem() + ":report_mismatch",
+                "SlotAccessor insert report mismatch: reported={} actual={} (source={}, target={}, item={})",
+                reportedInserted, actualInserted, sourceName, targetName, extracted.getItem());
         }
         int inserted = actualInserted;
         if (inserted <= 0) {
-            ROLLBACK_LOGGER.warn("SlotAccessor rollback: insert returned {} after simulateInsert said {} (source={}, target={}, item={})",
-                reportedInserted, canAccept, source.getClass().getSimpleName(), target.getClass().getSimpleName(),
-                extracted.getItem());
+            String sourceName = source.unwrap().getClass().getSimpleName();
+            String targetName = target.unwrap().getClass().getSimpleName();
+            FailureThrottle.warn("warn.slot_accessor:" + sourceName + ">" + targetName + ":"
+                    + extracted.getItem() + ":rollback_zero",
+                "SlotAccessor rollback: insert returned {} after simulateInsert said {} (source={}, target={}, item={})",
+                reportedInserted, canAccept, sourceName, targetName, extracted.getItem());
             source.rollback(extracted.copyWithCount(before));
             return 0;
         }
@@ -183,9 +190,12 @@ public interface SlotAccessor {
         int remainderCount = remainingAfter;
         if (remainderCount > 0) {
             ItemStack leftover = extracted.copyWithCount(remainderCount);
-            ROLLBACK_LOGGER.warn("SlotAccessor rollback: partial insert simulated={} actual={} leftover={} (source={}, target={}, item={})",
-                canAccept, reportedInserted, remainderCount, source.getClass().getSimpleName(), target.getClass().getSimpleName(),
-                extracted.getItem());
+            String sourceName = source.unwrap().getClass().getSimpleName();
+            String targetName = target.unwrap().getClass().getSimpleName();
+            FailureThrottle.warn("warn.slot_accessor:" + sourceName + ">" + targetName + ":"
+                    + extracted.getItem() + ":rollback_partial",
+                "SlotAccessor rollback: partial insert simulated={} actual={} leftover={} (source={}, target={}, item={})",
+                canAccept, reportedInserted, remainderCount, sourceName, targetName, extracted.getItem());
             source.rollback(leftover);
         }
 

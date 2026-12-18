@@ -354,6 +354,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── MenuActionAccessTest.java  # 菜单动作访问边界；真实物品存取结果不替代状态授权。
 │   │   └── TillToFarmlandCompatTest.java  # 活锄头跨模组兼容回归守卫 —— 规则层（客户端拦截）+ 处理器层（服务端写入）两层。
 │   ├── perf/
+│   │   ├── PerfMetricsReportTest.java  # 性能报告新增读数回归：tick 总账 / 顶层阶段 / 最慢容器 / 功能耗时 / reset 清零。
 │   │   ├── PerfMetricsTntTest.java  # ⚠️ 源码无类注释
 │   │   └── PerfMetricsTransferTest.java  # 传输读数回归：单轮最大批数 / 触顶轮数 / 原因 tag 聚合与 reset 清零（living-hopper-tech.md §3.4）。
 │   ├── runtime/

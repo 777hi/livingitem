@@ -268,9 +268,9 @@ public class LivingButton extends SpriteIconButton.CenteredIcon {
                     packet = new LivingTagPacket(livingButton.menu.containerId, null, 0);
                 }
                 PacketDistributor.sendToServer(packet);
-                LOGGER.info("发送 living tag 数据包，物品: {}", carriedItem.getItem().getName(carriedItem).getString());
+                LOGGER.debug("发送 living tag 数据包，物品: {}", carriedItem.getItem().getName(carriedItem).getString());
             } else {
-                LOGGER.info("没有拿着任何物品");
+                LOGGER.debug("没有拿着任何物品");
             }
         } else {
             throw new IllegalStateException("LivingButton::onPress called with non LivingButton argument");

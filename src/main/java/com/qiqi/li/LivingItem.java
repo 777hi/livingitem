@@ -366,9 +366,13 @@ public class LivingItem {
 
     @SubscribeEvent
     public void onServerTick(ServerTickEvent.Pre event) {
+        long tickStartNanos = System.nanoTime();
         var server = event.getServer();
+
+        long phaseStartNanos = System.nanoTime();
         com.qiqi.li.living.domain.sapling.LivingSaplingFunction.beginTick();
         com.qiqi.li.living.domain.sapling.LivingSaplingFunction.drainSamples(server);
+        PerfMetrics.recordTickPhase("sapling", System.nanoTime() - phaseStartNanos);
 
         // 跨维度登记表清零（⚠️ 必须在这里、玩家循环【之前】——两张登记表都是全服一张
         // （PLAYER 宿主的上报就来自下面的玩家循环），而它们的 flush 是逐维度调用的；
@@ -378,6 +382,7 @@ public class LivingItem {
         com.qiqi.li.living.domain.beacon.BeaconEntityHostSync.beginTick();
         com.qiqi.li.living.domain.tools.LivingToolHostSync.beginTick();
 
+        phaseStartNanos = System.nanoTime();
         for (var player : server.getPlayerList().getPlayers()) {
             try {
                 ContainerLivingItemHandler.processContainer(player.getInventory(), player.level());
@@ -385,17 +390,29 @@ public class LivingItem {
                 FailureThrottle.report("player_" + player.getUUID(), e);
             }
         }
+        PerfMetrics.recordTickPhase("players", System.nanoTime() - phaseStartNanos);
 
         reusableHandlerMap.clear();
         reusableKeySet.clear();
 
+        long blockNanos = 0;
+        long entityNanos = 0;
+        long hostFlushNanos = 0;
+        int cacheSize = 0;
         for (var level : server.getAllLevels()) {
+            long blockStartNanos = System.nanoTime();
             if (!GameplayConfig.scanBlockContainers()) {
                 OnDemandBlockContainers.getInstance().tick(level, reusableHandlerMap, reusableKeySet);
             } else {
                 processLevelContainers(level);
             }
+            long blockEndNanos = System.nanoTime();
+            blockNanos += blockEndNanos - blockStartNanos;
+
             processEntityContainers(level);
+            long entityEndNanos = System.nanoTime();
+            entityNanos += entityEndNanos - blockEndNanos;
+
             // K2：必须在容器处理【之后】flush，才能收齐本 tick 的登记
             LivingToolHostSync.flush(level);
             // 活信标：箱子宿主开盖（20 tick 重发）+ 近处位置同步（K2 同款模式）
@@ -406,29 +423,54 @@ public class LivingItem {
             com.qiqi.li.living.domain.beacon.BeaconEntityHostSync.flush(level);
             // 联机可见性（最小版）：把各玩家背包里的无记忆活工具广播给附近客户端
             com.qiqi.li.living.domain.tools.LivingToolPlayerSync.flush(level);
+            hostFlushNanos += System.nanoTime() - entityEndNanos;
+
+            cacheSize += ContainerChunkCache.getInstance().getCacheSize(level.dimension());
         }
+        PerfMetrics.recordTickPhase("blockScan", blockNanos);
+        PerfMetrics.recordTickPhase("entity", entityNanos);
+        PerfMetrics.recordTickPhase("hostFlush", hostFlushNanos);
+        PerfMetrics.updateCacheSize(cacheSize);
 
         // R-06（2026-11-01）：回收「不再被 tick 看到」的容器 —— 区块卸载 / 玩家下线 / 实体消失 /
         // 物品销毁 / 掉落物被拾取 / 非玩家移除，六种成因都收敛为「这个键没再出现」，
         // 一个判据覆盖全部（内部按 5 分钟阈值 + 1 分钟节拍门控，不在热路径上全表扫）。
+        phaseStartNanos = System.nanoTime();
         ContainerLivingItemHandler.sweepUnseenContainers();
+        PerfMetrics.recordTickPhase("sweep", System.nanoTime() - phaseStartNanos);
 
         // 运行时数据下发（档 2：缓存在 L2 只攒脏，发包归 L4 本调用）——
         // 必须在【所有】容器处理之后，才能收齐本 tick 各容器的登记。
+        phaseStartNanos = System.nanoTime();
         LivingItemRuntimeSync.flush(server.getPlayerList().getPlayers(), this::runtimeContainerPositions);
+        PerfMetrics.recordTickPhase("runtimeSync", System.nanoTime() - phaseStartNanos);
 
         // 待炸账本：按区块分帧推进爆炸破坏（已加载的按预算处理，未加载的等自然加载）
+        phaseStartNanos = System.nanoTime();
         ExplosionLedger.flushAll(server);
-
-        // TNT 可能在容器已消耗后继续兑现；无容器 tick 时也要让 60 秒聚合报告落盘。
-        if (PerfMetrics.hasSuperExplosionData() && PerfMetrics.shouldReport()) {
-            PerfMetrics.printReport();
-        }
+        PerfMetrics.recordTickPhase("explosion", System.nanoTime() - phaseStartNanos);
 
         // 末影频道脏通道下发（2026-10-08 计划 ⑤）—— 原在 ContainerLivingItemHandler 的
         // 「每容器阶段 3」，现移到 L4 每 tick 收口：flushDirtyChannels 幂等（空则立即返回、
         // 刷完清空脏集），且不再随容器数量重复调用。
+        phaseStartNanos = System.nanoTime();
         EnderChannelRegistry.getInstance().flushDirtyChannels();
+        PerfMetrics.recordTickPhase("enderFlush", System.nanoTime() - phaseStartNanos);
+
+        long serverMaxTickNanos = 0;
+        long[] tickTimes = server.getTickTimesNanos();
+        if (tickTimes != null) {
+            for (long t : tickTimes) {
+                if (t > serverMaxTickNanos) serverMaxTickNanos = t;
+            }
+        }
+        PerfMetrics.recordServerTick(System.nanoTime() - tickStartNanos,
+            server.getAverageTickTimeNanos(), serverMaxTickNanos);
+
+        // 60 秒聚合报告统一在处理器末尾落盘（无容器可 tick 时也会出）；窗口收口在 tick 边界。
+        if (PerfMetrics.shouldReport()) {
+            PerfMetrics.printReport();
+        }
     }
 
     /**
@@ -651,7 +693,6 @@ public class LivingItem {
         }
 
         long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000;
-        PerfMetrics.updateCacheSize(cache.getCacheSize(level.dimension()));
         if (elapsedMs > 50) {
             ModLog.PERF.warn("processLevelContainers dim={} chunks={} containers={} elapsed={}ms removed={}",
                 level.dimension(), chunkSet.size(), processedCount, elapsedMs, toRemove.size());
@@ -842,7 +883,6 @@ public class LivingItem {
     public void onServerStarting(ServerStartingEvent event) {
         EnderChannelRegistry.getInstance()
             .setServer(event.getServer());
-        LOGGER.info("HELLO from server starting");
     }
 
     /**
