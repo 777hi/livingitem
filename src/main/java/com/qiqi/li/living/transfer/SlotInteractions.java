@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import javax.annotation.Nullable;
+
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerContext;
 import net.minecraft.core.BlockPos;
@@ -20,10 +22,10 @@ import net.neoforged.neoforge.items.IItemHandler;
  * <table>
  *   <tr><th>场景</th><th>入口</th><th>货物已知？</th></tr>
  *   <tr><td>容器内 / 跨容器推送 / 邻居间直传</td>
- *       <td>{@link #tryInteract(SlotAccessor, ItemStack, ItemStack, Level)}</td>
+ *       <td>{@link #tryInteract(SlotAccessor, ItemStack, ItemStack, Level, BlockPos)}</td>
  *       <td>是（源槽或模拟提取结果）</td></tr>
  *   <tr><td>跨容器拉取（源在邻居容器）</td>
- *       <td>{@link #tryInteractFromNeighbor(IItemHandler, BlockPos, ItemStack, Level, FilterData)}</td>
+ *       <td>{@link #tryInteractFromNeighbor(IItemHandler, BlockPos, ItemStack, Level, FilterData, BlockPos)}</td>
  *       <td>否（需遍历邻居槽位找匹配的货物）</td></tr>
  * </table>
  *
@@ -125,11 +127,15 @@ public final class SlotInteractions {
      * @param source 源槽 Accessor（承载模拟优先协议；过滤器已在其内部生效）
      * @param cargo  源槽货物（真实槽位物品，用于 matches 筛选）
      * @param target 目标槽物品（BE 容器实时引用，交互就地修改）
+     * @param origin 掉落掷骰原点（{@code ContainerContext#lootOrigin()}）；{@code null} = 无从确定
+     *               ⇒ 不进入任何交互（不扣货、不设冷却），⚠️ 不得回落 {@code BlockPos.ZERO}
      */
-    public static boolean tryInteract(SlotAccessor source, ItemStack cargo, ItemStack target, Level level) {
+    public static boolean tryInteract(SlotAccessor source, ItemStack cargo, ItemStack target, Level level,
+                                      @Nullable BlockPos origin) {
         if (source == null || cargo.isEmpty() || target.isEmpty()) return false;
         if (!isEligibleCargo(cargo)) return false;   // 活物品不作货物（隔离规则，唯一定义点）
         if (!(level instanceof ServerLevel serverLevel)) return false;
+        if (origin == null) return false;
 
         for (SlotInteraction interaction : INTERACTIONS) {
             if (!interaction.matches(cargo, target)) continue;
@@ -137,7 +143,7 @@ public final class SlotInteractions {
             // 模拟优先：先试算，交互生效才真扣（源不足/被过滤 → 空栈 → 交给下一条）
             ItemStack simulated = source.simulateExtract(amount);
             if (simulated.isEmpty()) continue;
-            if (interaction.interact(simulated, target, serverLevel)) {
+            if (interaction.interact(simulated, target, serverLevel, origin)) {
                 source.extract(amount, null);
                 return true;
             }
@@ -155,11 +161,15 @@ public final class SlotInteractions {
      * ——施肥属传输语义，受漏斗自己的货物规则约束（2026-09-15 用户定案）。</p>
      *
      * @param filter 邻居槽 Accessor 的过滤数据（漏斗黑白名单，在源侧生效）
+     * @param origin 掉落掷骰原点（目标所在容器的 {@code lootOrigin()}）；{@code null} = 无从确定
+     *               ⇒ 不进入任何交互（不扣货、不设冷却）
      */
     public static boolean tryInteractFromNeighbor(IItemHandler neighborHandler, BlockPos neighborPos,
-                                                  ItemStack target, Level level, FilterData filter) {
+                                                  ItemStack target, Level level, FilterData filter,
+                                                  @Nullable BlockPos origin) {
         if (target.isEmpty()) return false;
         if (!(level instanceof ServerLevel)) return false;
+        if (origin == null) return false;
 
         Container container = ContainerContext.getContainer(level, neighborPos);
         for (int i = 0; i < neighborHandler.getSlots(); i++) {
@@ -167,7 +177,7 @@ public final class SlotInteractions {
             if (cargo.isEmpty() || !canInteract(cargo, target)) continue;
             if (container != null && !container.canTakeItem(container, i, cargo)) continue;
             SlotAccessor source = SlotAccessorFactory.createForNeighbor(neighborHandler, i, filter, level, neighborPos);
-            if (tryInteract(source, cargo, target, level)) return true;
+            if (tryInteract(source, cargo, target, level, origin)) return true;
         }
         return false;
     }

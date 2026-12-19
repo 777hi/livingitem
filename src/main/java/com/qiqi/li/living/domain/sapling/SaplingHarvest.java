@@ -15,9 +15,10 @@ import net.minecraft.world.level.block.state.BlockState;
 final class SaplingHarvest {
     private SaplingHarvest() {}
 
-    static List<SaplingPlant.Portion> roll(ServerLevel level, Item seed, SaplingSamples.Sample sample) {
+    /** @param origin 掉落掷骰原点（已加载坐标，来自容器 {@code lootOrigin()}）；⚠️ 不得传 {@code BlockPos.ZERO} */
+    static List<SaplingPlant.Portion> roll(ServerLevel level, Item seed, SaplingSamples.Sample sample, BlockPos origin) {
         return roll(seed, sample, level.random, state -> {
-            List<ItemStack> loot = Block.getDrops(state, level, BlockPos.ZERO, null);
+            List<ItemStack> loot = Block.getDrops(state, level, origin, null);
             List<ItemStack> selected = loot.stream().filter(stack -> !stack.isEmpty()).toList();
             if (selected.isEmpty()) selected = List.of(new ItemStack(state.getBlock().asItem()));
             return selected.stream().filter(stack -> !stack.isEmpty() && stack.isItemEnabled(level.enabledFeatures())).toList();

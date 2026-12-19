@@ -223,8 +223,8 @@ public class LivingEnderChestAccessor implements SlotAccessor {
             ItemStack slotStack = cachedInvWrapper.getStackInSlot(i);
             if (slotStack.isEmpty()) continue;
             // ⚠️ 活物品隔离终检（2026-10-27 审查 P1a）：原版末影箱 GUI 不受限，活物品
-            //    可被玩家放进去；末影箱内容是「货物、不开机」的存放处（§15 定案）——
-            //    直连提取曾照搬 ⇒ 拉取漏斗把它搬进任意容器并就地激活。跳过扫下一槽。
+            //    可被玩家放进去；直连提取曾照搬 ⇒ 拉取漏斗把它搬进任意容器并就地激活。
+            //    跳过扫下一槽。
             if (LivingItemManager.isLivingItem(slotStack)) continue;
 
             int toExtract = Math.min(amount, slotStack.getCount());

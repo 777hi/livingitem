@@ -2014,10 +2014,14 @@ SlotInteractions.java
 SlotInteractions.register(new FarmlandBonemealInteraction());   // 骨粉 → 活耕地 = 施肥
 
 // 两个分发入口 —— 三处传输分支只调这两个，与具体交互无关
-SlotInteractions.canInteract(cargo, targetStack);                                     // 廉价筛选（纯谓词）
-SlotInteractions.tryInteract(sourceAccessor, cargo, targetStack, level);              // 货物已知
-SlotInteractions.tryInteractFromNeighbor(handler, pos, targetStack, level, filter);   // 拉取方向
+SlotInteractions.canInteract(cargo, targetStack);                                                  // 廉价筛选（纯谓词）
+SlotInteractions.tryInteract(sourceAccessor, cargo, targetStack, level, origin);                  // 货物已知
+SlotInteractions.tryInteractFromNeighbor(handler, pos, targetStack, level, filter, origin);       // 拉取方向
 ```
+
+`origin`（`BlockPos`，已加载的掉落掷骰原点）由调用方从 `ContainerContext.lootOrigin()` 取
+（推送方向取目标邻居坐标）；`origin == null` 两个入口都直接返回 false。`SlotInteraction.interact`
+接收同一 origin 并原样传给 `Block.getDrops`（⚠️ 不得回落 `BlockPos.ZERO`，见性能排查 §1.1）。
 
 | 维度 | 说明 |
 |------|------|

@@ -145,7 +145,7 @@ class SaplingDeclaredProfileTest {
         var hopper = new SaplingFertilizeInteraction();
         var powder = new ItemStack(Items.BONE_MEAL, 2);
         assertFalse(hopper.matches(powder, base));
-        assertFalse(hopper.interact(powder, base, level));
+        assertFalse(hopper.interact(powder, base, level, new net.minecraft.core.BlockPos(1, 64, 1)));
         assertEquals(2, powder.getCount());
         assertEquals(plant, LivingSaplingFunction.plant(base));
         assertTrue(SaplingProfiles.canUseBoneMeal(Items.BAMBOO));

@@ -26,11 +26,28 @@ import net.minecraft.core.BlockPos;
  */
 public record HostRef(Kind kind, @Nullable BlockPos pos, @Nullable UUID entityId, int hostSlot) {
 
+    /**
+     * 末影箱内活背包的宿主槽位编码起点（100 起，与物品栏槽位 0..35 隔离）。
+     *
+     * <p>⚠️ 末影箱与玩家物品栏同报 {@code PLAYER} 宿主；若都用原始槽位号，物品栏第 3 格背包与
+     * 末影箱第 3 格背包会撞成同一个 K2 键（{@code PLAYER:uuid:3}）⇒ 后写覆盖先写，客户端少算一把。</p>
+     */
+    public static final int ENDER_CHEST_HOST_SLOT_BASE = 100;
+
+    /** 末影箱第 {@code slot} 格里的活背包 → 宿主槽位编码（恒 ≥ 0，客户端按「背包只取最高」分层）。 */
+    public static int enderChestHostSlot(int slot) {
+        return ENDER_CHEST_HOST_SLOT_BASE + slot;
+    }
+
     /** 宿主种类 —— 决定渲染方怎么把它变成世界坐标。 */
     public enum Kind {
         /** 方块容器（箱子 / 桶 / 大箱半格…）。{@code pos} 有效。 */
         BLOCK,
-        /** 玩家宿主（玩家背包 / 物品形态容器背在玩家身上）。{@code entityId} 是玩家 UUID。 */
+        /** 玩家宿主（玩家物品栏 / 物品形态容器背在玩家身上 / 末影箱）。{@code entityId} 是玩家 UUID。
+         *  {@code hostSlot = -1} = 末影箱直存内容（或玩家自身直接内容，不上报 K2）；
+         *  {@code hostSlot in [0, 35]} = 物品形态活背包住在玩家物品栏第 N 格；
+         *  {@code hostSlot >= ENDER_CHEST_HOST_SLOT_BASE} = 活背包住在末影箱第 (hostSlot - BASE) 格
+         *  （偏移编码，见 {@link #enderChestHostSlot(int)}）。 */
         PLAYER,
         /** 实体宿主（船 / 矿车 / 掉落物 / 物品形态容器在实体容器里）。{@code entityId} 是实体 UUID。 */
         ENTITY

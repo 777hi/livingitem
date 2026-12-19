@@ -20,6 +20,8 @@ import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.container.ContainerContext;
 import com.qiqi.li.living.container.ContainerLivingItemHandler;
 import com.qiqi.li.living.container.ContainerUuids;
+import com.qiqi.li.living.container.EnderChestContainerContext;
+import com.qiqi.li.living.container.HostRef;
 import com.qiqi.li.living.container.ItemFormContainerContext;
 import com.qiqi.li.living.container.ItemFormContainers;
 import com.qiqi.li.living.container.TickContext;
@@ -163,8 +165,14 @@ public final class LivingBackpackFunction implements LivingItemFunction {
             // （目前只有活 TNT 的爆炸点用它；工具/水车/信标若直接用会变成加强玩法）
             // hostSlot：本背包在宿主容器的第几格 —— 同一宿主放两个背包时，渲染上报靠它区分
             // （只按宿主做键会后写覆盖先写，见 ContainerContext#getHostSlot）。
+            // 掉落原点：取宿主容器的 lootOrigin（与宿主锚点分开 —— 锚点是宿主身份，原点取方块坐标）
+            // 末影箱里的背包：宿主槽位偏移编码，避免与物品栏同槽位在 K2 PLAYER 宿主键上相撞
+            int hostSlot = container instanceof EnderChestContainerContext
+                ? HostRef.enderChestHostSlot(entry.slotIndex())
+                : entry.slotIndex();
             ItemFormContainerContext inner = new ItemFormContainerContext(
-                handler, uuid, level, source.columns(stack), container.getAnchor(), entry.slotIndex());
+                handler, uuid, level, source.columns(stack), container.getAnchor(), hostSlot,
+                container.lootOrigin());
             // 物品形态没有世界位置：按 UUID 登记本 tick 的活视图，供跨容器「按 UUID 寻址」
             // （活末影箱路由的提取端；见 ItemFormLiveViews 的边界说明）
             com.qiqi.li.living.container.ItemFormLiveViews.register(uuid, handler, level);

@@ -2,6 +2,7 @@ package com.qiqi.li.living.domain.tools;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import com.qiqi.li.living.config.GameplayConfig;
 import com.qiqi.li.living.container.ContainerAnchor;
+import com.qiqi.li.living.container.EnderChestContainerContext;
 import com.qiqi.li.living.container.EntityContainerContext;
 import com.qiqi.li.living.container.HostRef;
 import com.qiqi.li.living.container.ItemFormContainerContext;
@@ -192,6 +194,48 @@ class LivingToolHostBlockTest {
         assertEquals(HostRef.Kind.ENTITY, host.kind(), "实体容器走 ENTITY 宿主引用");
         assertEquals(uuid, host.entityId());
         assertEquals(-1, host.hostSlot(), "实体容器没有宿主槽位概念，恒 -1");
+    }
+
+    @Test
+    @DisplayName("K2 上报宿主引用：末影箱 = ofPlayer(主人 UUID, -1)（2026-12-20 末影箱按随身看）")
+    void hostRefOfContext_enderChest() throws ReflectiveOperationException {
+        Player player = mock(Player.class);
+        UUID uuid = UUID.randomUUID();
+        when(player.getUUID()).thenReturn(uuid);
+        when(player.getStringUUID()).thenReturn(uuid.toString());
+        var ctor = EnderChestContainerContext.class.getDeclaredConstructor(
+            net.neoforged.neoforge.items.IItemHandler.class, Player.class,
+            net.minecraft.world.level.Level.class);
+        ctor.setAccessible(true);
+        EnderChestContainerContext ctx = ctor.newInstance(handler, player, mock(ServerLevel.class));
+
+        HostRef host = LivingToolFunction.hostRefOfContext(ctx);
+        assertEquals(HostRef.Kind.PLAYER, host.kind(), "末影箱客户端读不到内容 ⇒ 按玩家宿主上报 K2");
+        assertEquals(uuid, host.entityId(), "PLAYER 宿主的 UUID 存在 entityId 字段");
+        assertEquals(-1, host.hostSlot(), "末影箱直存内容 hostSlot=-1（客户端据此归入顶层相加层）");
+    }
+
+    @Test
+    @DisplayName("K2 宿主引用：末影箱内的活背包槽位偏移编码，不与物品栏同槽位背包撞键")
+    void hostRefOfContext_enderChestInnerBackpack_doesNotCollideWithInventorySlot() {
+        Player player = mock(Player.class);
+        UUID uuid = UUID.randomUUID();
+        when(player.getUUID()).thenReturn(uuid);
+        ItemFormContainerContext inInventory = new ItemFormContainerContext(
+            handler, UUID.randomUUID(), null, 9, new ContainerAnchor.AtPlayer(player), 3);
+        ItemFormContainerContext inEnderChest = new ItemFormContainerContext(
+            handler, UUID.randomUUID(), null, 9, new ContainerAnchor.AtPlayer(player),
+            HostRef.enderChestHostSlot(3));
+
+        HostRef invHost = LivingToolFunction.hostRefOfContext(inInventory);
+        HostRef enderHost = LivingToolFunction.hostRefOfContext(inEnderChest);
+
+        assertEquals(HostRef.Kind.PLAYER, invHost.kind());
+        assertEquals(HostRef.Kind.PLAYER, enderHost.kind());
+        assertEquals(3, invHost.hostSlot());
+        assertEquals(HostRef.enderChestHostSlot(3), enderHost.hostSlot());
+        assertNotEquals(invHost, enderHost, "同一玩家同一槽号：物品栏背包与末影箱背包必须是两个 K2 键");
+        assertNotEquals(invHost.renderKey(), enderHost.renderKey());
     }
 
     @Test

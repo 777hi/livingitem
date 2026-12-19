@@ -147,11 +147,12 @@ class SaplingPlantTest {
         var sample = new SaplingSamples.Sample(1, Map.of(state, 1L));
         var level = mock(net.minecraft.server.level.ServerLevel.class);
         when(level.enabledFeatures()).thenReturn(net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS);
+        var origin = new net.minecraft.core.BlockPos(4, 64, -2);
         try (var loot = mockStatic(net.minecraft.world.level.block.Block.class)) {
-            loot.when(() -> net.minecraft.world.level.block.Block.getDrops(state, level, net.minecraft.core.BlockPos.ZERO, null))
+            loot.when(() -> net.minecraft.world.level.block.Block.getDrops(state, level, origin, null))
                 .thenReturn(List.of(new ItemStack(Items.CHORUS_FRUIT)), List.of());
-            var fruit = SaplingHarvest.roll(level, Items.CHORUS_FLOWER, sample);
-            var stem = SaplingHarvest.roll(level, Items.CHORUS_FLOWER, sample);
+            var fruit = SaplingHarvest.roll(level, Items.CHORUS_FLOWER, sample, origin);
+            var stem = SaplingHarvest.roll(level, Items.CHORUS_FLOWER, sample, origin);
             assertEquals(1, fruit.size());
             assertTrue(fruit.getFirst().prototype().is(Items.CHORUS_FRUIT));
             assertEquals(1, stem.size());

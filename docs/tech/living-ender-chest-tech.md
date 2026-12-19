@@ -74,7 +74,7 @@
   - [14.5 过滤规则](#145-过滤规则)
   - [14.6 Tooltip 与同步](#146-tooltip-与同步)
   - [14.7 数据持久化](#147-数据持久化)
-- [15. 容器宿主口径：存放处（2026-10-27 定案，`D-container-18`）](#15-容器宿主口径存放处2026-10-27-定案d-container-18)
+- [15. 容器宿主口径：取玩家所在位置（2026-12-20 改口径）](#15-容器宿主口径取玩家所在位置2026-12-20-改口径)
 
 ---
 
@@ -1293,30 +1293,31 @@ v11 及之前 `clear()` / `removeChannel()` 全项目零调用者，缓存只增
 - [ ] 解绑后 EnderChannelData 为 EMPTY，不残留旧数据
 ---
 
-## 15. 容器宿主口径：存放处（2026-10-27 定案，`D-container-18`）
+## 15. 容器宿主口径：取玩家所在位置（2026-12-20 改口径）
 
-**末影箱内容 = 存放处中的货物，不算随身；依赖锚点的功能按下表受限，不代表全部停止 tick。**
+**末影箱里的所有活物品取玩家所在位置。** `EnderChestContainerContext#getAnchor()` 返回
+`AtPlayer(主人)`（回归：`EnderChestContextTest`；信标分派由
+`BeaconHostDispatchTest#enderChestContent_usesOwnerPlayerHost` 守住）。
 
-`EnderChestContainerContext#getAnchor()` 显式覆写为 `null`（回归：`EnderChestContextTest`；
-信标分派另由 `BeaconHostDispatchTest#enderChestContent_noHostEvenWithSwitchOn` 守住）。
-在此之前它**从未拍板过**：默认实现经 `getOwnerPlayer()` 退化成 `AtPlayer`，
-喂给了四个功能 —— 2026-10-27 全项目审查时发现其中两个是 bug 温床：
+| 功能 | 现行行为 |
+|---|---|
+| **活工具主动模式 / 射线微调** | origin = 玩家眼睛（`AtPlayer`）⇒ 开机并微调，与玩家物品栏同路 |
+| **活工具辅助模式（被动）** | 末影箱按玩家随身背包看（2026-12-20）：直存活工具按玩家宿主上报 K2（`HostRef.ofPlayer(主人 UUID, -1)`），服务端 `CarriedLivingItems` 同步扫末影箱并支持写回 ⇒ 两端同源。直存工具与物品栏顶层同权（相加层）；箱内活背包内容仍只取最高（与物品栏里的活背包同口径），写回走背包 handler |
+| **活TNT** | 锚点 = 玩家 ⇒ 在主人在处引爆（引信与熄灭规则见 [living-tnt-tech](living-tnt-tech.md) §4.1） |
+| **活信标** | 玩家宿主：从玩家处开光、施 buff，与信标在玩家物品栏同路 |
+| **掉落掷骰（活耕地 / 活树苗 / 活背包内容）** | `lootOrigin()` = 主人所在方块（见 [性能日志排查](../buffer/2026-12-20-性能日志排查.md) §1.1） |
+| **活末影箱本体** | 路由功能不受影响：走 `getOwnerPlayer()`，不走锚点 |
 
-| 功能 | 退化 AtPlayer 时的（错误）行为 | 定案后 |
-|---|---|---|
-| **背包里的活工具（K2 上报）** | 被当「玩家宿主」上报 ⇒ 客户端算进随身辅助、服务端 `CarriedLivingItems` 不展开末影箱 ⇒ **两端速度不同源**，「方块破坏又恢复」仍可达 | 不上报 ⇒ 与「背包在箱子里」同口径 |
-| **活工具主动模式 / 射线微调** | origin = 玩家眼睛，微调生效（注释却写着「锚点是 AtBlock ⇒ 不微调」——判据改动时依据的语义本身与末影箱不一致） | 无锚点 ⇒ 不开机、不微调 |
-| **活TNT** | 炸在玩家脚边 | 无锚点不爆、不消耗 TNT（本域只需知道「不炸」；熄灭机制见 [living-tnt-tech](living-tnt-tech.md) §4.1） |
-| **活信标** | 玩家宿主光束（与「信标在玩家物品栏」同路） | 不开光（与船 / 掉落物同口径） |
+**历史（2026-10-27 → 2026-12-20）**：`D-container-18` 曾把本类锚点显式覆写为 `null`
+（「存放处」），连带口径是末影箱里的活工具不开机、活 TNT 不炸、活信标不开光。当时担心的
+是默认退化成 `AtPlayer` 后，K2 把末影箱里的工具当「玩家宿主」上报 ⇒ 客户端算进随身辅助、
+服务端 `CarriedLivingItems` 不展开末影箱 ⇒ 两端速度不同源（「方块破坏又恢复」路）。
+2026-12-20 用户改口径为「末影箱里的所有活物品取玩家所在位置」，锚点改回 `AtPlayer(主人)`；
+同日进一步拍板「**末影箱彻底按玩家随身背包看待**」，两端已成对补齐：K2 上报按玩家宿主
+（直存 `hostSlot = -1`、箱内活背包 `hostSlot = HostRef.enderChestHostSlot(箱内槽位)` 偏移编码，与物品栏槽位错开防 K2 键相撞），服务端 `CarriedLivingItems`
+扫末影箱直存内容 + 箱内已活化容器一层，写回写末影箱槽位或背包 handler ⇒ **不再存在两端不同源**。
+以后改锚点或改 K2 上报，必须同时检查 `CarriedLivingItems` 与 `LivingToolFunction#hostRefOfContext`。
 
-**为什么不反过来定「随身口袋」**：末影箱内容是**玩家的原版末影箱**
-（`PlayerEnderChestContainer`，按玩家寻址、不在物品栏里），
-服务端「随身展开」（`CarriedLivingItems`）与写回通道
-（`ItemFormContainers.Source#contentHandler(stack)` 纯函数模型）都够不着它，
-要支持就得新造「伪顶层展开 + 按玩家寻址的写回」两套机制 ——
-「放进去 = 收起来」复用现有「存放处」心智，零新机制。
-
-**不受影响**：活末影箱**本体**的路由功能（它走 `getOwnerPlayer()`，不走锚点）；
-信标在**玩家物品栏**里的玩家宿主光束（那是 `SimpleContainerContext`，不是本类）。
-无锚点只限制相应功能的出口，其他容器 tick 不由此一并停止；TNT 锚点口径见
-[living-tnt-tech.md](living-tnt-tech.md) §4.1。
+**不受影响**：信标在**玩家物品栏**里的玩家宿主光束（那是 `SimpleContainerContext`，不是本类）；
+活末影箱**本体**的路由功能（走 `getOwnerPlayer()`）；末影箱方块本身仍不 tick / 不开盖 / 不发光
+（世界扫描发现不了它，内容由 `processEnderChest` 按玩家锚定容器 tick）。

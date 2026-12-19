@@ -96,8 +96,9 @@ public final class TransferPipeline {
         // canInteract 廉价筛选在前：绝大多数组合不匹配 → 连 Accessor 都不额外分配。
         // 交互不生效（含 equals 零空转）→ 不扣货不设冷却，继续走下方通用路径。
         ItemStack targetStack = ctx.getItem(targetSlot);
+        // 掉落原点取本容器 lootOrigin（传给交互内的战利品掷骰）
         if (SlotInteractions.canInteract(sourceStack, targetStack)
-            && SlotInteractions.tryInteract(source, sourceStack, targetStack, level)) {
+            && SlotInteractions.tryInteract(source, sourceStack, targetStack, level, ctx.lootOrigin())) {
             ctx.syncSlotToClients(targetSlot, targetStack);
             ctx.syncSlotToClients(sourceSlot, sourceStack);
             return TransferOutcome.terminal(Reason.INTERACT);   // 一次交互 = 一次传输，本轮到此为止

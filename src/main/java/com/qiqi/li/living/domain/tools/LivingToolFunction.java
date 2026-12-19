@@ -22,6 +22,7 @@ import com.qiqi.li.living.components.OwnerNameResolver;
 import com.qiqi.li.living.config.GameplayConfig;
 import com.qiqi.li.living.container.ContainerAnchor;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.EnderChestContainerContext;
 import com.qiqi.li.living.container.ItemEntityContainerContext;
 import com.qiqi.li.living.container.SimpleContainerContext;
 import com.qiqi.li.living.container.TickContext;
@@ -165,9 +166,8 @@ public class LivingToolFunction implements LivingItemFunction {
             //    · 物品形态容器背在身上：hostAnchor = AtPlayer ⇒ 微调 ✓
             //      （原来这里判 `instanceof SimpleContainerContext && getInventory() != null`，
             //       而物品形态的 inventory 恒 null ⇒ 背包里的工具永远从眼睛出、不认配置）
-            //    · 末影箱：存放处，无锚点 ⇒ 不微调（工具不是从身体发射的；
-            //      2026-10-27 拍板，见 EnderChestContainerContext#getAnchor ——
-            //      此前默认退化成 AtPlayer，本条与「操作者判据」曾自相矛盾）
+            //    · 末影箱：anchor = AtPlayer（2026-12-20 用户改口径：末影箱里的所有活物品
+            //      取玩家所在位置，见 EnderChestContainerContext#getAnchor）⇒ 微调 ✓
             //    · 方块 / 实体容器 ⇒ 不微调
             //    ⇒ 与 origin 同源（都读 effectiveAnchor），不会出现「起点在胸口、微调按脚下算」。
             Player bearer = effectiveAnchor(context) instanceof ContainerAnchor.AtPlayer at
@@ -369,7 +369,9 @@ public class LivingToolFunction implements LivingItemFunction {
      *   <li><b>物品形态容器</b>（活背包）⇒ 用**宿主锚点**。内容在服务端 SavedData、
      *       客户端读不到 ⇒ 必须下发（TODO 6.1）</li>
      * </ol>
-     * <p>玩家背包 / 掉落物不上报（客户端本来就知道内容）。</p>
+     * <p>玩家背包 / 掉落物不上报（客户端本来就知道内容）。末影箱内容客户端也读不到，
+     * 按<b>玩家宿主</b>上报（{@code hostSlot = -1} 表示末影箱直存内容，与「活背包住在玩家第 N 格」
+     * 的 {@code hostSlot >= 0} 区分 —— 客户端据此把两者分别归入顶层相加 / 背包只取最高）。</p>
      *
      * <p>⚠️ {@code origin} 为 {@code null} 时仍要上报（见调用点注释）：命中布尔给 {@code false}。</p>
      */
@@ -399,6 +401,10 @@ public class LivingToolFunction implements LivingItemFunction {
      *
      * <p>方块容器走自己的位置；实体容器（船 / 矿车 / 生物背包 / 掉落物）宿主就是容器自己 ——
      * 一实体一容器 ⇒ hostSlot 恒 -1 天然唯一；物品形态走借用路径（{@code hostRefOf}）。</p>
+     *
+     * <p>⚠️ 末影箱单独一支：锚点是 {@code AtPlayer(主人)}，内容客户端读不到（同物品形态容器）
+     * ⇒ 按玩家宿主上报且 {@code hostSlot = -1}（末影箱直存内容）。玩家背包不走这一支（客户端
+     * 本来就知道物品栏内容，上报会与客户端本地扫描重复计数）。</p>
      */
     // 包级可见：供单测验「实体容器上报」（LivingToolHostBlockTest）。
     @Nullable
@@ -406,6 +412,10 @@ public class LivingToolFunction implements LivingItemFunction {
         BlockPos hostPos = context.getBlockPos();
         if (hostPos != null) {
             return HostRef.ofBlock(hostPos);
+        }
+        if (context instanceof EnderChestContainerContext
+                && context.getAnchor() instanceof ContainerAnchor.AtPlayer owner) {
+            return HostRef.ofPlayer(owner.player().getUUID(), -1);
         }
         if (context.getAnchor() instanceof ContainerAnchor.AtEntity entityAnchor) {
             return HostRef.ofEntity(entityAnchor.entity().getUUID(), -1);

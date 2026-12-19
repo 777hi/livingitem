@@ -67,6 +67,25 @@ class LivingToolAssistTest {
         assertEquals(7.0F, bonus, 0.0001F);
     }
 
+    @Test
+    @DisplayName("末影箱直存条目与顶层同权相加；箱内活背包（fromContainer=true）仍只取最高")
+    void enderChestDirect_sums_enderChestContainerTakesBest() {
+        ItemStack top3 = new ItemStack(Items.IRON_PICKAXE); top3.setDamageValue(3);
+        ItemStack enderDirect6 = new ItemStack(Items.IRON_SHOVEL); enderDirect6.setDamageValue(6);
+        ItemStack enderPack8 = new ItemStack(Items.DIAMOND_AXE); enderPack8.setDamageValue(8);
+        ItemStack enderPack2 = new ItemStack(Items.DIAMOND_SHOVEL); enderPack2.setDamageValue(2);
+
+        float bonus = LivingToolAssist.assistBonus(List.of(
+            top(top3, 0),
+            new CarriedLivingItems.Carried(enderDirect6, 4, -1, false, true),
+            new CarriedLivingItems.Carried(enderPack8, -1, -1, true),
+            new CarriedLivingItems.Carried(enderPack2, -1, -1, true)),
+            LivingToolAssistTest::speedOf);
+
+        assertEquals(17.0F, bonus, 0.0001F,
+            "末影箱直存 6 相加（同物品栏顶层）+ 顶层 3 + 箱内背包最高 8 = 17（2 不加）");
+    }
+
     /** 两端唯一速度公式（2026-12-19）：只吃工具自身数据 —— 基础速度 + 效率等级²。 */
     @Test
     @DisplayName("assistDigSpeed：基础速度 > 1 才叠加效率；≤ 1 不叠加")

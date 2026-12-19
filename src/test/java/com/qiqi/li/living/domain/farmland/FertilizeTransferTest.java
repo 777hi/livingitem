@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
@@ -35,6 +36,7 @@ import com.qiqi.li.living.api.LivingItemManager;
 class FertilizeTransferTest {
 
     private static final ServerLevel LEVEL = Mockito.mock(ServerLevel.class);
+    private static final BlockPos ORIGIN = new BlockPos(1, 64, 1);
 
     /** 活耕地（带 IS_LIVING + FARMLAND_PLANT 组件） */
     private static ItemStack livingFarmland(int age, int maxAge) {
@@ -51,7 +53,7 @@ class FertilizeTransferTest {
         ItemStack farmland = livingFarmland(3, 7);
         ItemStack bonemeal = new ItemStack(Items.BONE_MEAL, 16);
 
-        boolean ok = LivingFarmlandFunction.tryFertilize(farmland, bonemeal, LEVEL);
+        boolean ok = LivingFarmlandFunction.tryFertilize(farmland, bonemeal, LEVEL, ORIGIN);
 
         assertTrue(ok, "未成熟 → 生长 tick 必定成功");
         assertEquals(4, FarmlandPlantComponent.of(farmland).age());
@@ -68,7 +70,7 @@ class FertilizeTransferTest {
             java.util.List.of(new ItemStack(Items.WHEAT))));
         ItemStack bonemeal = new ItemStack(Items.BONE_MEAL, 16);
 
-        boolean ok = LivingFarmlandFunction.tryFertilize(farmland, bonemeal, LEVEL);
+        boolean ok = LivingFarmlandFunction.tryFertilize(farmland, bonemeal, LEVEL, ORIGIN);
 
         assertFalse(ok, "已冻结待输出 → forceGrowthTick 无变化 → 零空转不消耗");
         assertEquals(16, bonemeal.getCount(), "对着等待输出的耕地不烧骨粉");
@@ -81,7 +83,7 @@ class FertilizeTransferTest {
         ItemStack plainFarmland = new ItemStack(Items.FARMLAND, 1);   // 无 IS_LIVING
         ItemStack bonemeal = new ItemStack(Items.BONE_MEAL, 16);
 
-        assertFalse(LivingFarmlandFunction.tryFertilize(plainFarmland, bonemeal, LEVEL));
+        assertFalse(LivingFarmlandFunction.tryFertilize(plainFarmland, bonemeal, LEVEL, ORIGIN));
         assertEquals(16, bonemeal.getCount());
     }
 
@@ -92,7 +94,7 @@ class FertilizeTransferTest {
         LivingItemManager.setLiving(farmland, true);   // 无 FARMLAND_PLANT = 未种植
         ItemStack bonemeal = new ItemStack(Items.BONE_MEAL, 16);
 
-        assertFalse(LivingFarmlandFunction.tryFertilize(farmland, bonemeal, LEVEL));
+        assertFalse(LivingFarmlandFunction.tryFertilize(farmland, bonemeal, LEVEL, ORIGIN));
         assertEquals(16, bonemeal.getCount());
     }
 
@@ -102,7 +104,7 @@ class FertilizeTransferTest {
         ItemStack farmland = livingFarmland(3, 7);
         ItemStack wheat = new ItemStack(Items.WHEAT, 16);
 
-        assertFalse(LivingFarmlandFunction.tryFertilize(farmland, wheat, LEVEL));
+        assertFalse(LivingFarmlandFunction.tryFertilize(farmland, wheat, LEVEL, ORIGIN));
         assertEquals(3, FarmlandPlantComponent.of(farmland).age(), "非骨粉不触发生长");
         assertEquals(16, wheat.getCount());
     }
@@ -116,7 +118,7 @@ class FertilizeTransferTest {
 
         // 本方法只管施肥语义，不做货物准入——漏斗路径的「活物品不作货物」由
         // SlotInteractions.isEligibleCargo 统一执行（SlotInteractionCargoGateTest）
-        assertTrue(LivingFarmlandFunction.tryFertilize(farmland, livingBonemeal, LEVEL));
+        assertTrue(LivingFarmlandFunction.tryFertilize(farmland, livingBonemeal, LEVEL, ORIGIN));
         assertEquals(4, FarmlandPlantComponent.of(farmland).age());
         assertEquals(15, livingBonemeal.getCount());
     }

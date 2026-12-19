@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import javax.annotation.Nullable;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.items.IItemHandler;
 
@@ -44,6 +45,16 @@ public final class ItemFormContainerContext extends SimpleContainerContext {
     private final int hostSlot;
 
     /**
+     * 掉落掷骰原点（构造时定死）：tick 路径传宿主容器的 {@link ContainerContext#lootOrigin()}，
+     * 旧构造器/无宿主路径由 {@link #hostAnchor} 推出。
+     *
+     * <p>⚠️ 不等于 {@link #hostAnchor}：宿主锚点是宿主身份（可能是 null，或与方块坐标无关的
+     * 玩家 / 实体），原点只给战利品掷骰、必须是方块坐标。</p>
+     */
+    @Nullable
+    private final BlockPos lootOrigin;
+
+    /**
      * 宿主锚点 —— 「物品在箱子里，就在箱子那里」。
      *
      * <p>⚠️ 与 {@link #getAnchor()} 分开是刻意的：{@code getAnchor()} 答「这个容器<b>自己</b>
@@ -75,6 +86,18 @@ public final class ItemFormContainerContext extends SimpleContainerContext {
      */
     public ItemFormContainerContext(IItemHandler handler, UUID containerUuid, Level level, int columns,
                                     @Nullable ContainerAnchor hostAnchor, int hostSlot) {
+        this(handler, containerUuid, level, columns, hostAnchor, hostSlot, null);
+    }
+
+    /**
+     * @param lootOrigin 掉落掷骰原点（宿主容器的 {@link ContainerContext#lootOrigin()}）；
+     *                   {@code null} = 回落宿主的 {@link #hostAnchor} 推出（旧调用方）。
+     *                   与 {@code hostAnchor} 分开传：宿主锚点可能为 null（无宿主身份的物品形态上下文），
+     *                   原点并不因此缺失。
+     */
+    public ItemFormContainerContext(IItemHandler handler, UUID containerUuid, Level level, int columns,
+                                    @Nullable ContainerAnchor hostAnchor, int hostSlot,
+                                    @Nullable BlockPos lootOrigin) {
         // 显式键：cuuid_<uuid>，与 ContainerKeys.containerUuidOf 互逆
         super(handler, null, java.util.List.of(), java.util.List.of(), level,
             ContainerKeys.cuuidKey(containerUuid));
@@ -82,11 +105,19 @@ public final class ItemFormContainerContext extends SimpleContainerContext {
         this.columns = columns;
         this.hostAnchor = hostAnchor;
         this.hostSlot = hostSlot;
+        this.lootOrigin = lootOrigin != null ? lootOrigin : ContainerContext.anchorBlockPos(hostAnchor);
     }
 
     @Override
     public int getHostSlot() {
         return hostSlot;
+    }
+
+    /** 掉落掷骰原点 —— 构造时已定死，不再向上解析。 */
+    @Nullable
+    @Override
+    public BlockPos lootOrigin() {
+        return lootOrigin;
     }
 
     /** 内容来源提供的实例列数，选择顺序由共同解析器负责。 */

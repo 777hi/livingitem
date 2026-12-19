@@ -43,9 +43,10 @@ public class BonemealHandler implements InteractionHandler {
         boolean creative = player.isCreative();
 
         // 强制触发一次生长 tick（必定成功的概率判定体）——与容器 tick 概率成功后
-        // 走的是同一段逻辑（LivingFarmlandFunction.forceGrowthTick）
+        // 走的是同一段逻辑（LivingFarmlandFunction.forceGrowthTick）；
+        // 掉落原点取玩家所在方块（玩家在已加载区块内）
         FarmlandPlantComponent updated = LivingFarmlandFunction.forceGrowthTick(plant, cropBlock,
-            (net.minecraft.server.level.ServerLevel) player.level());
+            (net.minecraft.server.level.ServerLevel) player.level(), player.blockPosition());
         if (updated.equals(plant)) return;   // 无实际变化（已冻结的成熟耕地）不消耗骨粉
 
         FarmlandPlantComponent.set(farmland, updated);

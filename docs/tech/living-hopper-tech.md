@@ -298,11 +298,12 @@ TransferPipeline.execute(ctx, level, hostSlot, sourceSlot, targetSlot, ...)
       ├─ [2] 级联防护：transferredTargetSlots 包含 sourceSlot → failed(CASCADE)
       ├─ [3] 空源检查：sourceStack.isEmpty() → failed(EMPTY_SOURCE)
       ├─ [3.5] **槽位交互分发**（注册式，2026-09-15）：
-      │   └─ SlotInteractions.tryInteract(源Accessor, 货物, 目标槽, level)
+      │   └─ SlotInteractions.tryInteract(源Accessor, 货物, 目标槽, level, origin)
       │       ├─ 遍历注册条目：matches(货物, 目标槽) 命中才接管（纯谓词，无副作用）
       │       ├─ 模拟优先：simulateExtract(consumeAmount) 试算 → interact 生效 → extract 真扣
+      │       ├─ origin = 本容器 lootOrigin()（已加载的掷骰原点；null ⇒ 不进入交互）
       │       ├─ 内置条目 FarmlandBonemealInteraction（骨粉 → 活耕地 = 施肥）：
-      │       │   ├─ LivingFarmlandFunction.tryFertilize(耕地, 骨粉, level)
+      │       │   ├─ LivingFarmlandFunction.tryFertilize(耕地, 骨粉, level, origin)
       │       │   │   ├─ forceGrowthTick（未成熟 +1 / 成熟待输出空 → 冻结产出）
       │       │   │   ├─ equals 零空转：耕地无变化 → false 不消耗骨粉（对着已冻结成熟耕地不空转烧粉）
       │       │   │   └─ 有变化 → setFarmlandPlant + 骨粉 shrink(1) → true
@@ -1023,9 +1024,15 @@ ContainerContext 维护一个 Set<Integer> transferredTargetSlots
 
 | 场景 | 入口 | 货物是否已知 |
 |------|------|-------------|
-| 容器内 `TransferPipeline.executeInContainer` | `SlotInteractions.tryInteract(源, 货物, 目标槽, level)` | 是（源槽物品） |
-| 跨容器推送 `tryPushToNeighbor` 槽位循环内嵌（顺带覆盖邻居间直传） | 同上 | 是（模拟提取结果） |
-| 跨容器拉取 `pullFromNeighbor` 前置分支 | `SlotInteractions.tryInteractFromNeighbor(邻居handler, 邻居pos, 目标槽, level, filter)` | 否（遍历邻居槽位找匹配货物） |
+| 容器内 `TransferPipeline.executeInContainer` | `SlotInteractions.tryInteract(源, 货物, 目标槽, level, 本容器 lootOrigin())` | 是（源槽物品） |
+| 跨容器推送 `tryPushToNeighbor` 槽位循环内嵌（顺带覆盖邻居间直传） | 同上，origin = 目标邻居坐标 `neighborPos` | 是（模拟提取结果） |
+| 跨容器拉取 `pullFromNeighbor` 前置分支 | `SlotInteractions.tryInteractFromNeighbor(邻居handler, 邻居pos, 目标槽, level, filter, 本容器 lootOrigin())` | 否（遍历邻居槽位找匹配货物） |
+
+**掉落原点 `origin`（2026-12-20，性能排查 §1.1）**：`SlotInteraction.interact` 末参带
+已加载的掉落掷骰原点（需要 `Block.getDrops` 的实现必须透传，⚠️ 不得回落 `BlockPos.ZERO`——
+会同步加载世界原点区块）。`tryInteract` / `tryInteractFromNeighbor` 收到 `origin == null`
+直接返回 false（不交互、不扣货、不设冷却）。取点口径见 `ContainerContext.lootOrigin()`
+与 living-farmland-tech.md §6.1。
 
 **协议**（三条，实现在 `SlotInteraction` 接口 javadoc）：
 
@@ -1104,7 +1111,7 @@ public class MyInteraction implements SlotInteraction {
     @Override public boolean matches(ItemStack cargo, ItemStack target) {   // 纯谓词
         return cargo.is(Items.WATER_BUCKET) && target.is(Items.FARMLAND) && LivingItemManager.isLivingItem(target);
     }
-    @Override public boolean interact(ItemStack cargo, ItemStack target, ServerLevel level) { ... }  // 只改 target
+    @Override public boolean interact(ItemStack cargo, ItemStack target, ServerLevel level, BlockPos origin) { ... }  // 只改 target；需要掷骰时用 origin
     // 可选：consumeAmount() 默认 1
 }
 SlotInteractions.register(new MyInteraction());   // 内置条目在 SlotInteractions 静态块注册

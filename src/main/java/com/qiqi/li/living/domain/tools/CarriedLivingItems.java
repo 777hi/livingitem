@@ -15,6 +15,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.PlayerEnderChestContainer;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
@@ -29,9 +30,12 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
  * <h3>为什么需要它</h3>
  * <p>原来三条线各自写成 {@code for (slot : player.getInventory())} —— 那等于把
  * 「随身携带」定义成「物品栏顶层」。**物品形态容器（活背包）打破了这个定义**：
- * 工具在背包里、背包在物品栏里，而工具不在顶层 ⇒ 三条线一起失效。</p>
+ * 工具在背包里、背包在物品栏里，而工具不在顶层 ⇒ 三条线一起失效；
+ * **末影箱也按随身看（2026-12-20 改口径：末影箱里的所有活物品取玩家所在位置）**：
+ * 末影箱直存工具与物品栏顶层同权（相加），末影箱里的活背包展开一层（只取最高）。</p>
  *
- * <p>⇒ 这里把定义写成一条：<b>物品栏顶层 + 已活化容器物品的内容（只展开一层）</b>。</p>
+ * <p>⇒ 这里把定义写成一条：<b>物品栏顶层 + 已活化容器物品的内容（只展开一层）+ 玩家末影箱
+ * （直存内容 + 其中的已活化容器物品，只展开一层）</b>。</p>
  *
  * <h3>为什么返回 {@link Carried} 而不是 {@code ItemStack}</h3>
  * <p>写回需要<b>位置</b>：工具扣耐久是就地改栈（{@code hurtAndBreak}），而容器内容拿到的
@@ -61,8 +65,17 @@ public final class CarriedLivingItems {
      *                      曾经用 {@code innerSlot >= 0} 推断 ⇒ 客户端补的条目被判成"顶层"、
      *                      参与相加 ⇒ 客户端比服务端快一倍 ⇒ 服务端拒绝破坏、方块破坏又恢复
      *                      （2026-10-27 真机，日志：客户端 bonus=16 / 服务端 bonus=8）。</p>
+     * @param inEnderChest 位置在玩家末影箱里（{@code outerSlot} = 末影箱槽位；写回走末影箱容器）。
+     *                     末影箱直存工具 {@code fromContainer=false}（与物品栏顶层同权），
+     *                     末影箱里的活背包内容 {@code fromContainer=true}。
      */
-    public record Carried(ItemStack stack, int outerSlot, int innerSlot, boolean fromContainer) {
+    public record Carried(ItemStack stack, int outerSlot, int innerSlot, boolean fromContainer,
+                          boolean inEnderChest) {
+
+        /** 旧四参构造（物品栏侧）—— 客户端从 S2C 补的条目与既有测试用。 */
+        public Carried(ItemStack stack, int outerSlot, int innerSlot, boolean fromContainer) {
+            this(stack, outerSlot, innerSlot, fromContainer, false);
+        }
 
         /** 住在容器里（活背包的内容）—— 参与「背包只取最高」那条分层。 */
         public boolean inContainer() {
@@ -103,12 +116,38 @@ public final class CarriedLivingItems {
                 //    缓存副本，导致两端速度不一致 ⇒ 挖掘进度条卡住（2026-10-27 真机）。
                 continue;
             }
-            collectFromContainer(stack, slot, accept, out);
+            collectFromContainer(stack, slot, accept, out, false);
         }
-        if (!(player instanceof ServerPlayer)) {
+        if (player instanceof ServerPlayer) {
+            collectFromEnderChest(player, accept, out);
+        } else {
             collectFromHostCache(player, accept, out);
         }
         return out;
+    }
+
+    /**
+     * 玩家末影箱（2026-12-20 起按随身看）：直存内容与物品栏顶层同权，其中的已活化容器物品展开一层。
+     *
+     * <p>与 K2 上报对齐：{@code LivingToolFunction.hostRefOfContext} 把末影箱按玩家宿主上报
+     * （{@code hostSlot = -1}），客户端从 K2 缓存里拿到的正是这一份内容。</p>
+     */
+    private static void collectFromEnderChest(Player player, Predicate<ItemStack> accept,
+                                              List<Carried> out) {
+        PlayerEnderChestContainer enderChest = player.getEnderChestInventory();
+        if (enderChest == null) {
+            return;
+        }
+        for (int slot = 0; slot < enderChest.getContainerSize(); slot++) {
+            ItemStack stack = enderChest.getItem(slot);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            if (accept.test(stack)) {
+                out.add(new Carried(stack, slot, -1, false, true));
+            }
+            collectFromContainer(stack, slot, accept, out, true);
+        }
     }
 
     /**
@@ -130,9 +169,13 @@ public final class CarriedLivingItems {
             if (!player.getUUID().equals(entry.host().entityId())) {
                 continue;
             }
+            // hostSlot ≥ 0 = 物品形态容器（活背包住在玩家 / 末影箱第 N 格）⇒ 背包分层「只取最高」；
+            // hostSlot = -1 = 末影箱直存内容 ⇒ 与物品栏顶层同权，参与相加。
+            // 与服务端 CarriedLivingItems.of 的 fromContainer 标记一对照，两端必须一致。
+            boolean fromContainer = entry.host().hostSlot() >= 0;
             for (LivingToolHostPacket.ToolRay ray : entry.tools()) {
                 if (accept.test(ray.stack())) {
-                    out.add(new Carried(ray.stack(), -1, -1, true));
+                    out.add(new Carried(ray.stack(), -1, -1, fromContainer));
                 }
             }
         }
@@ -152,28 +195,61 @@ public final class CarriedLivingItems {
         if (!carried.canWriteBack()) {
             return;   // 客户端从 S2C 补的条目：位置未知，且扣耐久只在服务端发生
         }
+        if (carried.inEnderChest()) {
+            writeBackToEnderChest(player, carried, updated);
+            return;
+        }
         if (!carried.inContainer()) {
             player.getInventory().setItem(carried.outerSlot(), updated);
             return;
         }
-        ItemStack container = player.getInventory().getItem(carried.outerSlot());
+        writeBackToContainerItem(player.getInventory().getItem(carried.outerSlot()),
+            carried, updated, "物品栏第 " + carried.outerSlot() + " 格");
+    }
+
+    /** 末影箱条目写回：直存槽写末影箱槽位；活背包内容写回背包 handler（同物品栏容器写回口径）。 */
+    private static void writeBackToEnderChest(Player player, Carried carried, ItemStack updated) {
+        PlayerEnderChestContainer enderChest = player.getEnderChestInventory();
+        if (enderChest == null) {
+            ModLog.CONTAINER.warn("[辅助] 写回放弃：末影箱上下文缺失（slot={}）", carried.outerSlot());
+            return;
+        }
+        int slot = carried.outerSlot();
+        if (slot >= enderChest.getContainerSize()) {
+            ModLog.CONTAINER.warn("[辅助] 写回放弃：末影箱槽位越界（slot={}）", slot);
+            return;
+        }
+        if (!carried.inContainer()) {
+            if (!ItemStack.isSameItemSameComponents(enderChest.getItem(slot), carried.stack())) {
+                ModLog.CONTAINER.warn("[辅助] 写回放弃：末影箱第 {} 格内容已变（回放期间被改动，盲写会错格）", slot);
+                return;
+            }
+            enderChest.setItem(slot, updated);
+            return;
+        }
+        writeBackToContainerItem(enderChest.getItem(slot), carried, updated,
+            "末影箱第 " + slot + " 格中的容器");
+    }
+
+    /** 写回活背包内容（物品栏里的或末影箱里的，由 {@code hostLabel} 标注宿主位置）。 */
+    private static void writeBackToContainerItem(ItemStack container, Carried carried, ItemStack updated,
+                                                 String hostLabel) {
         ItemFormContainers.Source source = ItemFormContainers.find(container);
         if (source == null) {
-            ModLog.CONTAINER.warn("[辅助] 写回放弃：物品栏第 {} 格已不是容器（采集后被换走）",
-                carried.outerSlot());
+            ModLog.CONTAINER.warn("[辅助] 写回放弃：{}已不是容器（采集后被换走）", hostLabel);
             return;
         }
         IItemHandler handler = source.contentHandler(container);
         if (!(handler instanceof IItemHandlerModifiable modifiable)) {
-            ModLog.CONTAINER.warn("[辅助] 写回放弃：宿主容器不支持精确写回（outerSlot={}）",
-                carried.outerSlot());
+            ModLog.CONTAINER.warn("[辅助] 写回放弃：宿主容器不支持精确写回（host={}, innerSlot={}）",
+                hostLabel, carried.innerSlot());
             return;
         }
         if (carried.innerSlot() >= modifiable.getSlots()
                 || !ItemStack.isSameItemSameComponents(
                     modifiable.getStackInSlot(carried.innerSlot()), carried.stack())) {
-            ModLog.CONTAINER.warn("[辅助] 写回放弃：容器第 {} 格内容已变（回放期间被改动，盲写会错格）",
-                carried.innerSlot());
+            ModLog.CONTAINER.warn("[辅助] 写回放弃：{} 的第 {} 格内容已变（回放期间被改动，盲写会错格）",
+                hostLabel, carried.innerSlot());
             return;
         }
         modifiable.setStackInSlot(carried.innerSlot(), updated);
@@ -181,7 +257,8 @@ public final class CarriedLivingItems {
 
     /** 物品形态容器（活背包）里的一层内容；不是已活化的容器就什么都不做。 */
     private static void collectFromContainer(ItemStack stack, int outerSlot,
-                                             Predicate<ItemStack> accept, List<Carried> out) {
+                                             Predicate<ItemStack> accept, List<Carried> out,
+                                             boolean inEnderChest) {
         if (!ItemFormContainers.isContainerItem(stack)) {
             return;
         }
@@ -195,7 +272,7 @@ public final class CarriedLivingItems {
         for (int i = 0; i < handler.getSlots(); i++) {
             ItemStack inner = handler.getStackInSlot(i);
             if (!inner.isEmpty() && accept.test(inner)) {
-                out.add(new Carried(inner, outerSlot, i, true));
+                out.add(new Carried(inner, outerSlot, i, true, inEnderChest));
             }
         }
     }

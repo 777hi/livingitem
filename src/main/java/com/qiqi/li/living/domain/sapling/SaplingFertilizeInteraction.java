@@ -2,6 +2,7 @@ package com.qiqi.li.living.domain.sapling;
 
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.transfer.SlotInteraction;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -16,7 +17,8 @@ public final class SaplingFertilizeInteraction implements SlotInteraction {
     }
 
     @Override
-    public boolean interact(ItemStack cargo, ItemStack target, ServerLevel level) {
+    public boolean interact(ItemStack cargo, ItemStack target, ServerLevel level, BlockPos origin) {
+        // origin 不参与：催熟只推阶段，不掷战利品表
         if (!matches(cargo, target)) return false;
         SaplingPlant data = LivingSaplingFunction.plant(target);
         if (data == null) return false;

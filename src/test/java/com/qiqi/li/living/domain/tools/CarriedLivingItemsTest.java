@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.PlayerEnderChestContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.items.IItemHandler;
@@ -69,6 +70,18 @@ class CarriedLivingItemsTest {
         Player player = mock(ServerPlayer.class);
         when(player.getInventory()).thenReturn(inventory);
         return player;
+    }
+
+    /** 带末影箱的服务端玩家替身（末影箱 2026-12-20 起按随身看）。 */
+    private static Player playerWith(Inventory inventory, PlayerEnderChestContainer enderChest) {
+        Player player = mock(ServerPlayer.class);
+        when(player.getInventory()).thenReturn(inventory);
+        when(player.getEnderChestInventory()).thenReturn(enderChest);
+        return player;
+    }
+
+    private static PlayerEnderChestContainer emptyEnderChest() {
+        return new PlayerEnderChestContainer();
     }
 
     @Test
@@ -291,5 +304,122 @@ class CarriedLivingItemsTest {
 
         assertTrue(fromS2c.inContainer(), "必须参与「背包只取最高」那条分层，否则两端速度不一致");
         assertFalse(fromS2c.canWriteBack(), "没有位置 ⇒ 不可写回（扣耐久只在服务端发生）");
+    }
+
+    // ── 末影箱按随身看（2026-12-20 改口径）─────────────────────────────────
+
+    @Test
+    @DisplayName("末影箱直存工具 ⇒ 收，fromContainer=false（与物品栏顶层同权相加），写回末影箱")
+    void enderChest_directItem_collectedAsTopLevel_andWritesBack() {
+        Inventory inv = new Inventory(mock(Player.class));
+        PlayerEnderChestContainer enderChest = emptyEnderChest();
+        enderChest.setItem(4, new ItemStack(Items.DIAMOND_PICKAXE));
+        Player player = playerWith(inv, enderChest);
+
+        List<CarriedLivingItems.Carried> got = CarriedLivingItems.of(player, s -> true, true);
+
+        assertEquals(1, got.size());
+        assertEquals(4, got.get(0).outerSlot());
+        assertEquals(-1, got.get(0).innerSlot());
+        assertFalse(got.get(0).inContainer(), "末影箱直存与物品栏顶层同权（相加层）");
+        assertTrue(got.get(0).inEnderChest());
+
+        ItemStack damaged = new ItemStack(Items.DIAMOND_PICKAXE);
+        damaged.setDamageValue(5);
+        CarriedLivingItems.writeBack(player, got.get(0), damaged);
+
+        assertEquals(5, enderChest.getItem(4).getDamageValue(), "必须写回末影箱槽位（否则白干活不掉耐久）");
+        assertTrue(inv.getItem(4).isEmpty(), "不得错写物品栏");
+    }
+
+    @Test
+    @DisplayName("末影箱里的已活化容器 ⇒ 展开一层，inContainer=true，写回容器内容而非末影箱槽位")
+    void enderChest_activatedContainer_expandsOneLayer_andWritesBackToContent() {
+        FakeSource source = new FakeSource();
+        ItemFormContainers.register(source);
+
+        Inventory inv = new Inventory(mock(Player.class));
+        PlayerEnderChestContainer enderChest = emptyEnderChest();
+        ItemStack backpack = new ItemStack(Items.SHULKER_BOX);
+        ContainerUuids.getOrCreateItem(backpack);
+        source.handler.setStackInSlot(3, new ItemStack(Items.IRON_SHOVEL));
+        enderChest.setItem(2, backpack);
+        Player player = playerWith(inv, enderChest);
+
+        List<CarriedLivingItems.Carried> got = CarriedLivingItems.of(player, s -> true, true);
+
+        assertEquals(2, got.size(), "背包本身 + 它里面的工具");
+        CarriedLivingItems.Carried inner = got.stream()
+            .filter(CarriedLivingItems.Carried::inContainer).findFirst().orElseThrow();
+        assertTrue(inner.inEnderChest());
+        assertEquals(2, inner.outerSlot(), "宿主槽位 = 背包在末影箱里的槽位");
+        assertEquals(3, inner.innerSlot());
+        assertTrue(inner.stack().is(Items.IRON_SHOVEL));
+
+        ItemStack damaged = new ItemStack(Items.IRON_SHOVEL);
+        damaged.setDamageValue(6);
+        CarriedLivingItems.writeBack(player, inner, damaged);
+
+        assertEquals(6, source.handler.getStackInSlot(3).getDamageValue(),
+            "末影箱里背包的内容必须写回 handler（背包是只取最高层）");
+        assertTrue(enderChest.getItem(2).is(Items.SHULKER_BOX), "末影箱那一格仍是背包本身");
+    }
+
+    @Test
+    @DisplayName("末影箱里的未活化容器 ⇒ 不展开（活化门槛同物品栏）")
+    void enderChest_unactivatedContainer_notExpanded() {
+        FakeSource source = new FakeSource();
+        ItemFormContainers.register(source);
+
+        Inventory inv = new Inventory(mock(Player.class));
+        PlayerEnderChestContainer enderChest = emptyEnderChest();
+        ItemStack backpack = new ItemStack(Items.SHULKER_BOX);   // 没有 CONTAINER_UUID
+        source.handler.setStackInSlot(3, new ItemStack(Items.IRON_PICKAXE));
+        enderChest.setItem(2, backpack);
+        Player player = playerWith(inv, enderChest);
+
+        List<CarriedLivingItems.Carried> got = CarriedLivingItems.of(player, s -> true, true);
+
+        assertEquals(1, got.size(), "只有背包本身，内容不展开");
+        assertTrue(got.stream().noneMatch(CarriedLivingItems.Carried::inContainer));
+    }
+
+    @Test
+    @DisplayName("末影箱直存写回时槽位内容已被换走 ⇒ 放弃（不得盲写）")
+    void enderChest_directWriteBack_swapped_givesUp() {
+        Inventory inv = new Inventory(mock(Player.class));
+        PlayerEnderChestContainer enderChest = emptyEnderChest();
+        enderChest.setItem(4, new ItemStack(Items.DIAMOND_PICKAXE));
+        Player player = playerWith(inv, enderChest);
+
+        CarriedLivingItems.Carried direct = CarriedLivingItems.of(player, s -> true, false).get(0);
+        enderChest.setItem(4, new ItemStack(Items.DIRT));   // 回放期间被第三方换走
+
+        ItemStack damaged = new ItemStack(Items.DIAMOND_PICKAXE);
+        damaged.setDamageValue(7);
+        CarriedLivingItems.writeBack(player, direct, damaged);
+
+        assertTrue(enderChest.getItem(4).is(Items.DIRT), "内容已变 ⇒ 不得覆盖");
+    }
+
+    @Test
+    @DisplayName("末影箱条目排在物品栏之后，箱内按槽位号升序")
+    void enderChest_entriesComeAfterInventoryInSlotOrder() {
+        Inventory inv = new Inventory(mock(Player.class));
+        inv.setItem(3, new ItemStack(Items.IRON_PICKAXE));
+        PlayerEnderChestContainer enderChest = emptyEnderChest();
+        enderChest.setItem(20, new ItemStack(Items.IRON_AXE));
+        enderChest.setItem(1, new ItemStack(Items.IRON_SHOVEL));
+        Player player = playerWith(inv, enderChest);
+
+        List<CarriedLivingItems.Carried> got = CarriedLivingItems.of(player, s -> true, false);
+
+        assertEquals(3, got.size());
+        assertEquals(3, got.get(0).outerSlot());
+        assertFalse(got.get(0).inEnderChest());
+        assertTrue(got.get(1).inEnderChest());
+        assertEquals(1, got.get(1).outerSlot());
+        assertTrue(got.get(2).inEnderChest());
+        assertEquals(20, got.get(2).outerSlot());
     }
 }

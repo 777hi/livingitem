@@ -71,12 +71,12 @@
 **玩家本人（背包 / 手持）**、**箱子（含陷阱箱 / 铁箱子族）**、
 **实体容器（船 / 矿车 / 生物背包 / 掉落物）**（2026-11-12 用户拍板，D-container-25）。
 掉进其它容器（漏斗 / 木桶 / 潜影箱…）⇒ **不发光**。
-⚠️ **末影箱内容不算宿主**（2026-10-27 拍板，`D-container-18`「存放处」）：末影箱方块不暴露
-`ItemHandler.BLOCK` 能力面 ⇒ 世界容器扫描发现不了；内容由 `processEnderChest` 按玩家锚定
-容器 tick（键 `player_<uuid>_ender_chest`），但 `EnderChestContainerContext#getAnchor()` 显式为
-`null` ⇒ **里面的活信标不开光、不施 buff**，与船 / 掉落物同口径；**末影箱方块本身不 tick /
-不开盖 / 不发光**。这也避开了「一个方块对应 N 个玩家的内容，光束画谁的」这个无解问题；
-活末影箱**本体**的路由功能不受影响（走 `getOwnerPlayer()`，不走锚点）。
+⚠️ **末影箱内容按玩家宿主开光**（2026-12-20 改口径：「末影箱里的所有活物品取玩家所在位置」，
+取代 2026-10-27「存放处」）：末影箱方块不暴露 `ItemHandler.BLOCK` 能力面 ⇒ 世界扫描发现不了，
+**末影箱方块本身不 tick / 不开盖 / 不发光**；内容由 `processEnderChest` 按玩家锚定容器 tick
+（键 `player_<uuid>_ender_chest`），其 `EnderChestContainerContext#getAnchor()` 返回
+`AtPlayer(主人)` ⇒ 里面的活信标走玩家宿主分支（在主人处开光、施 buff、联机广播），
+与信标放在玩家物品栏同路。活末影箱**本体**的路由功能不受影响（走 `getOwnerPlayer()`，不走锚点）。
 （其它活物品在任意容器里都跑；这是活信标唯一的"宿主限定"。）
 
 ---
@@ -275,7 +275,7 @@ public static void renderBeaconBeam(
 | 原版箱 / 陷阱箱 | ✅ | 纳入（原有） |
 | 铁箱子全家 14 种 | ✅ | **纳入**（原需 compat，现协议自动覆盖） |
 | **精妙存储箱** | ❌（自管 `ChestLidController`，开盖走 `setShouldBeOpen` + 自有网络包） | **纳入**（compat 注册开盖器，2026-12-10） |
-| **末影箱** | ✅（协议上含，但**到不了本判据**） | **无宿主**：末影箱方块无 `ItemHandler.BLOCK` 能力面 ⇒ 世界扫描发现不了；内容由 `processEnderChest` 按玩家锚定容器 tick，但 `EnderChestContainerContext#getAnchor()` 为 null（`D-container-18` 存放处）⇒ 里面的信标不开光、不施 buff，与船 / 掉落物同口径 |
+| **末影箱** | ✅（协议上含，但**到不了本判据**） | **玩家宿主**：末影箱方块无 `ItemHandler.BLOCK` 能力面 ⇒ 世界扫描发现不了；内容由 `processEnderChest` 按玩家锚定容器 tick，`EnderChestContainerContext#getAnchor()` 为 `AtPlayer(主人)`（2026-12-20 改口径）⇒ 走 `AtPlayer` 分支，在主人处开光、施 buff（与玩家物品栏同路），不走方块开盖判据 |
 | 木桶 | ❌（未实现该接口，开盖走方块状态） | 不纳入（与 2026-10-14 旧结论一致） |
 | 潜影盒 | ❌（自有动画） | 不纳入 |
 | 未来第三方带盖容器 | 实现该协议即 ✅ | **自动纳入**；不实现协议的由 compat 注册 `LidOpeners.Opener` |

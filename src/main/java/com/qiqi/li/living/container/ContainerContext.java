@@ -176,6 +176,41 @@ public interface ContainerContext extends SlotInfoProvider, ContainerSync, Conta
     }
 
     /**
+     * 掉落掷骰原点 —— 战利品 {@code LootContextParams.ORIGIN} 用的方块坐标；无法确定则 {@code null}。
+     *
+     * <p>活耕地 / 活树苗的产出借方块战利品表（{@code Block.getDrops}）摇取，该 API 强制要一个位置。
+     * 这个位置<b>只作战利品参数</b>（玩法与位置无关），但<b>必须落在已加载区块内</b>：
+     * 战利品链里的世界查询（如读取 {@code pos} 上下方方块）在未加载区块上会触发
+     * {@code ServerChunkCache.getChunk} 同步加载区块、阻塞服务端主线程。</p>
+     *
+     * <p>取点顺序：{@link #getAnchor()} → {@link #getHostAnchor()}（物品形态容器继承宿主）→
+     * {@link #getOwnerPlayer()}（兜底：前两者都不给位置的容器，如无锚点的物品形态上下文）。
+     * 全缺返回 {@code null}，调用方<b>跳过本次掷骰</b>（延后重试）。</p>
+     *
+     * <p>⚠️ 不得回落 {@link BlockPos#ZERO}：世界原点未加载，每次掷骰都会同步加载原点区块。</p>
+     */
+    @Nullable
+    default BlockPos lootOrigin() {
+        BlockPos pos = anchorBlockPos(getAnchor());
+        if (pos != null) return pos;
+        pos = anchorBlockPos(getHostAnchor());
+        if (pos != null) return pos;
+        Player owner = getOwnerPlayer();
+        return owner != null ? owner.blockPosition() : null;
+    }
+
+    /** 锚点 → 战利品掷骰原点（{@link #lootOrigin()} 的取点口径）：方块取方块坐标，玩家/实体取所在方块。 */
+    @Nullable
+    static BlockPos anchorBlockPos(@Nullable ContainerAnchor anchor) {
+        return switch (anchor) {
+            case ContainerAnchor.AtBlock block -> block.pos();
+            case ContainerAnchor.AtPlayer player -> player.player().blockPosition();
+            case ContainerAnchor.AtEntity entity -> entity.entity().blockPosition();
+            case null -> null;
+        };
+    }
+
+    /**
      * 容器级持久数据的**持久宿主**列表（{@code IAttachmentHolder}：方块实体或实体）。
      *
      * <p>2026-10-21 实体容器（船/矿车/带箱驴骡）立项时加：流体 / 电力相位等容器级数据

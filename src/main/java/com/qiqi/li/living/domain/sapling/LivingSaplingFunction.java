@@ -244,7 +244,7 @@ public final class LivingSaplingFunction implements LivingItemFunction {
                 before = container.getItem(slot).copy();
             }
             if (data.phase() == SaplingPlant.Phase.MATURE) {
-                SaplingPlant frozen = freeze(server, before, data);
+                SaplingPlant frozen = freeze(server, before, data, container.lootOrigin());
                 if (data == frozen || !commit(container, slot, before, frozen)) continue;
                 data = frozen;
                 before = container.getItem(slot).copy();
@@ -258,7 +258,8 @@ public final class LivingSaplingFunction implements LivingItemFunction {
         }
     }
 
-    private static SaplingPlant freeze(ServerLevel level, ItemStack stack, SaplingPlant data) {
+    private static SaplingPlant freeze(ServerLevel level, ItemStack stack, SaplingPlant data,
+                                       @Nullable BlockPos origin) {
         var server = level.getServer();
         if (!SaplingSamples.ready(server)) return data;
         // 模式在冻结时按当前堆叠数选表：4 的倍数走巨树，否则走普通。
@@ -268,8 +269,10 @@ public final class LivingSaplingFunction implements LivingItemFunction {
         var sample = SaplingSamples.sample(server, key);
         if (sample == null) return SaplingSamples.pending(server, key) ? data : data.refund();
         if (freezeBudget <= 0) return data;
+        // 掉落原点必须已加载：战利品链里的世界查询在未加载区块上会同步加载区块阻塞主线程
+        if (origin == null || !level.isLoaded(origin)) return data;   // 无已加载原点 ⇒ 不掷骰，下轮重试
         freezeBudget--;
-        return data.freeze(SaplingHarvest.roll(level, data.seed(), sample));
+        return data.freeze(SaplingHarvest.roll(level, data.seed(), sample, origin));
     }
 
     static boolean commit(ContainerContext context, int slot, ItemStack before, @Nullable SaplingPlant after) {

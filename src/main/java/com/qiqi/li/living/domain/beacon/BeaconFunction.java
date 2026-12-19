@@ -175,9 +175,9 @@ public class BeaconFunction implements LivingItemFunction {
      *       ⚠️ <b>末影箱方块压根到不了这条判定</b>：它不暴露 {@code ItemHandler.BLOCK} 能力面
      *       ⇒ 世界容器扫描（{@code processContainerAt}）发现不了它 ⇒ 其内容由
      *       {@code processEnderChest} 按<b>玩家锚定容器</b> tick（{@code EnderChestContainerContext}，
-     *       键 {@code player_<uuid>_ender_chest}，positions 空）；但 {@code getAnchor()} 显式为
-     *       {@code null}（2026-10-27 D-container-18「存放处」）⇒ 末影箱里的信标无宿主位置、
-     *       不开光，与船 / 掉落物同口径。</li>
+     *       键 {@code player_<uuid>_ender_chest}，positions 空）；其 {@code getAnchor()} 为
+     *       {@code AtPlayer(主人)}（2026-12-20 改口径：末影箱里的活物品取玩家所在位置）
+     *       ⇒ 末影箱里的信标按玩家宿主开光、施 buff。</li>
      *   <li><b>非方块容器</b>：玩家背包取主人位置；<b>实体容器</b>（船 / 矿车 / 生物背包 /
      *       掉落物）取实体位置（2026-11-12 D-container-25，原「无主人 ⇒ null」保守默认翻转：
      *       buff 中心 = 实体位置，光束锚点在渲染侧取宿主顶面）。</li>
@@ -236,9 +236,9 @@ public class BeaconFunction implements LivingItemFunction {
      *
      * <p>⚠️ <b>末影箱不在本判据的射程内</b>：它虽是 {@code LidBlockEntity}，
      * 但其容器上下文 {@code getBlockPos()} 恒为 null（末影箱方块无 {@code ItemHandler.BLOCK}
-     * 能力面，内容由 {@code processEnderChest} 按玩家锚定容器 tick），且
-     * {@code EnderChestContainerContext#getAnchor()} 为 null（D-container-18「存放处」）
-     * ⇒ 永远走不到这里，里面的信标也不开光。故<b>不需要</b>为排除末影箱加任何特判。</p>
+     * 能力面，内容由 {@code processEnderChest} 按玩家锚定容器 tick），锚点是
+     * {@code AtPlayer(主人)} —— 走 {@code AtPlayer} 分支而不是方块宿主分支；
+     * 里面的信标按玩家宿主开光。故<b>不需要</b>为排除末影箱加任何特判。</p>
      */
     static boolean isLiddedChest(BlockEntity be) {
         return LidOpeners.isLidded(be);

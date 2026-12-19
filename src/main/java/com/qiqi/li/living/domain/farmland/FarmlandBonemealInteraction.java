@@ -1,5 +1,6 @@
 package com.qiqi.li.living.domain.farmland;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -39,8 +40,8 @@ public class FarmlandBonemealInteraction implements SlotInteraction {
     }
 
     @Override
-    public boolean interact(ItemStack cargo, ItemStack target, ServerLevel level) {
+    public boolean interact(ItemStack cargo, ItemStack target, ServerLevel level, BlockPos origin) {
         // cargo 是模拟提取的拷贝——tryFertilize 会 shrink 它（改拷贝无副作用）
-        return LivingFarmlandFunction.tryFertilize(target, cargo, level);
+        return LivingFarmlandFunction.tryFertilize(target, cargo, level, origin);
     }
 }

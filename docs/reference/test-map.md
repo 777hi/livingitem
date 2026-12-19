@@ -130,6 +130,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── ContainerIdleSuffixTest.java  # 静息快路径（Q4a）—— 守「稳定无活物品、无持续流体工作的容器在收口拍后跳过后缀」这条不变量。
 │   │   ├── ContainerKeysTest.java  # 容器键解析唯一入口的守卫（2026-10-13）。
 │   │   ├── ContainerLayoutResolverTest.java  # ⚠️ 源码无类注释
+│   │   ├── ContainerLootOriginTest.java  # 掉落掷骰原点 ContainerContext#lootOrigin() 的守卫（2026-12-20，性能排查 §1.1）。
 │   │   ├── ContainerMenuInfosTest.java  # ⚠️ 源码无类注释
 │   │   ├── ContainerMoveStackTest.java  # 一步整栈移动（I-C12）与安全撤销。
 │   │   ├── ContainerNeighborsTest.java  # 四邻取数的守卫（2026-10-07 性能收尾）—— 新增 ContainerContext#fillNeighbors（写入调用方缓冲，避免内层循环每格分配） 后，必须保证它与原 getNeighb…
@@ -143,7 +144,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── ContainerUuidsTest.java  # ContainerUuids 的守卫（2026-10-22，活背包地基）。
 │   │   ├── ContainerViewersTest.java  # 「谁正在看这个容器」的 唯一 判定入口的守卫（2026-10-23）。
 │   │   ├── DoubleChestResolversTest.java  # 双箱解析注册口编排回归：首非空胜出、空解析器被跳过、清空后回落兜底。
-│   │   ├── EnderChestContextTest.java  # 末影箱锚点口径（2026-10-27 拍板：存放处）。
+│   │   ├── EnderChestContextTest.java  # 末影箱锚点口径（2026-12-20 用户改口径：末影箱里的所有活物品取玩家所在位置， 取代 2026-10-27「存放处、无锚点」的 D-container-18）。
 │   │   ├── EntityContainerProviderTest.java  # 我方 Provider、范围写与混合槽契约；不模拟第三方实体行为。
 │   │   ├── EntityContainersTest.java  # 实体容器（船 / 矿车 / 带箱驴骡）的上下文与菜单解析守卫（2026-10-21）。
 │   │   ├── ItemFormContainerContextTest.java  # 物品形态容器的两块地基（2026-10-22，活背包）： ItemFormContainers（来源注册口）与 ItemFormContainerContext（ctx 的 SavedData 覆写）…
@@ -207,6 +208,7 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── CropClassifierTest.java  # 作物分类器回归守卫 —— 第八轮实测踩坑（2026-09-14）双根因：
 │   │   │   ├── FertilizeTransferTest.java  # tryFertilize 自动施肥回归守卫 —— 活漏斗把骨粉推向活耕地槽位的传输特殊分支 （2026-09-15 新增）。
 │   │   │   ├── LivingFarmlandFunctionTest.java  # 活耕地功能测试 —— 输出合并回归守卫 + 堆叠判定守卫。
+│   │   │   ├── LivingFarmlandLootOriginTest.java  # 活耕地掉落掷骰原点的守卫（2026-12-20，性能排查 §1.1）。
 │   │   │   ├── LivingFarmlandMoistureTest.java  # 活耕地湿润 BFS 与生长边沿门（2026-10-28 补，审查测试缺口 #4）。
 │   │   │   ├── LivingFarmlandPlacementTest.java  # 活耕地「放置回世界」回归守卫（2026-09-16）。
 │   │   │   ├── LivingFarmlandTooltipTest.java  # 已种植活耕地的 tooltip：作物、进度与可收获余额。

@@ -52,23 +52,21 @@ public class EnderChestContainerContext extends SimpleContainerContext {
     }
 
     /**
-     * <b>存放处，无锚点</b>（2026-10-27 拍板）：末影箱内容 = 货物，与箱子同权 ——
-     * 不随身、不开机，语义与「背包在箱子里不辅助」同一条。
+     * <b>末影箱里的所有活物品取玩家所在位置</b>（2026-12-20 用户改口径，取代 2026-10-27
+     * 「存放处、无锚点」的 D-container-18）：锚点是所属玩家（{@code AtPlayer}）。
      *
-     * <p>⚠️ <b>必须显式覆写成 {@code null}</b>：默认实现会经 {@link #getOwnerPlayer()}
-     * 退化成 {@code AtPlayer}（本类没有方块位置）⇒ 背包在末影箱里会被 K2 当「玩家宿主」上报
-     * ⇒ 客户端把它算进随身辅助、服务端却不展开末影箱 ⇒ 两端速度不同源，「方块破坏又恢复」
-     * 从这条路复发（2026-10-27 审查）。末影箱内容是<b>玩家的原版末影箱</b>（按玩家寻址，
-     * 不在物品栏里），服务端「随身展开」根本够不着它，两边永远收不拢 ⇒ 只能从上报侧收。</p>
+     * <p>效果：末影箱里的活工具从玩家眼睛位置开机 / 微调、活 TNT 在主人在处引爆、
+     * 活信标按玩家宿主开光、掉落掷骰原点取主人所在方块（{@link #lootOrigin()}）；
+     * 活末影箱<b>本体</b>的路由功能仍走 {@link #getOwnerPlayer()}，不受锚点影响。</p>
      *
-     * <p>连带行为（拍板内容）：末影箱里的活工具主动模式停（无锚点 ⇒ 无起点）、
-     * 活TNT 不炸（引信归零时熄灭，挪进有锚点处不会自爆，见 D-tnt-02）、
-     * 活信标不开光（与船 / 掉落物同口径）。
-     * 活末影箱<b>本体</b>的路由功能不受影响 —— 它走 {@link #getOwnerPlayer()}，不走锚点。</p>
+     * <p>旧口径把本方法覆写成 {@code null} 是为了避开「K2 把里面工具当玩家宿主上报 ⇒
+     * 客户端算随身辅助、服务端 {@code CarriedLivingItems} 不展开末影箱」的两端不同源。
+     * 2026-12-20 起末影箱<b>彻底按玩家随身背包看</b>：K2 上报（{@code LivingToolFunction.hostRefOfContext}，
+     * 玩家宿主 {@code hostSlot=-1}）与服务端随身判据（{@code CarriedLivingItems} 扫末影箱 + 写回）
+     * 成对补齐 ⇒ 两端同源。以后改锚点或改 K2 上报，必须同时检查这两处。</p>
      */
     @Override
-    @javax.annotation.Nullable
     public ContainerAnchor getAnchor() {
-        return null;
+        return new ContainerAnchor.AtPlayer(player);
     }
 }

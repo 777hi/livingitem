@@ -152,7 +152,7 @@ class CrossContainerTransferFertilizeTest {
         ItemStack farmland = livingFarmland(3, 7);
 
         boolean ok = SlotInteractions.tryInteractFromNeighbor(
-            neighbor, NEIGHBOR_POS, farmland, LEVEL, null);
+            neighbor, NEIGHBOR_POS, farmland, LEVEL, null, NEIGHBOR_POS);
 
         assertTrue(ok, "拉取方向必须能施肥（修复前恒 false）");
         assertEquals(4, FarmlandPlantComponent.of(farmland).age());
@@ -167,7 +167,7 @@ class CrossContainerTransferFertilizeTest {
             ItemStack.EMPTY, new ItemStack(Items.WHEAT, 3), new ItemStack(Items.BONE_MEAL, 2));
         ItemStack farmland = livingFarmland(0, 7);
 
-        assertTrue(SlotInteractions.tryInteractFromNeighbor(neighbor, NEIGHBOR_POS, farmland, LEVEL, null));
+        assertTrue(SlotInteractions.tryInteractFromNeighbor(neighbor, NEIGHBOR_POS, farmland, LEVEL, null, NEIGHBOR_POS));
         assertEquals(1, FarmlandPlantComponent.of(farmland).age());
         assertEquals(1, neighbor.getStackInSlot(2).getCount());
         assertEquals(3, neighbor.getStackInSlot(1).getCount(), "非骨粉货物不动");
@@ -179,7 +179,7 @@ class CrossContainerTransferFertilizeTest {
         FakeHandler neighbor = new FakeHandler(new ItemStack(Items.WHEAT, 16));
         ItemStack farmland = livingFarmland(3, 7);
 
-        assertFalse(SlotInteractions.tryInteractFromNeighbor(neighbor, NEIGHBOR_POS, farmland, LEVEL, null));
+        assertFalse(SlotInteractions.tryInteractFromNeighbor(neighbor, NEIGHBOR_POS, farmland, LEVEL, null, NEIGHBOR_POS));
         assertEquals(3, FarmlandPlantComponent.of(farmland).age());
         assertEquals(16, neighbor.getStackInSlot(0).getCount());
     }
@@ -190,7 +190,7 @@ class CrossContainerTransferFertilizeTest {
         FakeHandler neighbor = new FakeHandler(new ItemStack(Items.BONE_MEAL, 16));
         ItemStack frozen = frozenMatureFarmland();
 
-        assertFalse(SlotInteractions.tryInteractFromNeighbor(neighbor, NEIGHBOR_POS, frozen, LEVEL, null));
+        assertFalse(SlotInteractions.tryInteractFromNeighbor(neighbor, NEIGHBOR_POS, frozen, LEVEL, null, NEIGHBOR_POS));
         assertEquals(16, neighbor.getStackInSlot(0).getCount(), "等待输出的耕地不烧骨粉");
     }
 
@@ -200,11 +200,11 @@ class CrossContainerTransferFertilizeTest {
         FakeHandler neighbor = new FakeHandler(new ItemStack(Items.BONE_MEAL, 16));
 
         ItemStack plainFarmland = new ItemStack(Items.FARMLAND, 1);   // 无 IS_LIVING
-        assertFalse(SlotInteractions.tryInteractFromNeighbor(neighbor, NEIGHBOR_POS, plainFarmland, LEVEL, null));
+        assertFalse(SlotInteractions.tryInteractFromNeighbor(neighbor, NEIGHBOR_POS, plainFarmland, LEVEL, null, NEIGHBOR_POS));
 
         ItemStack unplanted = new ItemStack(Items.FARMLAND, 1);
         LivingItemManager.setLiving(unplanted, true);                // 无 FARMLAND_PLANT
-        assertFalse(SlotInteractions.tryInteractFromNeighbor(neighbor, NEIGHBOR_POS, unplanted, LEVEL, null));
+        assertFalse(SlotInteractions.tryInteractFromNeighbor(neighbor, NEIGHBOR_POS, unplanted, LEVEL, null, NEIGHBOR_POS));
 
         assertEquals(16, neighbor.getStackInSlot(0).getCount(), "两种拒绝路径都不消耗骨粉");
     }
@@ -217,7 +217,7 @@ class CrossContainerTransferFertilizeTest {
         FakeSource source = new FakeSource(new ItemStack(Items.BONE_MEAL, 16));
         ItemStack farmland = livingFarmland(3, 7);
 
-        assertTrue(SlotInteractions.tryInteract(source, source.stack, farmland, LEVEL));
+        assertTrue(SlotInteractions.tryInteract(source, source.stack, farmland, LEVEL, NEIGHBOR_POS));
         assertEquals(4, FarmlandPlantComponent.of(farmland).age());
         assertEquals(15, source.stack.getCount(), "生效后真扣 1 粉");
     }
@@ -228,7 +228,7 @@ class CrossContainerTransferFertilizeTest {
         FakeSource source = new FakeSource(new ItemStack(Items.BONE_MEAL, 16));
         ItemStack frozen = frozenMatureFarmland();
 
-        assertFalse(SlotInteractions.tryInteract(source, source.stack, frozen, LEVEL));
+        assertFalse(SlotInteractions.tryInteract(source, source.stack, frozen, LEVEL, NEIGHBOR_POS));
         assertEquals(16, source.stack.getCount(), "交互未生效 → 源槽数量分毫不动");
     }
 
@@ -236,11 +236,11 @@ class CrossContainerTransferFertilizeTest {
     @DisplayName("已知货物入口：目标槽为空 / 货物不匹配 → 不接管（通用插入照旧）")
     void knownCargo_noMatchOrEmptyTarget_returnsFalse() {
         FakeSource wheat = new FakeSource(new ItemStack(Items.WHEAT, 16));
-        assertFalse(SlotInteractions.tryInteract(wheat, wheat.stack, livingFarmland(3, 7), LEVEL),
+        assertFalse(SlotInteractions.tryInteract(wheat, wheat.stack, livingFarmland(3, 7), LEVEL, NEIGHBOR_POS),
             "非骨粉不接管");
 
         FakeSource bonemeal = new FakeSource(new ItemStack(Items.BONE_MEAL, 16));
-        assertFalse(SlotInteractions.tryInteract(bonemeal, bonemeal.stack, ItemStack.EMPTY, LEVEL),
+        assertFalse(SlotInteractions.tryInteract(bonemeal, bonemeal.stack, ItemStack.EMPTY, LEVEL, NEIGHBOR_POS),
             "空目标槽不接管");
         assertEquals(16, bonemeal.stack.getCount());
     }
@@ -362,13 +362,13 @@ class CrossContainerTransferFertilizeTest {
 
         // 已知货物入口（容器内管道 / 推送）
         FakeSource source = new FakeSource(livingBonemeal);
-        assertFalse(SlotInteractions.tryInteract(source, livingBonemeal, farmland, LEVEL));
+        assertFalse(SlotInteractions.tryInteract(source, livingBonemeal, farmland, LEVEL, NEIGHBOR_POS));
         assertEquals(16, source.stack.getCount(), "不扣货");
 
         // 拉取入口（邻居容器里的活骨粉）
         FakeHandler neighbor = new FakeHandler(livingBonemeal.copy());
         assertFalse(SlotInteractions.tryInteractFromNeighbor(
-            neighbor, NEIGHBOR_POS, farmland, LEVEL, null));
+            neighbor, NEIGHBOR_POS, farmland, LEVEL, null, NEIGHBOR_POS));
         assertEquals(16, neighbor.getStackInSlot(0).getCount(), "邻居活骨粉一滴不烧");
 
         // 推送入口（本容器活骨粉 → 邻居活耕地）

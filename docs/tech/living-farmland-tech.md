@@ -527,9 +527,19 @@ if (harvestId != null) {
     if (harvest != Blocks.AIR) lootSource = harvest;   // 模组不在 → 回退自身
 }
 BlockState matureState = matureStateFor(lootSource);   // setValue(AGE, maxAge)
-List<ItemStack> drops = Block.getDrops(matureState, level, BlockPos.ZERO, null);
+List<ItemStack> drops = Block.getDrops(matureState, level, origin, null);   // origin = 容器 lootOrigin()，已加载坐标
 plant = plant.withOutput(0, drops);
 ```
+
+**掉落原点 `origin`（2026-12-20 定案，性能排查 §1.1）**：`Block.getDrops` 强制要
+`LootContextParams.ORIGIN`——它只作战利品参数，**但必须落在已加载区块内**（战利品链里的
+世界查询在未加载区块上会触发 `ServerChunkCache.getChunk` 同步加载区块、阻塞主线程；
+曾固定传 `BlockPos.ZERO`，容器不靠近世界原点时每次掷骰都同步加载世界原点区块）。
+原点由 `ContainerContext.lootOrigin()` 给出（锚点 → 宿主锚点 → 主人所在地；全缺为 null），
+沿 `processFarmland` / `tryFertilize` / `SlotInteractions` 透传到此。⚠️ `origin == null`
+或 `!level.isLoaded(origin)` ⇒ 原样返回延后到下个周期重试（不写组件、不扣粉）；
+茎作物直取果块不滚表，不依赖原点。末影箱的锚点是 `AtPlayer(主人)`（2026-12-20 改口径），
+原点取主人所在方块；放在末影箱里的活背包继承该原点。
 
 **茎作物直取果块（第六轮定稿）**：西瓜战利品表是 alternatives 结构——瓜块分支带
 `match_tool` **精准采集**条件、空工具（`TOOL=EMPTY`）恒不命中 → 只出 3~7 西瓜片、

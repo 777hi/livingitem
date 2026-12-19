@@ -119,7 +119,7 @@ class SlotInteractionCargoGateTest {
         SlotAccessor source = neighborAccessor(livingBonemeal);
 
         assertFalse(SlotInteractions.canInteract(livingBonemeal, farmland), "准入谓词即拒");
-        assertFalse(SlotInteractions.tryInteract(source, livingBonemeal, farmland, LEVEL),
+        assertFalse(SlotInteractions.tryInteract(source, livingBonemeal, farmland, LEVEL, POS),
             "活骨粉不是合法货物 → 不施肥");
         assertEquals(3, FarmlandPlantComponent.of(farmland).age(), "耕地未被催熟");
         assertEquals(16, source.simulateExtract(16).getCount(), "一滴活骨粉都没烧（源槽未动）");
@@ -133,7 +133,7 @@ class SlotInteractionCargoGateTest {
         SlotAccessor source = neighborAccessor(bonemeal);
 
         assertTrue(SlotInteractions.canInteract(bonemeal, farmland));
-        assertTrue(SlotInteractions.tryInteract(source, bonemeal, farmland, LEVEL));
+        assertTrue(SlotInteractions.tryInteract(source, bonemeal, farmland, LEVEL, POS));
         assertEquals(4, FarmlandPlantComponent.of(farmland).age());
         assertEquals(15, source.simulateExtract(16).getCount(), "生效后真扣 1 粉");
     }
@@ -148,5 +148,22 @@ class SlotInteractionCargoGateTest {
         assertFalse(SlotInteractions.canInteract(ctx.getItem(0), ctx.getItem(1)));
         assertEquals(16, ctx.getItem(0).getCount(), "活骨粉原封不动");
         assertEquals(3, FarmlandPlantComponent.of(ctx.getItem(1)).age());
+    }
+
+    @Test
+    @DisplayName("掉落原点为 null ⇒ 两个入口都不进入交互、不扣货（不回落 BlockPos.ZERO）")
+    void nullOrigin_skipsInteraction() {
+        ItemStack farmland = livingFarmland(3, 7);
+        ItemStack bonemeal = new ItemStack(Items.BONE_MEAL, 16);
+        SlotAccessor source = neighborAccessor(bonemeal);
+
+        assertFalse(SlotInteractions.tryInteract(source, bonemeal, farmland, LEVEL, null),
+            "无原点 ⇒ 不掷骰不施肥");
+        assertEquals(3, FarmlandPlantComponent.of(farmland).age());
+        assertEquals(16, source.simulateExtract(16).getCount(), "未生效不扣货");
+
+        assertFalse(SlotInteractions.tryInteractFromNeighbor(
+            new FakeHandler(new ItemStack(Items.BONE_MEAL, 16)), POS, farmland, LEVEL, null, null));
+        assertEquals(3, FarmlandPlantComponent.of(farmland).age(), "拉取入口同样跳过");
     }
 }

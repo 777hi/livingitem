@@ -288,6 +288,7 @@ ContainerFluidWriteback → ctx.persist(key, value) → ContainerDataSavedData�
 
 ```
 随身携带 = 物品栏顶层 + 已活化容器物品的内容（只展开一层）
+         + 玩家末影箱（直存条目 + 其中的已活化容器内容，只展开一层；2026-12-20）
 ```
 
 **两个边界**（都刻意的）：
@@ -297,9 +298,16 @@ ContainerFluidWriteback → ctx.persist(key, value) → ContainerDataSavedData�
 | 只展开**已活化**的容器（有 `CONTAINER_UUID`） | 未活化的背包不进 tick 管线、零开销 —— 展开它等于替玩家把没启用的东西算进战斗力 |
 | 只展开**一层** | 与 `MAX_DEPTH = 1` 一致；背包里的背包等活潜影箱放开深度时一起改 |
 
-**写回必须带位置**：返回的是 `Carried(stack, outerSlot, innerSlot)` 而不是裸 `ItemStack`。
+**位置字段**：`Carried(stack, outerSlot, innerSlot, fromContainer, inEnderChest)`。
+`inEnderChest = true` 表示位置在末影箱（`outerSlot` 是末影箱槽位）；直存条目
+`fromContainer = false`（与物品栏顶层同权、参与相加），末影箱里的活背包内容
+`fromContainer = true`（仍只取最高）。`inEnderChest` 默认 `false`，旧四参构造保留。
+
+**写回必须带位置**：返回的是 `Carried` 而不是裸 `ItemStack`。
 容器里的栈来自 handler，`hurtAndBreak` 就地改不一定生效 ⇒ 不写回就等于
-**白干活不掉耐久**。写回走 `setStackInSlot`（`I-C3`：写回 ≠ 插入）。
+**白干活不掉耐久**。写回走 `setStackInSlot`（`I-C3`：写回 ≠ 插入）；
+末影箱直存写回 `PlayerEnderChestContainer#setItem`，箱内背包内容写回背包 handler，
+两者写前都校验目标格仍是采集时那件（被换走则放弃并留痕）。
 
 ### 两端必须同源（2026-10-27 真机）
 
@@ -327,11 +335,12 @@ ContainerFluidWriteback → ctx.persist(key, value) → ContainerDataSavedData�
 ⇒ 手持活背包挖矿时客户端偏快 ⇒ 同一"破坏又恢复"症状。原版计入的是**手持工具**，
 不是**手持容器的内容** —— 修复后两端对称（手持背包的内容两端都算）。
 
-⚠️ **末影箱不算随身**（2026-10-27 定案「存放处」，`D-container-18`）：
-背包放进末影箱 = 收起来，不上报 K2、两端都不算随身。
-原先 `EnderChestContainerContext` 的锚点**默认退化成 AtPlayer**（从未拍板），
-K2 把它当「玩家宿主」上报 ⇒ 客户端算随身、服务端不展开末影箱 ⇒ 两端不同源。
-详见 [living-ender-chest-tech.md](living-ender-chest-tech.md) §15。
+⚠️ **末影箱彻底按玩家随身背包看待**（2026-12-20 用户改口径，取代 2026-10-27「存放处」）：
+末影箱锚点 = `AtPlayer(主人)`，里面的活工具辅助模式随玩家工作。两端同源成对实现：
+K2 上报把末影箱按玩家宿主发（直存 `hostSlot = -1`，箱内活背包 `hostSlot = HostRef.enderChestHostSlot(箱内槽位)` 偏移编码、与物品栏槽位错开；
+客户端 `collectFromHostCache` 按 `hostSlot ≥ 0` 判 `fromContainer`）；服务端
+`CarriedLivingItems.of` 扫 `PlayerEnderChestContainer`（直存相加层 + 已活化容器展开一层）
+并支持写回末影箱。详见 [living-ender-chest-tech.md](living-ender-chest-tech.md) §15。
 
 ⚠️ **活末影箱在背包里**（2026-10-28）：直连模式不受影响；路由模式下**取货**正常
 （与容器形态无关），**背包里的货也能被路由出去** —— 提取端按容器 UUID 从

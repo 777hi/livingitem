@@ -66,7 +66,7 @@ public final class LivingWeaponAssist {
 
     /**
      * 挥刀者攻击命中生物 ⇒ 其携带的无记忆活武器一起出手。两类挥刀者：
-     * <b>玩家</b>（物品栏 + 活背包一层）与<b>实体宿主</b>（船 / 矿车 / 生物背包——
+     * <b>玩家</b>（物品栏 + 活背包一层 + 末影箱，见 {@link CarriedLivingItems}）与<b>实体宿主</b>（船 / 矿车 / 生物背包——
      * 判据按 {@code EntityContainers} 准入，不认具体宿主类 ⇒ 未来生物容器自动兼容，
      * D-container-25；船 / 矿车不近战，自然不触发）。
      *
@@ -123,8 +123,8 @@ public final class LivingWeaponAssist {
         active = true;
         boolean any = false;
         try {
-            // 判据收在 CarriedLivingItems：「随身携带」= 物品栏顶层 + 已活化容器物品的内容
-            //（原来只遍历物品栏 ⇒ 背包里的武器不参与补刀，2026-10-27）
+            // 判据收在 CarriedLivingItems：「随身携带」= 物品栏顶层 + 已活化容器物品的内容 + 末影箱
+            //（原来只遍历物品栏 ⇒ 背包里的武器不参与补刀，2026-10-27；末影箱 2026-12-20 起并入）
             for (CarriedLivingItems.Carried carried : CarriedLivingItems.of(player,
                     LivingToolRecorder::isAssistWeapon, true)) {
                 // ⭐ 怪中途死了就停 —— 否则后面的刀【不造成伤害、不触发附魔，却仍扣耐久】
@@ -133,7 +133,7 @@ public final class LivingWeaponAssist {
                 }
                 LivingToolReplay.AttackResult result = strikeOne(carried.stack(), origin, target, level, now);
                 if (result != null) {
-                    // 写回（可能扣了耐久 / 损坏）：容器里的武器要写回容器，不能写物品栏
+                    // 写回（可能扣了耐久 / 损坏）：容器里 / 末影箱里的武器要写回原处，不能写物品栏
                     CarriedLivingItems.writeBack(player, carried, result.tool());
                     any = true;
                 }

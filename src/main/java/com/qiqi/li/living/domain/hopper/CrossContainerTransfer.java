@@ -230,7 +230,8 @@ public final class CrossContainerTransfer {
             // （骨粉 → 活耕地 = 施肥），否则照旧走通用插入。getStackInSlot 是 BE 容器
             // 实时引用，组件修改即刻生效；GUI 同步由耕地所在容器自身 tick 的
             // updatePlant 兜底。交互不生效 → 不扣货，继续下方通用插入。
-            if (SlotInteractions.tryInteract(source, filterItem, neighborStack, level)) {
+            // 掉落原点用邻居方块坐标（目标槽在邻居容器里，邻居已加载才会走到这里）
+            if (SlotInteractions.tryInteract(source, filterItem, neighborStack, level, neighborPos)) {
                 return TransferOutcome.terminal(Reason.INTERACT);   // 一次交互 = 一次传输，本轮到此为止
             }
             if (interactionOnly) continue;   // 交互不成立即止：活物品不进通用插入（隔离红线）
@@ -272,7 +273,9 @@ public final class CrossContainerTransfer {
         // 通用拉取对它必然失败——交互就是它的「插入」语义。
         // 2026-09-15 实测 bug：这条分支原先缺失，表现为「跨容器骨粉 → 同容器活耕地」
         // 不施肥（反向推送正常）。
-        if (SlotInteractions.tryInteractFromNeighbor(neighborHandler, neighborPos, targetStack, level, filterData)) {
+        // 掉落原点用本容器（目标槽所在容器）的 lootOrigin
+        if (SlotInteractions.tryInteractFromNeighbor(neighborHandler, neighborPos, targetStack, level, filterData,
+                containerCtx.lootOrigin())) {
             containerCtx.syncSlotToClients(targetSlot, targetStack);
             return TransferOutcome.terminal(Reason.INTERACT);   // 一次交互 = 一次传输，本轮到此为止
         }

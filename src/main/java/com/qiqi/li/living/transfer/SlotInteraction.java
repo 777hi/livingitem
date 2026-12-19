@@ -1,5 +1,6 @@
 package com.qiqi.li.living.transfer;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 
@@ -49,10 +50,13 @@ public interface SlotInteraction {
      * @param cargo  模拟提取的货物拷贝（可自由改数量）
      * @param target 目标槽物品（就地修改；是 BE 容器的实时引用，改完即刻生效）
      * @param level  服务端世界（交互需要随机数/战利品表时使用）
+     * @param origin 掉落掷骰原点（分发器给的已加载坐标）——需要 {@code Block.getDrops} 的实现
+     *               必须把它传给战利品表，⚠️ 不得用 {@code BlockPos.ZERO} 代替（未加载原点
+     *               会触发主线程同步加载区块）
      * @return true = 交互生效（调用方真扣 {@link #consumeAmount()} 个货物并结束本轮传输）；
      *         false = 无实际变化（不扣货、不设冷却，调用方继续尝试其它交互/通用插入）
      */
-    boolean interact(ItemStack cargo, ItemStack target, ServerLevel level);
+    boolean interact(ItemStack cargo, ItemStack target, ServerLevel level, BlockPos origin);
 
     /**
      * 交互生效时消耗的货物数量，默认 1（施肥固定 1 粉/次，不随漏斗堆叠放大——

@@ -174,20 +174,21 @@ class BeaconHostDispatchTest {
     }
 
     @Test
-    @DisplayName("末影箱内容无锚点 ⇒ 信标不开光（D-container-18；开关开也不借 owner）")
-    void enderChestContent_noHostEvenWithSwitchOn() {
+    @DisplayName("末影箱内容锚点 = AtPlayer(主人) ⇒ 信标按玩家宿主开光、取主人位置（2026-12-20 改口径）")
+    void enderChestContent_usesOwnerPlayerHost() {
         setBeaconHostAnchor(true);
         Player player = mock(Player.class);
         UUID uuid = UUID.randomUUID();
         when(player.getUUID()).thenReturn(uuid);
         when(player.getStringUUID()).thenReturn(uuid.toString());
+        Vec3 pos = new Vec3(32.5, 70.0, -1114.5);
+        when(player.position()).thenReturn(pos);
         ServerLevel level = mock(ServerLevel.class);
         EnderChestContainerContext ctx = enderChest(player, level);
 
-        assertEquals(player, ctx.getOwnerPlayer(), "owner 只用于落盘/路由，不是锚点");
-        assertNull(BeaconFunction.effectiveAnchor(ctx),
-            "末影箱内容 = 存放处；开关只借 getHostAnchor，非物品形态恒 null");
-        assertNull(BeaconFunction.resolveHostPosition(ctx, level),
-            "无宿主位置 ⇒ 不开光、不施 buff");
+        assertEquals(new ContainerAnchor.AtPlayer(player), BeaconFunction.effectiveAnchor(ctx),
+            "末影箱里的所有活物品取玩家所在位置 ⇒ 锚点是主人本人（与玩家物品栏同路）");
+        assertEquals(pos, BeaconFunction.resolveHostPosition(ctx, level),
+            "宿主位置 = 玩家位置（容器自己的锚点，不靠借宿主开关）");
     }
 }

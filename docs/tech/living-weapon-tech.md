@@ -556,7 +556,7 @@ assistWeapons = isAssistWeapon → 攻击环
 否则武器 → `assistWeapons`；活斧子照旧算工具，见那条 ⚠️）。
 
 📌 **数据链路本来就是通的**，不需要新增同步：辅助攻击走 `CarriedLivingItems`
-（含已活化容器内容，2026-10-27）⇒ 服务端 `replayAttack` 把 `LivingToolAction(now, 目标格)`
+（含已活化容器内容与玩家末影箱，2026-10-27 / 2026-12-20）⇒ 服务端 `replayAttack` 把 `LivingToolAction(now, 目标格)`
 写进容器里的武器栈 ⇒ `LivingToolHostSync` 的 `sameTool` 比的是 `ToolRenderState`
 （**含 action**）⇒ 动作一变就重发 ⇒ 客户端副本带得上目标坐标。缺的只是渲染端没把它分到攻击环。
 
@@ -835,7 +835,7 @@ fake.attack(怪)
 | 触发 | `LivingDamageEvent.Post`（**伤害结算后**），且 `source.getEntity()` 是**真实玩家** |
 | 取武器 | `LivingToolRecorder#isAssistWeapon`（无记忆的活武器）；**跳过主手槽位**（玩家自己已挥） |
 | 出手 | **直连目标**（2026-11-06）：调 `LivingToolReplay#strikeKnownTarget` —— **不造射线、不做隔墙检测**（可达性已由玩家那一刀证明）；目标过滤 + per-weapon 冷却保留 |
-| 写回 | `CarriedLivingItems.writeBack`（物品栏 + 已活化容器内容统一写回，2026-10-27） |
+| 写回 | `CarriedLivingItems.writeBack`（物品栏 + 已活化容器内容 + 玩家末影箱统一写回，2026-10-27；末影箱 2026-12-20） |
 
 #### ⭐ 触发不区分近战/远程（2026-11-07 用户拍板保留）
 

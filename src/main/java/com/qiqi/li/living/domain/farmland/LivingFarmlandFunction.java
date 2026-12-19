@@ -7,7 +7,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -204,7 +206,7 @@ public class LivingFarmlandFunction implements LivingItemFunction {
         // 概率判定：湿润传播等级 ≥1（含水源相邻的 4 级）→ f=3.0，否则 1.0
         float f = moistureLevel >= 1 ? 3.0F : 1.0F;
         if (level.random.nextInt((int) (25.0F / f) + 1) == 0) {
-            plant = forceGrowthTick(plant, cropBlock, level);
+            plant = forceGrowthTick(plant, cropBlock, level, ctx.lootOrigin());
         }
 
         // equals 守卫：概率失败等场景组件未变，不写不同步
@@ -279,11 +281,15 @@ public class LivingFarmlandFunction implements LivingItemFunction {
      * <p><b>留种</b>：与 cropSeed 相同的产出项数量 -1（最多到 0）——变相自动补种，
      * 种子不再全额掉落（如小麦种子 2 → 1）。</p>
      *
+     * @param origin 掉落掷骰原点（容器 {@code lootOrigin()} 给出的已加载坐标）。
+     *               ⚠️ 必须已加载：非茎作物滚战利品表时，战利品链里的世界查询在未加载区块上会
+     *               同步加载区块阻塞主线程；{@code null} 或未加载 ⇒ 非茎作物原样返回（延后到下个
+     *               周期重试，不写组件不扣粉）。茎作物直取果块，不依赖原点
      * @return 冻结后的组件；已有待输出（非首次）返回原实例；产出来源不可解析也返回原实例
      *         （下个概率周期重试）；留种后全空等极端情况按回退点重置的组件。
      */
     public static FarmlandPlantComponent tryFreezeDrops(FarmlandPlantComponent plant, Block cropBlock,
-                                                        ServerLevel level) {
+                                                        ServerLevel level, @Nullable BlockPos origin) {
         if (!plant.pendingDrops().isEmpty()) return plant;   // 已有待输出
 
         List<ItemStack> drops;
@@ -300,6 +306,7 @@ public class LivingFarmlandFunction implements LivingItemFunction {
             }
             drops = List.of(new ItemStack(fruit.asItem()));
         } else {
+            if (origin == null || !level.isLoaded(origin)) return plant;   // 无已加载原点 ⇒ 不掷骰，下周期重试
             // 收获形态解析：作物自身战利品表不是收获形态时滚覆盖方块（FD 稻米/番茄——
             // 下部表只掉种子本身，滚它会被留种扣成空产出零循环）。覆盖方块解析为
             // AIR（模组不在）→ 回退作物自身，行为不变。
@@ -314,8 +321,9 @@ public class LivingFarmlandFunction implements LivingItemFunction {
                 LOGGER.warn("活耕地产出失败：作物 {} 无法构造成熟态 BlockState", getBlockKey(lootSource));
                 return plant;
             }
-            // 公开静态重载内部自动补齐 BLOCK_STATE/ORIGIN/TOOL 必填参数并走 BLOCK 参数集验证
-            drops = Block.getDrops(matureState, level, net.minecraft.core.BlockPos.ZERO, null);
+            // 公开静态重载内部自动补齐 BLOCK_STATE/ORIGIN/TOOL 必填参数并走 BLOCK 参数集验证；
+            // ORIGIN 只作战利品参数，传容器锚点而非 BlockPos.ZERO（未加载原点会同步加载区块）
+            drops = Block.getDrops(matureState, level, origin, null);
         }
 
         // 留种：与 cropSeed 相同的产出项数量 -1（最多到 0）——变相自动补种。
@@ -360,12 +368,12 @@ public class LivingFarmlandFunction implements LivingItemFunction {
      * 一次生长 tick）共用同一段逻辑：作物一切行为由生长 tick 决定。
      */
     public static FarmlandPlantComponent forceGrowthTick(FarmlandPlantComponent plant, Block cropBlock,
-                                                         ServerLevel level) {
+                                                         ServerLevel level, @Nullable BlockPos origin) {
         if (!plant.isMature()) {
             return plant.withAge(Math.min(plant.age() + 1, plant.maxAge()));
         }
         if (plant.pendingDrops().isEmpty()) {
-            return tryFreezeDrops(plant, cropBlock, level);
+            return tryFreezeDrops(plant, cropBlock, level, origin);
         }
         return plant;
     }
@@ -389,9 +397,12 @@ public class LivingFarmlandFunction implements LivingItemFunction {
      * 组件同步：容器内与跨容器拉取（耕地在本容器）由调用方 {@code syncSlotToClients}；
      * 跨容器推送（耕地在邻居）由耕地所在容器自身 tick 兜底。</p>
      *
+     * @param origin 掉落掷骰原点（已加载坐标；{@code null}/未加载只影响成熟期非茎作物的掷骰 ——
+     *               延后不扣粉；未成熟阶段推进与茎作物不依赖原点）
      * @return true = 施肥生效（已消耗 1 骨粉 + 耕地组件已更新）
      */
-    public static boolean tryFertilize(ItemStack farmland, ItemStack bonemeal, ServerLevel level) {
+    public static boolean tryFertilize(ItemStack farmland, ItemStack bonemeal, ServerLevel level,
+                                       @Nullable BlockPos origin) {
         if (!farmland.is(Items.FARMLAND) || !LivingItemManager.isLivingItem(farmland)) return false;
         if (!bonemeal.is(Items.BONE_MEAL) || bonemeal.isEmpty()) return false;
 
@@ -401,7 +412,7 @@ public class LivingFarmlandFunction implements LivingItemFunction {
         Block cropBlock = CropClassifier.getBlockFromSeed(plant.cropSeed());
         if (cropBlock == null) return false;
 
-        FarmlandPlantComponent updated = forceGrowthTick(plant, cropBlock, level);
+        FarmlandPlantComponent updated = forceGrowthTick(plant, cropBlock, level, origin);
         if (updated.equals(plant)) return false;   // 无变化零消耗（BonemealHandler 同款守卫）
 
         FarmlandPlantComponent.set(farmland, updated);
