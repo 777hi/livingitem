@@ -3,6 +3,7 @@ package com.qiqi.li.living.domain.tools;
 import com.qiqi.li.living.api.LivingMod;
 import com.qiqi.li.living.container.EntityContainers;
 import com.qiqi.li.living.container.TickableContainerContext;
+import com.qiqi.li.living.util.FailureThrottle;
 
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -169,8 +170,15 @@ public final class LivingWeaponAssist {
                 }
                 LivingToolReplay.AttackResult result = strikeOne(weapon, origin, target, level, now);
                 if (result != null) {
-                    // ⚠️ 同物品的耐久 / 损坏写回（非数量搬运）—— 与工具回放 writeBack 同判，基线登记
+                    // ⚠️ 写回前校验「槽位里还是不是这把武器」：strikeOne 会同步跑完整个
+                    //    LivingDamageEvent 链，第三方回调可能在此期间换掉该格 ⇒ 盲写会用旧武器覆盖新物品
+                    //    （同 CarriedLivingItems#writeBack 的口径）。同物品的耐久 / 损坏写回，基线登记。
                     ItemStack after = result.tool();
+                    if (!ItemStack.isSameItemSameComponents(ctx.getItem(slot), weapon)) {
+                        FailureThrottle.warn("weapon.assist.writeback:" + ctx.getContainerKey() + ":" + slot,
+                            "[辅助攻击] 写回放弃：槽位 {} 内容已变（回调期间被改动，盲写会错格）", slot);
+                        continue;
+                    }
                     ctx.setItem(slot, after);
                     ctx.syncSlotToClients(slot, after);
                 }

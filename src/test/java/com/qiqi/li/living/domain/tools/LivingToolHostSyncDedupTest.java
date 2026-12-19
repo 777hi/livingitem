@@ -14,11 +14,13 @@ import com.qiqi.li.living.domain.tools.LivingToolHostPacket.Entry;
 import com.qiqi.li.living.domain.tools.LivingToolHostPacket.ToolRay;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.Unbreakable;
 
 /**
- * K2 去重键的<b>口径</b>：只比「渲染真正依赖的字段」。
+ * K2 去重键的<b>口径</b>：比「渲染 + 辅助速度真正依赖的字段」（`ToolRenderState` + 速度等价组件，忽略耐久）。
  *
  * <h3>守什么</h3>
  * <p>客户端渲染用的是<b>本包带来的</b> ItemStack 副本（{@code LivingToolHostClientCache}），
@@ -170,5 +172,29 @@ class LivingToolHostSyncDedupTest {
 
         assertTrue(LivingToolHostSync.same(one(a), one(b)),
             "耐久进了去重键 ⇒ 每次破坏都重发（2026-09-19 实测退化为每 tick 一个包）");
+    }
+
+    @Test
+    @DisplayName("非耐久组件变了（如附魔/属性）⇒ 必须判为有变化（客户端辅助速度/门槛靠它）")
+    void otherComponentChangeIsChange() {
+        ItemStack plain = tool();
+        ItemStack unbreakable = tool();
+        unbreakable.set(DataComponents.UNBREAKABLE, new Unbreakable(true));
+
+        assertFalse(LivingToolHostSync.same(one(plain), one(unbreakable)),
+            "附魔等组件变了不重发 ⇒ 客户端用陈旧栈算辅助速度，两端加成分叉");
+    }
+
+    @Test
+    @DisplayName("速度等价比较：耐久不算差异，其它组件算")
+    void speedEquivalent_ignoresDamageOnly() {
+        ItemStack a = tool();
+        ItemStack damaged = tool();
+        damaged.setDamageValue(5);
+        assertTrue(LivingToolHostSync.speedEquivalent(a, damaged));
+
+        ItemStack unbreakable = tool();
+        unbreakable.set(DataComponents.UNBREAKABLE, new Unbreakable(true));
+        assertFalse(LivingToolHostSync.speedEquivalent(a, unbreakable));
     }
 }

@@ -1,6 +1,7 @@
 package com.qiqi.li.living.domain.tools;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 
@@ -10,7 +11,6 @@ import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.logging.ModLog;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -18,7 +18,6 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Block;
@@ -82,9 +81,9 @@ public final class LivingToolAssist {
     /**
      * 玩家破坏速度计算时触发（原版每 tick 一次）—— 把背包里活工具的速度<b>累加</b>上去。
      *
-     * <p>速度用 {@link LivingToolFakePlayer} 精算，于是
-     * <b>效率附魔自动生效</b>（它是 {@code MINING_EFFICIENCY} 属性，见 {@code L46}）——
-     * 不需要自己查附魔等级、也不会再次踩"效率不生效"的坑。</p>
+     * <p>两端共用 {@link #assistDigSpeed} 这一份纯函数（基础速度 + 效率等级²）——
+     * 客户端算进度、服务端校验（{@code f1 >= 0.7F}），两端公式有任何分叉都会表现为
+     * 「进度到一半清零 / 方块回弹」（水下 / 主人属性乘区曾经只作用在服务端 FakePlayer 上）。</p>
      */
     @SubscribeEvent
     public static void onBreakSpeed(PlayerEvent.BreakSpeed event) {
@@ -96,10 +95,12 @@ public final class LivingToolAssist {
 
         List<CarriedLivingItems.Carried> helpers =
             assistTools(player, s -> s.getDestroySpeed(state) > 1.0F);
-        BlockPos targetPos = event.getPosition().orElse(null);
-        float bonus = assistBonus(helpers, s -> digSpeed(player, s, state, targetPos));
+        float bonus = assistBonus(helpers, s -> assistDigSpeed(s, state));
         if (bonus > 0.0F) {
             event.setNewSpeed(event.getNewSpeed() + bonus);
+        }
+        if (player instanceof ServerPlayer serverPlayer) {
+            refreshOwnerNames(serverPlayer, helpers);
         }
 
         // 客户端记下"现在在挖哪一格"—— 模型的挖掘环据此转场。
@@ -297,53 +298,58 @@ public final class LivingToolAssist {
     }
 
     /**
-     * 用 {@link LivingToolFakePlayer} 精算这把活工具对该方块的速度。
+     * 单件活工具对该方块的挖掘速度 —— <b>两端唯一公式</b>：基础速度 + 效率等级²
+     * （原版同口径：仅 {@code > 1.0F} 时才叠加效率，{@code MINING_EFFICIENCY} 属性效果见 {@code L46}）。
      *
-     * <p>走 FakePlayer 而不是自己读 {@code ItemStack#getDestroySpeed} ——
-     * 后者拿不到<b>效率附魔</b>（那是 {@code MINING_EFFICIENCY} 属性效果，需要走属性表，见 {@code L46}）。</p>
-     *
-     * <p>⚠️ 事件回调里已过滤 {@code isFakePlayer()}，故 FakePlayer 自己触发的事件不会再进来，无递归。</p>
+     * <p>⚠️ 只吃工具自身数据（物品 + 附魔），<b>不乘</b>主人的属性/药水/水下乘区 ——
+     * 客户端拿不到与 FakePlayer 同源的那套全局乘区，一旦分端计算就会两端口径分叉；
+     * 玩家自身的基础速度仍照常走原版 {@code Player#getDigSpeed} 的全部乘区。</p>
      */
-    private static float digSpeed(Player player, ItemStack stack, BlockState state,
-                                  @Nullable BlockPos pos) {
-        if (player instanceof ServerPlayer serverPlayer) {
-            LivingToolFakePlayer fake =
-                LivingToolFakePlayerCache.get(serverPlayer.serverLevel(), serverPlayer.getUUID());
-            fake.setPos(player.getX(), player.getY(), player.getZ());
-            fake.setOnGround(true);   // L28：不设会被原版判"离地"→ 速度 /5
-            Player owner = fake.syncOwnerAttributes();   // 镜像主人属性（饰品增益 —— 挖掘速度/效率）
-            if (owner != null) {
-                LivingToolOwnerName.refresh(stack, owner);   // 顺手刷新主人名字的显示缓存
-            }
-            fake.equipTool(stack.copy());
-            return fake.getDigSpeed(state, pos);
-        }
-        // 客户端：本地算即可 —— 客户端没有 ServerLevel，也就没有 FakePlayer。
-        // 这里只影响"客户端什么时候松手"，最终由服务端二次校验（f1 >= 0.7F）兜底。
-        return localDigSpeed(player, stack, state);
+    static float assistDigSpeed(ItemStack stack, BlockState state) {
+        return assistDigSpeed(stack.getDestroySpeed(state), efficiencyBonus(stack));
     }
 
-    /** 客户端侧的活工具速度：基础速度 + 效率附魔（原版 {@code MINING_EFFICIENCY} 同口径）。 */
-    private static float localDigSpeed(Player player, ItemStack stack, BlockState state) {
-        float speed = stack.getDestroySpeed(state);
-        if (speed > 1.0F) {
-            // 原版只在 f > 1.0F 时才叠加效率附魔
-            speed += efficiencyBonus(player, stack);
+    /** 基础速度 + 效率加成的合成规则（原版仅在基础速度 {@code > 1.0F} 时叠加效率）。 */
+    static float assistDigSpeed(float baseSpeed, float efficiencyBonus) {
+        return baseSpeed > 1.0F ? baseSpeed + efficiencyBonus : baseSpeed;
+    }
+
+    /** 效率附魔的加成值 = <b>等级²</b>（{@code Enchantments.EFFICIENCY} 的原版效果，零注册表依赖）。 */
+    static float efficiencyBonus(ItemStack stack) {
+        int level = 0;
+        for (var entry : stack.getEnchantments().entrySet()) {
+            if (entry.getKey().is(Enchantments.EFFICIENCY)) {
+                level = entry.getIntValue();
+                break;
+            }
         }
-        return speed;
+        return efficiencyBonus(level);
+    }
+
+    /** 效率等级 → 加成值（{@code LevelBasedValue.LevelsSquared}）。 */
+    static float efficiencyBonus(int level) {
+        return (float) (level * level);
     }
 
     /**
-     * 效率附魔的加成值 = <b>等级²</b>。
+     * 服务端顺手刷新主人名字的显示缓存（{@link LivingToolOwnerName}）。
      *
-     * <p>原版把它注册成 {@code Enchantments.EFFICIENCY} → {@code Attributes.MINING_EFFICIENCY} 的
-     * <b>属性效果</b>（{@code LevelBasedValue.LevelsSquared}，见 {@code L46}）。
-     * 服务端走 FakePlayer 的装备属性自动拿到；客户端没有那条路，故此处按同口径手工等价实现。</p>
+     * <p>只在能找到在线主人时刷新；原先挂在 FakePlayer 速度路径上，现直接按 owner UUID 查玩家。</p>
      */
-    private static float efficiencyBonus(Player player, ItemStack stack) {
-        Holder<Enchantment> efficiency =
-            player.level().registryAccess().holderOrThrow(Enchantments.EFFICIENCY);
-        int level = stack.getEnchantmentLevel(efficiency);
-        return (float) (level * level);
+    private static void refreshOwnerNames(ServerPlayer player, List<CarriedLivingItems.Carried> helpers) {
+        if (helpers.isEmpty()) {
+            return;
+        }
+        ServerLevel level = player.serverLevel();
+        for (CarriedLivingItems.Carried carried : helpers) {
+            UUID ownerId = LivingItemManager.getToolOwner(carried.stack());
+            if (ownerId == null) {
+                continue;
+            }
+            Player owner = level.getPlayerByUUID(ownerId);
+            if (owner != null) {
+                LivingToolOwnerName.refresh(carried.stack(), owner);
+            }
+        }
     }
 }

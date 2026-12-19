@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.qiqi.li.living.api.LivingItemManager;
+import com.qiqi.li.living.util.FailureThrottle;
 import com.qiqi.li.living.api.LivingMod;
 
 import net.minecraft.commands.arguments.EntityAnchorArgument;
@@ -15,7 +16,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayerGameMode;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
@@ -124,9 +124,31 @@ public final class LivingToolReplay {
             return null;
         }
 
-        // 2) 进度：目标是新的就重置（L23）。
-        //    换目标时旧目标上的裂纹要顺手清掉，否则会永久残留（L47）。
-        boolean freshStart = previous == null || !previous.isFor(target);
+        // 2) 配置 FakePlayer（L26 / L28）—— 先配置才能算 perTick（进度是否过期要用它）
+        fake.setPos(origin.x, origin.y, origin.z);
+        fake.setOnGround(true);   // L28：不设会被原版判为"离地"→ 速度 /5
+        ItemStack held = tool.copy();
+        Player owner = fake.syncOwnerAttributes();   // 镜像主人属性（饰品增益）
+        if (owner != null) {
+            LivingToolOwnerName.refresh(tool, owner);   // 顺手刷新主人名字的显示缓存
+        }
+        fake.equipTool(held);   // L46：装入假玩家主手（属性由真链的装备刷新原生应用；
+        //                        「代持 tick」两行已退役，见 LivingToolFakePlayer#driveWielderTick）
+
+        // 3) 推进进度（原版重算式 L27）：挖不动（基岩 / 硬度 -1）直接停
+        float perTick = state.getDestroyProgress(fake, level, target);
+        if (perTick <= 0.0F) {
+            stopDigging(tool, previous, level, fake);
+            return null;
+        }
+        int digTicks = Math.max(1, (int) Math.ceil(1.0F / perTick));
+
+        // 4) 进度：目标是新的就重置（L23）；跨未 tick 期间（离线 / 区块卸载）的旧进度也重置，
+        //    否则 elapsed 虚高会第一拍直接满进度破坏。
+        //    换目标 / 过期时旧目标上的裂纹要顺手清掉，否则会永久残留（L47）。
+        boolean stale = previous != null && previous.isFor(target)
+            && isStaleProgress(now - previous.startTick(), digTicks);
+        boolean freshStart = previous == null || !previous.isFor(target) || stale;
         LivingToolProgress progress;
         if (freshStart) {
             if (previous != null) {
@@ -138,18 +160,7 @@ public final class LivingToolReplay {
             progress = previous;
         }
 
-        // 3) 配置 FakePlayer（L26 / L28）
-        fake.setPos(origin.x, origin.y, origin.z);
-        fake.setOnGround(true);   // L28：不设会被原版判为"离地"→ 速度 /5
-        ItemStack held = tool.copy();
-        Player owner = fake.syncOwnerAttributes();   // 镜像主人属性（饰品增益）
-        if (owner != null) {
-            LivingToolOwnerName.refresh(tool, owner);   // 顺手刷新主人名字的显示缓存
-        }
-        fake.equipTool(held);   // L46：装入假玩家主手（属性由真链的装备刷新原生应用；
-        //                        「代持 tick」两行已退役，见 LivingToolFakePlayer#driveWielderTick）
-
-        // 4) L36：首次命中时补上「挥击前置」—— 直接调 destroyBlock 会跳过这些，
+        // 5) L36：首次命中时补上「挥击前置」—— 直接调 destroyBlock 会跳过这些，
         //    模组工具的自定义效果很多挂在上面
         if (freshStart) {
             // 逐格扫描没有 BlockHitResult，这里用射线方向反推受击面、用方块中心近似命中点
@@ -168,20 +179,9 @@ public final class LivingToolReplay {
             EnchantmentHelper.onHitBlock(level, held, fake, fake, EquipmentSlot.MAINHAND,
                 Vec3.atCenterOf(target), state,
                 broken -> fake.onEquippedItemBroken(broken, EquipmentSlot.MAINHAND));
-        }
 
-        // 5) 推进进度（原版重算式 L27）
-        float perTick = state.getDestroyProgress(fake, level, target);
-        if (perTick <= 0.0F) {
-            // 挖不动（基岩 / 硬度 -1）
-            stopDigging(tool, progress, level, fake);
-            return null;
-        }
-
-        if (freshStart) {
             // K 组动画：本次挖掘的【预计总 tick】—— 挖掘期间速度恒定，故只写这一次。
-            // ⚠️ 两端都要写：held 在步骤 3 就 copy 了，只写 tool 的话写回槽位的那份没有。
-            int digTicks = Math.max(1, (int) Math.ceil(1.0F / perTick));
+            // ⚠️ 两端都要写：held 在步骤 2 就 copy 了，只写 tool 的话写回槽位的那份没有。
             ToolComponents.setDigTicks(tool, digTicks);
             ToolComponents.setDigTicks(held, digTicks);
         }
@@ -196,8 +196,15 @@ public final class LivingToolReplay {
         }
 
         // 6) 完成破坏（L6）—— 内部自动：BreakEvent → canHarvestBlock → mineBlock → 掉落
-        ServerPlayerGameMode gameMode = fake.gameMode;
-        gameMode.destroyBlock(target);
+        //    ⚠️ 返回值必须接：保护类模组取消 BreakEvent / GameMasterBlock / 权限限制等会让它返回
+        //    false 且不抛异常；当成成功会清掉进度，下一 tick 重来 ⇒ 进度反复走满又清零、方块永不破。
+        boolean destroyed = fake.gameMode.destroyBlock(target);
+        if (!destroyed) {
+            FailureThrottle.warn("tool.dig.denied:" + target.toShortString(),
+                "[活工具] 破坏被拒绝，停止本轮挖掘：tool={} target={}", tool.getItem(), target);
+            stopDigging(tool, progress, level, fake);
+            return null;
+        }
         // 通知模组"挖完了"（与上面的 START / ABORT 配对）。
         // ⚠️ 同 stopDigging 的理由：原版这个事件由客户端包触发，服务端直调不会发。
         //    face 这里用 UP 近似 —— 它只是事件数据，不参与任何判定（挖掘本身早已完成）。
@@ -210,6 +217,23 @@ public final class LivingToolReplay {
         LivingToolProgress.set(held, null);
 
         return held;   // 调用方负责写回容器（可能已因 F3 损坏为空）
+    }
+
+    /**
+     * 旧进度是否已「过期」—— 该方块按当前速度 {@code digTicks} 拍内应完成破坏；
+     * 正常推进时进入 {@code replayDig} 的 {@code elapsed} 至多 {@code digTicks - 1}
+     * （那一拍 total >= 1 并清进度），因此 {@code elapsed > digTicks} 说明中间缺了 tick
+     * （玩家离线 / 区块卸载 / 容器未被扫描）。
+     *
+     * <p>不处理就会让 {@code total = perTick * (elapsed + 1)} 用停摆期间的时间直接拉满 ⇒ 回来瞬间破坏。
+     * 负值（世界时间倒退等异常）同样按过期重置。</p>
+     *
+     * <p>⚠️ 边界取 {@code >} 而不是 {@code >=}：{@code digTicks = ceil(1/perTick)} 是 float 运算，
+     * 极端值下 {@code perTick * digTicks} 可能因舍入略小于 1（上一拍未完成）⇒ 若 {@code elapsed == digTicks}
+     * 判过期会把正常挖掘重置成死循环；留给这一拍直接结算（total 必 >= 1）。</p>
+     */
+    static boolean isStaleProgress(long elapsedTicks, int digTicks) {
+        return elapsedTicks < 0 || elapsedTicks > digTicks;
     }
 
     /**

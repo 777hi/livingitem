@@ -470,6 +470,19 @@ float f = state.getDestroyProgress(this.player, this.player.level(), pos) * (flo
 本身天然限速；多把活工具同时挖**同一格**各算各的进度（不合并、不加速）；
 「容器 + 活镐」贴着刷石机 = 永动挖矿机是**用户明确接受的玩法**（2026-09 定案），不是 bug。
 
+**两个守卫（2026-12-19）**
+
+- **过期进度重置**：`LivingToolReplay#isStaleProgress(elapsed, digTicks)` —— 正常推进时进入
+  `replayDig` 的 `elapsed` 至多 `digTicks - 1`（那一拍完成破坏并清进度）；若 `elapsed > digTicks`
+  （玩家离线 / 区块卸载 / 容器未被扫描期间 `gameTime` 照走）或为负，直接按 `freshStart` 重开 ——
+  否则回来第一拍 `total = perTick * (elapsed + 1)` 直接满进度秒破。边界取 `>` 不取 `>=`：
+  `digTicks = ceil(1/perTick)` 是 float 运算，极端值下 `perTick * digTicks` 可能因舍入略小于 1
+  （上一拍未完成），`elapsed == digTicks` 须留给该拍直接结算，避免被误判过期成重置死循环。
+- **破坏被拒不当成功**：`fake.gameMode.destroyBlock(target)` 返回 `false`（保护类模组取消
+  `BreakEvent` / `GameMasterBlock` / 权限限制 / `onDestroyedByPlayer` 拒绝）时走 `stopDigging`
+  （清裂纹 + ABORT 留痕 + 限频 WARN），**不**清成成功后继续成功路径 —— 否则进度会反复走满又清零、
+  方块永远不破。
+
 ### 5.3 极短记忆：允许挖宿主（`L42`）
 
 若扫描没找到外部目标，**且射线终点落在宿主方块内**，则挖宿主。
@@ -1733,10 +1746,32 @@ if (!player.getAbilities().instabuild && player.hasCorrectToolForDrops(state)) {
 > 的模组我们覆盖不了 —— 改 `getMainHandItem` 会污染所有读主手的代码（渲染 / 其他模组 / 拾取），
 > 不划算。那类只能靠模组自己改用能力判据。
 
-**⭐ 速度用 `LivingToolFakePlayer` 精算，而不是自己读 `ItemStack#getDestroySpeed`**
+**⭐ 速度公式两端唯一：`LivingToolAssist#assistDigSpeed`（2026-12-19 定）**
 
-后者拿不到**效率附魔** —— 那是 `MINING_EFFICIENCY` 属性效果（`L46` 踩过），需要走属性表。
-用 FakePlayer 则天然正确，且**复用了 `L46` 的 `equipTool` 装备属性同步**。
+```java
+static float assistDigSpeed(ItemStack stack, BlockState state) {
+    float speed = stack.getDestroySpeed(state);
+    if (speed > 1.0F) {
+        speed += efficiencyBonus(stack);   // 效率等级²，与原版 MINING_EFFICIENCY 同口径
+    }
+    return speed;
+}
+```
+
+- 加成**只吃工具自身数据**（物品基础速度 + 效率附魔），**不乘**主人的 `BLOCK_BREAK_SPEED` /
+  饰品 `MINING_EFFICIENCY` / 水下 / 药水等全局乘区 —— 玩家自身的基础速度仍照常走原版
+  `Player#getDigSpeed` 的全部乘区。
+- 两端调用**同一个纯函数**，服务端不再为辅助加成拉起 `LivingToolFakePlayer`（减少开销、
+  消除事件副作用）；主动回放仍用 FakePlayer（服务端直算，无客户端对应物）。
+- 主人名字显示缓存刷新保留：服务端直接按 owner UUID 查在线主人后 `LivingToolOwnerName#refresh`。
+
+> ⚠️ **为什么不再分端算**（2026-12-19 修"辅助挖矿进度到一半清零/方块回弹"）：服务端原先走
+> FakePlayer `getDigSpeed`（带主人镜像属性、水下 `SUBMERGED_MINING_SPEED` 等），客户端只算
+> `基础 + 效率²` ⇒ 两端速度分叉：客户端偏快时服务端 `f1 < 0.7F` 拒绝破坏、预测回滚（方块回弹、
+> 进度清零）；服务端偏快时服务端 `incrementDestroyProgress` 广播 `j >= 10`，原版
+> `LevelRenderer#destroyBlockProgress` 把 `progress >= 10` 当"清裂纹"处理 ⇒ 客户端进度到一半被清掉。
+> 附魔等组件变化还必须触发 K2 重发（`LivingToolHostSync#sameTool` 现同时比 `speedEquivalent`，
+> 忽略 `DAMAGE`），否则客户端缓存的工具栈陈旧 ⇒ 速度 / 材质门槛仍会分叉。
 
 > ⚠️ FakePlayer 是 `ServerPlayer` 子类，它的 `getDigSpeed` 会**再次触发 `BreakSpeed` 事件** ——
 > 所有回调的第一行都过滤 `isFakePlayer()`，故无递归（`L39` 同一坑，已有先例）。
@@ -1804,14 +1839,15 @@ private float incrementDestroyProgress(...) {
 就是没有加速"* —— **门槛和附魔是服务端判的，速度是客户端控的**，于是"一半好一半坏"。
 
 **修法**：`isAssistable` 放宽到两端都要放行（原先 `player instanceof ServerPlayer` 把客户端
-`LocalPlayer` 直接挡在门外了），且速度计算分两端：
+`LocalPlayer` 直接挡在门外了），且两端**共用同一个纯函数**算加成：
 
 | 端 | 算法 | 理由 |
 |---|---|---|
-| 服务端 | `LivingToolFakePlayer` 精算 | 效率附魔是属性效果，需要走属性表（`L46`） |
-| **客户端** | 本地算：`getDestroySpeed + 效率等级²` | 客户端没有 `ServerLevel`，也就没有 FakePlayer |
+| 服务端 | `assistDigSpeed(stack, state)`（基础 + 效率²） | 与客户端同一份公式；不再用 FakePlayer 精算加成 |
+| **客户端** | `assistDigSpeed(stack, state)`（同一函数） | 客户端没有 `ServerLevel`，纯函数两端都能跑 |
 
-最终仍由服务端二次校验（`f1 >= 0.7F`）兜底，所以客户端算得略快是**安全**的。
+最终仍由服务端二次校验（`f1 >= 0.7F`）兜底。**两端必须同一函数**：分端实现（哪怕只是乘区差异）
+会让客户端进度与服务端校验不同步 ⇒ 进度清零 / 方块回弹。
 
 📌 教训：**"一半生效一半不生效"时，先问"这两半各由哪一端判定"** ——
 比逐行读代码快得多。

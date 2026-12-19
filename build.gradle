@@ -356,16 +356,33 @@ neoForge.ideSyncTask generateModMetadata
 // 对不上时（如出现改名前的旧名），先怀疑「跑的是旧构建产物」，别拿过期 jar 的报错排查新代码。
 // ⚠️ 只把 commit 声明为任务输入（commit 变了才重跑）；build.time 刻意不作为输入，
 //    否则每次构建（含 runClient）都会因秒级时间戳变化而全量重跑资源处理。
-def buildCommit = { ->
-    try {
-        def out = providers.exec {
-            commandLine 'git', 'rev-parse', '--short', 'HEAD'
-        }.standardOutput.asText.get().trim()
-        return out.isEmpty() ? 'unknown' : out
-    } catch (Exception ignored) {
-        return 'unknown'  // 无 git 环境（CI 干净克隆等）兜底，不阻断构建
+// ⚠️ 2026-12-19 实测：以前用 providers.exec + try/catch 兜底并不成立 —— 配置缓存存储阶段
+//    会重新求值该 ValueSource，git 非零退出（如 exit 5）或根本找不到 git 时，失败会被
+//    记成 configuration cache problem 直接把整次构建判失败。
+//    改自定义 ValueSource：缺失 / 非零退出 / 超时全在 obtain() 内吞成 'unknown'，
+//    ValueSource 本身永远成功；同时保留输入跟踪（commit 变了旧配置缓存条目自动失效）。
+abstract class GitCommitValueSource
+        implements org.gradle.api.provider.ValueSource<String, org.gradle.api.provider.ValueSourceParameters.None> {
+    @Override
+    String obtain() {
+        Process proc = null
+        try {
+            proc = new ProcessBuilder('git', 'rev-parse', '--short', 'HEAD')
+                    .redirectErrorStream(true)
+                    .start()
+            def out = proc.inputStream.getText('UTF-8').trim()
+            if (!proc.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                proc.destroyForcibly()
+                return 'unknown'
+            }
+            return proc.exitValue() == 0 && !out.isEmpty() ? out : 'unknown'
+        } catch (Exception ignored) {
+            if (proc != null) proc.destroyForcibly()
+            return 'unknown'  // 无 git 环境（CI 干净克隆等）兜底，不阻断构建
+        }
     }
-}()
+}
+def buildCommit = providers.of(GitCommitValueSource) {}.get()
 var generateBuildProps = tasks.register("generateBuildProps", ProcessResources) {
     filteringCharset = 'UTF-8'  // 模板含中文注释；不显式声明则跟随平台默认编码，Windows GBK 下会写坏
     inputs.property 'commit', buildCommit

@@ -122,6 +122,15 @@ public class LivingToolFakePlayer extends FakePlayer {
     private final Set<ResourceLocation> mirroredModifierIds = new HashSet<>();
 
     /**
+     * 主人是否是「无限材料」（创造模式）—— 每次 {@link #syncOwnerAttributes} 刷新。
+     *
+     * <p>⚠️ 必须镜像：原版 {@code ItemStack#hurtAndBreak} 用 {@code hasInfiniteMaterials()}
+     * 决定扣不扣耐久、{@code consume} 决定消不消耗。假玩家默认生存（{@code instabuild=false}）
+     * ⇒ 不镜像的话创造模式主人的活武器 / 主动工具会被假玩家真扣耐久（与「创造物品不掉耐久」口径相反）。</p>
+     */
+    private boolean ownerInfiniteMaterials;
+
+    /**
      * 把【主人身上】的属性修饰符镜像到本 FakePlayer —— 饰品模组的增益由此生效。
      *
      * <p><b>问题</b>：饰品模组（Curios 等）的加成是往<b>玩家实体</b>的 {@code AttributeMap}
@@ -160,6 +169,7 @@ public class LivingToolFakePlayer extends FakePlayer {
         this.mirroredModifierIds.clear();
 
         // ② 找到主人 —— 离线 / 无主人（FALLBACK_UUID）⇒ 无身可借，跳过
+        this.ownerInfiniteMaterials = false;
         if (this.owner == null || !(this.level() instanceof ServerLevel serverLevel)) {
             return null;
         }
@@ -167,6 +177,7 @@ public class LivingToolFakePlayer extends FakePlayer {
         if (owner == null) {
             return null;
         }
+        this.ownerInfiniteMaterials = owner.hasInfiniteMaterials();
 
         // ③ 排除主人主手物品贡献的修饰符（物品自带 + 附魔，一个 API 全枚举）
         // ⭐ 再排除【假玩家当前手持物品】自己的修饰符 id（2026-09-30 修复，与 equipTool
@@ -243,6 +254,12 @@ public class LivingToolFakePlayer extends FakePlayer {
                 instance.addTransientModifier(modifier);
             }
         });
+    }
+
+    /** 镜像主人的创造标记（见 {@link #ownerInfiniteMaterials}）。 */
+    @Override
+    public boolean hasInfiniteMaterials() {
+        return this.ownerInfiniteMaterials;
     }
 
     /**

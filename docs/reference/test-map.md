@@ -325,9 +325,10 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── CarriedLivingItemsTest.java  # 「随身携带」判据的守卫（2026-10-27）。
 │   │   │   ├── LivingToolAssistTest.java  # 辅助挖掘的 速度分层 （2026-10-27 用户定）：物品栏顶层相加 + 背包里只取最高。
 │   │   │   ├── LivingToolHostBlockTest.java  # 活工具「别挖自己容器」黑名单与射线起点 同源 （2026-10-25，TODO 6.2）。
-│   │   │   ├── LivingToolHostSyncDedupTest.java  # K2 去重键的 口径 ：只比「渲染真正依赖的字段」。
+│   │   │   ├── LivingToolHostSyncDedupTest.java  # K2 去重键的 口径 ：比「渲染 + 辅助速度真正依赖的字段」（`ToolRenderState` + 速度等价组件，忽略耐久）。
 │   │   │   ├── LivingToolHostSyncDimensionTest.java  # K2 跨维度回归（2026-10-27 审查发现的阻断 bug）。
 │   │   │   ├── LivingToolMemoryTest.java  # LivingToolMemory 的接缝测试。
+│   │   │   ├── LivingToolReplayProgressTest.java  # 主动模式挖掘进度「过期」判据（LivingToolReplay#isStaleProgress）。
 │   │   │   ├── LivingToolReplaySweepTest.java  # 假玩家出手「不做横扫」守卫（LivingToolReplay#onSweepAttack）。
 │   │   │   └── LivingWeaponAssistTest.java  # 活武器辅助攻击的 实体宿主触发判据 （2026-11-12，D-container-25）： 准入实体容器（船 / 矿车 / 生物背包）的近战命中触发补刀；玩家与 FakePlayer 走另一条路，…
 │   │   └── water/

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 
 /**
  * 辅助挖掘的<b>速度分层</b>（2026-10-27 用户定）：物品栏顶层相加 + 背包里只取最高。
@@ -64,5 +65,33 @@ class LivingToolAssistTest {
             List.of(inner(s2, 0), inner(s7, 1)), LivingToolAssistTest::speedOf);
 
         assertEquals(7.0F, bonus, 0.0001F);
+    }
+
+    /** 两端唯一速度公式（2026-12-19）：只吃工具自身数据 —— 基础速度 + 效率等级²。 */
+    @Test
+    @DisplayName("assistDigSpeed：基础速度 > 1 才叠加效率；≤ 1 不叠加")
+    void assistDigSpeed_addsEfficiencyOnlyAboveOne() {
+        assertEquals(17.0F, LivingToolAssist.assistDigSpeed(8.0F, 9.0F), 0.0001F,
+            "钻石镐 8 + 效率 III(9) = 17（两端必须同一个数）");
+        assertEquals(1.0F, LivingToolAssist.assistDigSpeed(1.0F, 25.0F), 0.0001F,
+            "基础速度 ≤ 1 时原版不叠效率（不能凭效率凭空变成快速工具）");
+    }
+
+    @Test
+    @DisplayName("assistDigSpeed 取工具自身基础速度，不额外乘任何全局乘区")
+    void assistDigSpeed_usesRawToolSpeed() {
+        ItemStack pick = new ItemStack(Items.DIAMOND_PICKAXE);
+        var stone = Blocks.STONE.defaultBlockState();
+
+        assertEquals(pick.getDestroySpeed(stone), LivingToolAssist.assistDigSpeed(pick, stone),
+            0.0001F, "未附魔时 = 工具原始速度（单测未加载方块标签，不硬编码 8.0）");
+    }
+
+    @Test
+    @DisplayName("效率加成 = 等级²（Lv3 ⇒ +9），与原版 MINING_EFFICIENCY 同口径")
+    void efficiencyBonus_isLevelSquared() {
+        assertEquals(0.0F, LivingToolAssist.efficiencyBonus(0), 0.0001F);
+        assertEquals(1.0F, LivingToolAssist.efficiencyBonus(1), 0.0001F);
+        assertEquals(25.0F, LivingToolAssist.efficiencyBonus(5), 0.0001F);
     }
 }

@@ -285,20 +285,18 @@ public static boolean onPlayerAttackTarget(Player player, Entity target) {
 随之产生一整类坑：冷却时长小数截断死锁、`LivingToolAction` 写回被 `matches`
 吞掉导致高速连击（2026-09-29）、属性镜像竞态改写冷却分母导致白板化（2026-09-30）。
 
-**现方案（受控 tick，见 `living-tool-tech.md` §5.7）**：
+**现方案（受控 tick + per-weapon 冷却，2026-09-30 二次修正）**：
 `LivingToolFakePlayer#driveWielderTick` 每 game tick 驱动真链 ⇒
-`attackStrengthTicker` 原生自增、`fake.attack()` 命中后原生重置，
-`replayAttack` 的门只剩一行：
+`attackStrengthTicker` 原生自增、`fake.attack()` 命中后原生重置；但共享假玩家的
+ticker 是**全体武器一个时钟**（第二把武器在同 tick 读到 scale≈0 会全被卡成 COOLING）⇒
+最终改为 **per-weapon**：`strikeTarget` 按「该武器自己的 `LivingToolAction.tick()` 上次出手记录」
+算 `scale = (now - last) / cooldown`，再经 `setAttackStrengthScale(scale)` 注入假玩家，门为
+`scale < 1.0F ⇒ COOLING`。因此 **`LivingToolAction` 仍承担冷却计时起点**（同时兼作客户端动画戳，
+见下方已知边界）；`last == null`（首刀）时 `scale = 1`，无热身期。
 
-```java
-if (fake.getAttackStrengthScale(0.5F) < 1.0F) return AttackResult.none(Outcome.COOLING);
-```
-
-节奏完全由武器攻速属性决定，与真玩家同源；上述整类坑随原生机制退役。
-`LivingToolAction` 不再承担冷却计时（只负责客户端动画）。
-
-副作用（原版一致行为）：假玩家新建/换武器后 `attackStrengthTicker` 从 0 爬升 ⇒
-**首刀前有一个冷却期的热身** —— 与真玩家换武器后相同。
+> ⚠️ **已知边界（`LivingToolAction` 双用）**：`replayUse`（右键交互）也会写同一个组件
+> `LivingToolAction(now, target)` ⇒ 双记忆武器（如活斧：攻击 + 去皮）刚交互完会把攻击冷却起点
+> 刷新为当前 tick，下一次攻击要等一个完整冷却。彻底解耦需独立时间戳组件/字段，收益不抵成本，暂留。
 
 > ⚠️ 历史教训保留：这个坑的三个变体（死锁 / 连击 / 白板）都是"手动维护
 > 应由 tick 驱动的状态"的必然产物 —— 见 §8.1 镜像竞态与 `living-tool-tech.md` §5.7。
@@ -322,6 +320,17 @@ if (fake.getAttackStrengthScale(0.5F) < 1.0F) return AttackResult.none(Outcome.C
 > 📌 **通用判据**（仍然成立）：凡是"某个闸门放行后才能推进状态"的循环，
 > 必须检查「首次 / 无记录」那条路径能不能自己走通 —— 若它在放行前就 `return`
 > 且不写状态，就会永久卡死。
+
+### 两个守卫（2026-12-19）
+
+- **创造标记镜像**：`LivingToolFakePlayer#hasInfiniteMaterials()` 现在返回主人当前创造标记
+  （`syncOwnerAttributes` 每次刷新；离线/无主人回落 false）。原版 `hurtAndBreak` / `consume`
+  都看它 —— 不镜像时假玩家默认生存，创造模式主人的活武器（含主动/辅助）与主动工具会被真扣耐久，
+  与「创造开启无副作用」口径相反。
+- **实体宿主补刀写回校验**：`LivingWeaponAssist#assistFromEntityHost` 写回前校验槽位仍是采集到的
+  那把武器（`ItemStack.isSameItemSameComponents`），不符则放弃 + `FailureThrottle.warn`
+  —— `strikeOne` 会同步跑完伤害事件链，第三方回调可能换掉该格，盲写会覆盖丢物品
+  （与玩家路径 `CarriedLivingItems#writeBack` 同口径）。
 
 ### 冷却数值：完全由【那把武器自身】的攻击速度决定
 

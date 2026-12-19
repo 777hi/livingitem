@@ -15,6 +15,7 @@ import javax.annotation.Nullable;
 
 import com.qiqi.li.living.api.LivingItemManager;
 
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -260,15 +261,19 @@ public final class LivingToolHostSync {
     }
 
     /**
-     * 两把工具是否「渲染等价」—— 物品种类 + {@link ToolRenderState}（记忆 + 动画状态）。
+     * 两把工具是否「内容等价」—— 物品种类 + {@link ToolRenderState}（记忆 + 动画状态）+ 速度相关数据。
      *
      * <p>⚠️ <b>渲染依赖的清单只有一份</b>，住在 {@code ToolRenderState}：客户端渲染从它取，
      * 这里也从它取 ⇒ 加字段只改那一个文件。曾经这里手写一份清单、渲染器手写另一份，
      * 漏改一边就是静默失效（2026-10-26 事故）。</p>
      *
-     * <p>耐久等与渲染无关的字段<b>不进</b> {@code ToolRenderState} —— 它们随每次破坏变化，
-     * 比了就是无意义的重发。即判据是「渲染依赖」而非「内容相等」，两边都要守住：
-     * 多比一个会刷包，少比一个会没动画。</p>
+     * <p>⚠️ <b>还要比速度数据</b>（{@link #speedEquivalent}）：客户端辅助挖掘用 K2 带的
+     * ItemStack 算速度与材质门槛（{@code LivingToolAssist}），附魔等组件变了不重发
+     * ⇒ 客户端拿到陈旧栈 ⇒ 两端加成不一致。耐久等易变字段不进 {@code ToolRenderState}，
+     * 这里同样不比（见 {@link #speedEquivalent}）。</p>
+     *
+     * <p>即判据是「渲染 / 辅助速度依赖」而非「内容相等」，两边都要守住：
+     * 多比一个会刷包，少比一个会失灵。</p>
      */
     private static boolean sameTool(ItemStack a, ItemStack b) {
         if (a.isEmpty() || b.isEmpty()) {
@@ -277,6 +282,26 @@ public final class LivingToolHostSync {
         if (a.getItem() != b.getItem()) {
             return false;
         }
-        return ToolRenderState.of(a).equals(ToolRenderState.of(b));
+        return ToolRenderState.of(a).equals(ToolRenderState.of(b)) && speedEquivalent(a, b);
+    }
+
+    /**
+     * 影响辅助挖掘速度 / 材质门槛的组件是否等价 —— <b>忽略耐久</b>（{@code DAMAGE}）。
+     *
+     * <p>耐久随每次破坏变化，比了就是每破坏一格重发一次无意义包（同 {@code ToolRenderState} 的边界）；
+     * 其余组件（附魔 / 属性修饰符等）都可能改变 {@code getDestroySpeed}、效率加成或
+     * {@code isCorrectToolForDrops} 门槛，必须触发重发。</p>
+     */
+    static boolean speedEquivalent(ItemStack a, ItemStack b) {
+        return ItemStack.isSameItemSameComponents(withoutDamage(a), withoutDamage(b));
+    }
+
+    private static ItemStack withoutDamage(ItemStack stack) {
+        if (!stack.isDamageableItem() || !stack.has(DataComponents.DAMAGE)) {
+            return stack;
+        }
+        ItemStack copy = stack.copy();
+        copy.remove(DataComponents.DAMAGE);
+        return copy;
     }
 }
