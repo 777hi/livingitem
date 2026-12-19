@@ -27,24 +27,37 @@ class PerfMetricsReportTest {
     }
 
     @Test
-    void tickSummaryReportsOursAndServerMspt() {
-        PerfMetrics.recordServerTick(2_000_000L, 20_000_000L, 50_000_000L);
-        PerfMetrics.recordServerTick(4_000_000L, 20_000_000L, 50_000_000L);
+    void tickSummaryReportsOursAndWindowServerMspt() {
+        PerfMetrics.recordServerTick(2_000_000L, 20_000_000L);
+        PerfMetrics.recordServerTick(4_000_000L, 40_000_000L);
 
         String line = PerfMetrics.formatTickSummary();
         assertTrue(line != null && line.startsWith("[Tick] ticks=2, window="), line);
-        assertTrue(line.contains("serverMsptAvg=20.00ms"), line);
-        assertTrue(line.contains("serverMsptMax100=50.00ms"), line);
+        assertTrue(line.contains("serverMsptAvg=30.00ms"), line);
+        assertTrue(line.contains("serverMsptP99=40.00ms"), line);
+        assertTrue(line.contains("serverMsptMax=40.00ms"), line);
         assertTrue(line.contains("oursAvg=3.00ms"), line);
         assertTrue(line.contains("oursP99=4.00ms"), line);
         assertTrue(line.contains("oursMax=4.00ms"), line);
-        assertTrue(line.contains("oursShare~=15.0%"), line);
+        assertTrue(line.contains("oursShare~=10.0%"), line);
+    }
+
+    @Test
+    void tickSummaryToleratesMissingServerSamples() {
+        PerfMetrics.recordServerTick(1_000_000L, 0L);
+
+        String line = PerfMetrics.formatTickSummary();
+        assertTrue(line != null && line.contains("serverMsptAvg=-"), line);
+        assertTrue(line.contains("serverMsptP99=-"), line);
+        assertTrue(line.contains("serverMsptMax=-"), line);
+        assertTrue(line.contains("oursAvg=1.00ms"), line);
+        assertTrue(line.contains("oursShare~=-"), line);
     }
 
     @Test
     void tickPhasesAverageAcrossWindowTicks() {
-        PerfMetrics.recordServerTick(1_000_000L, 0L, 0L);
-        PerfMetrics.recordServerTick(1_000_000L, 0L, 0L);
+        PerfMetrics.recordServerTick(1_000_000L, 0L);
+        PerfMetrics.recordServerTick(1_000_000L, 0L);
         PerfMetrics.recordTickPhase("blockScan", 1_000_000L);
         PerfMetrics.recordTickPhase("blockScan", 3_000_000L);
         PerfMetrics.recordTickPhase("players", 500_000L);
@@ -93,7 +106,7 @@ class PerfMetricsReportTest {
 
     @Test
     void resetClearsNewTimings() {
-        PerfMetrics.recordServerTick(1_000_000L, 20_000_000L, 30_000_000L);
+        PerfMetrics.recordServerTick(1_000_000L, 20_000_000L);
         PerfMetrics.recordTickPhase("blockScan", 1_000_000L);
         PerfMetrics.recordTick("a", 1_000_000L);
         PerfMetrics.recordFunctionTime("hopper", 1_000_000L);

@@ -17,6 +17,7 @@
 
 | 文件 | 状态（头部「状态：」行摘录） |
 |---|---|
+| [2026-12-20-性能日志排查.md](2026-12-20-性能日志排查.md) | 探讨中 |
 | [architecture-evolution-roadmap.md](architecture-evolution-roadmap.md) | 未定案 |
 | [container-menu-introspection-topic.md](container-menu-introspection-topic.md) | 设计论证原稿（2026-11-07 复核） |
 | [container-tick-performance-governance.md](container-tick-performance-governance.md) | 探讨中 |

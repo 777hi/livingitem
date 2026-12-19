@@ -457,15 +457,17 @@ public class LivingItem {
         EnderChannelRegistry.getInstance().flushDirtyChannels();
         PerfMetrics.recordTickPhase("enderFlush", System.nanoTime() - phaseStartNanos);
 
-        long serverMaxTickNanos = 0;
+        // 上一拍服务端 tick 耗时：MC 在 tickCount++ + Pre 之后计时，末了写入 tickTimesNanos[tickCount % 100]
+        // ⇒ 本拍 Pre 时上一拍的结果在 (tickCount - 1) % len（首拍为 0，跳过）。逐拍累计出窗口统计，
+        // 不再在窗口末只看最近 100 拍平均（那会和窗口 tps 对不上）。
+        long serverTickNanos = 0;
         long[] tickTimes = server.getTickTimesNanos();
-        if (tickTimes != null) {
-            for (long t : tickTimes) {
-                if (t > serverMaxTickNanos) serverMaxTickNanos = t;
-            }
+        int tickCount = server.getTickCount();
+        if (tickTimes != null && tickTimes.length > 0 && tickCount > 1) {
+            long sample = tickTimes[Math.floorMod(tickCount - 1, tickTimes.length)];
+            if (sample > 0) serverTickNanos = sample;
         }
-        PerfMetrics.recordServerTick(System.nanoTime() - tickStartNanos,
-            server.getAverageTickTimeNanos(), serverMaxTickNanos);
+        PerfMetrics.recordServerTick(System.nanoTime() - tickStartNanos, serverTickNanos);
 
         // 60 秒聚合报告统一在处理器末尾落盘（无容器可 tick 时也会出）；窗口收口在 tick 边界。
         if (PerfMetrics.shouldReport()) {

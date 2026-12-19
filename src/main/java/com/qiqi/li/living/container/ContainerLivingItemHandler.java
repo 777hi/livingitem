@@ -881,10 +881,30 @@ public class ContainerLivingItemHandler {
         }
 
         PerfMetrics.recordTick(cacheKey, flushSlotsEndNanos - startNanos);
+        warnSlowContainer(cacheKey, flushSlotsEndNanos - startNanos, livingSlots.size(), grouped);
         com.qiqi.li.living.debug.ContainerMonitor.afterProcess(monitorKey, context);
         if (isInvalidated(tickEntry)) return WorkResult.UNCONFIRMED;
         if (recheck) return WorkResult.RECHECK;
         return hasWork ? WorkResult.WORKING : WorkResult.SETTLED;
+    }
+
+    /** 单次容器处理慢于阈值的即时告警（只抓一次性尖刺；重复同容器由 FailureThrottle 按 key 抑制）。 */
+    private static final long SLOW_CONTAINER_WARN_NANOS = 50_000_000L;
+
+    private static void warnSlowContainer(String cacheKey, long elapsedNanos, int livingSlots,
+                                          Map<LivingItemFunction, List<LivingItemFunction.SlotEntry>> grouped) {
+        if (elapsedNanos < SLOW_CONTAINER_WARN_NANOS) return;
+        StringBuilder funcs = new StringBuilder();
+        for (var entry : grouped.entrySet()) {
+            int n = entry.getValue().size();
+            if (n == 0) continue;
+            if (funcs.length() > 0) funcs.append(", ");
+            funcs.append(entry.getKey().getFunctionId()).append(':').append(n);
+        }
+        FailureThrottle.warn("slow_container:" + cacheKey,
+            "[SlowContainer] {} took {}ms (>= {}ms), livingSlots={}, functions=[{}]",
+            cacheKey, String.format(java.util.Locale.ROOT, "%.1f", elapsedNanos / 1_000_000.0),
+            SLOW_CONTAINER_WARN_NANOS / 1_000_000, livingSlots, funcs);
     }
 
     /** 已结算的容器只探测活化标记。返回 true 表示本拍已静息收尾或条目已作废。 */

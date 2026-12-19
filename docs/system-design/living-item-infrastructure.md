@@ -2085,7 +2085,7 @@ PerfMetrics.java 收集模组运行时的性能数据，每 60 秒自动打印�
 
 | 报告行 | 说明 |
 |------|------|
-| `[Tick]` | 窗口内服务端 `ticks` / `window` / `tps`；本模组 `onServerTick` 处理器每拍总耗时 `oursAvg` / `oursP99` / `oursMax`（含全部阶段与 `PerfMetrics` 埋点自身开销）；服务端最近 100 拍 MSPT：`serverMsptAvg` / `serverMsptMax100`（取自 `MinecraftServer#getAverageTickTimeNanos` / `#getTickTimesNanos`，在窗口末采样）；`oursShare~` = `oursAvg / serverMsptAvg`（近似占比，不是精确归因） |
+| `[Tick]` | 窗口内服务端 `ticks` / `window` / `tps`；本模组 `onServerTick` 处理器每拍总耗时 `oursAvg` / `oursP99` / `oursMax`（含全部阶段与 `PerfMetrics` 埋点自身开销）；服务端每拍 MSPT 的窗口统计 `serverMsptAvg` / `serverMsptP99` / `serverMsptMax`（每拍 Pre 读上一拍的 `MinecraftServer#getTickTimesNanos`，首拍 / 无样本不计）；`oursShare~` = `oursAvg / serverMsptAvg`（同为窗口口径的近似占比，不是精确归因） |
 | `[TickPhases]` | 处理器内各顶层阶段的每拍 `avg/max`（按总耗时降序）：`sapling` / `players` / `blockScan` / `entity` / `hostFlush` / `sweep` / `runtimeSync` / `explosion` / `enderFlush`；`avg` = 阶段窗口累计 / 窗口 tick 数，`max` = 单拍最大 |
 | `[Container]` | `processContext` 调用数 `calls`、`callsPerTick`、单次 `avg` / `P99` / `max`、`totalPerTick`（窗口累计 / tick 数）、超 5ms 次数 `over5.00ms`；含 idle-skip 调用 |
 | `[SlowContainers]` | 窗口内按累计耗时排序的 top5 容器：`cacheKey`（含维度 / 坐标 / 玩家 / 实体键）与 `calls` / `avg` / `max` / `total`；并列按 `max`、`key` 定序 |
@@ -2100,6 +2100,10 @@ PerfMetrics.java 收集模组运行时的性能数据，每 60 秒自动打印�
 | `[Transfer]` | 活漏斗传输成功/失败次数；批次循环吞吐 `moved` / `batches` / `avgBatch`（件/次调用，60 秒累计）、`maxBatches`（单轮最大批数）、`capTruncatedRounds`（被 `MAX_BATCHES_PER_ROUND` 截断的轮数） |
 | `[TransferReasons]` | 按 `TransferOutcome.Reason` 枚举名聚合单批收口原因（与 `batches` 同量纲，非成功类 tag 即各原因下的失败轮数） |
 | `[TNT/SUPER]` | SUPER 爆炸应用结果（实际改内容 / 仅元数据 / 仅高度图 / no-op）与跳过计数 |
+
+`[SlowContainer]` 是**即时 WARN**（不属于 60 秒报告）：单次容器处理 ≥ 50ms 时打出，带 `cacheKey`、耗时、
+活物品槽数与各功能槽位数（`功能ID:数量` 列表）；经 `FailureThrottle` 以 `slow_container:<cacheKey>` 为 key 限频。
+用途是抓「只在某一窗口出现一次」的尖刺 —— 它可能进不了该窗口的 `[SlowContainers]` top5，但仍是单拍卡顿的嫌疑人。
 
 ### 10.2 性能优化策略汇总
 
@@ -2125,8 +2129,9 @@ PerfMetrics.java 收集模组运行时的性能数据，每 60 秒自动打印�
   写回、收口），但外部 mod 在自己 `ServerTickEvent` 里
   **直接调我们能力接口**的路径（Flux Networks → `ContainerEnergyStorage.receiveEnergy`）
   **完全不在本模组处理器内** ⇒ 不在 `ours*` 计时区间内。
-- 因此 `[Tick] oursShare~` 只是「本模组处理器窗口平均耗时 / 服务端 100 tick 平均 MSPT」的近似占比，
-  且 `[Tick]` 里的服务端 MSPT 是窗口末的快照（与本模组窗口平均的时间基准不同）；「PerfMetrics 说 living_item 只占 3%」与「spark 说某方法占 98.79%」**不矛盾**，
+- 因此 `[Tick] oursShare~` 只是「本模组处理器窗口平均耗时 / 服务端窗口平均 MSPT」的近似占比
+  （两者同为窗口口径，但分母含全部第三方 tick 工作，且不含外部 mod 直调我们能力接口的耗时）；
+  「PerfMetrics 说 living_item 只占 3%」与「spark 说某方法占 98.79%」**不矛盾**，
   是覆盖盲区 —— 曾据此误判「卡顿与本模组无关」。
   **交叉验证必须看 spark 节点的绝对毫秒数，不能只看百分比。**
 - 用户的场景描述（「只有传输电力才卡」）比任何采样百分比都值钱 —— **先问场景，再读火焰图**。

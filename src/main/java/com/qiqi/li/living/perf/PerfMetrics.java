@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicLongArray;
  * <h3>监控子系统</h3>
  * <ul>
  *   <li><b>Tick</b>：本模组 {@code onServerTick} 处理器每拍总耗时（avg / P99 / max）、窗口内 tick 数与 TPS、
- *       服务端最近 100 拍 MSPT（avg / max）、本模组占比；以及处理器内各阶段每拍 avg / max</li>
+ *       服务端每拍 MSPT 的窗口统计（avg / P99 / max，逐拍采样）、本模组占比；以及处理器内各阶段每拍 avg / max</li>
  *   <li><b>Container</b>：容器 <code>processContext</code> 调用耗时（avg / P99 / max / 每拍总量）、
  *       最慢容器 top-N（按 cacheKey 归集窗口累计）、活物品数量、功能调用次数</li>
  *   <li><b>Function</b>：各功能 tick 与容器级数据 tick 的调用数 / avg / max / total</li>
@@ -91,8 +91,12 @@ public class PerfMetrics {
     private static final AtomicLong serverTickMaxNanos = new AtomicLong(0);
     private static final AtomicLongArray tickP99Buffer = new AtomicLongArray(P99_BUFFER_SIZE);
     private static final AtomicInteger tickP99Index = new AtomicInteger(0);
-    private static volatile long lastServerAvgTickNanos = 0;
-    private static volatile long lastServerMaxTickNanos = 0;
+    // 服务端每拍 MSPT 的窗口样本（由 LivingItem 在 Pre 读上一拍 tickTimesNanos 传入；>0 才计入）
+    private static final AtomicLong serverMsptTotalNanos = new AtomicLong(0);
+    private static final AtomicInteger serverMsptCount = new AtomicInteger(0);
+    private static final AtomicLong serverMsptMaxNanos = new AtomicLong(0);
+    private static final AtomicLongArray serverMsptP99Buffer = new AtomicLongArray(P99_BUFFER_SIZE);
+    private static final AtomicInteger serverMsptP99Index = new AtomicInteger(0);
     private static volatile long windowStartMs = System.currentTimeMillis();
 
     // ===== 处理器顶层阶段耗时（每 tick 每阶段记一次） =====
@@ -135,6 +139,7 @@ public class PerfMetrics {
         for (int i = 0; i < P99_BUFFER_SIZE; i++) {
             p99Buffer.set(i, -1);
             tickP99Buffer.set(i, -1);
+            serverMsptP99Buffer.set(i, -1);
         }
         StaticCacheRegistry.onServerStop(server -> reset());
     }
@@ -269,16 +274,21 @@ public class PerfMetrics {
 
     /**
      * 每个服务端 tick 末调用一次：记本模组 {@code onServerTick} 处理器本拍总耗时，
-     * 并采样服务端最近 100 拍的 MSPT（avg / max）供 [Tick] 行使用。
+     * 并累加「上一拍服务端 tick 耗时」窗口样本（{@code serverTickNanos > 0} 才计入，避开启动首拍 / 替身）。
      */
-    public static void recordServerTick(long elapsedNanos, long serverAvgTickNanos, long serverMaxTickNanos) {
+    public static void recordServerTick(long elapsedNanos, long serverTickNanos) {
         serverTickTotalNanos.addAndGet(elapsedNanos);
         serverTickCount.incrementAndGet();
         serverTickMaxNanos.accumulateAndGet(elapsedNanos, Math::max);
-        lastServerAvgTickNanos = serverAvgTickNanos;
-        lastServerMaxTickNanos = serverMaxTickNanos;
         int idx = tickP99Index.getAndIncrement() & (P99_BUFFER_SIZE - 1);
         tickP99Buffer.set(idx, elapsedNanos);
+        if (serverTickNanos > 0) {
+            serverMsptTotalNanos.addAndGet(serverTickNanos);
+            serverMsptCount.incrementAndGet();
+            serverMsptMaxNanos.accumulateAndGet(serverTickNanos, Math::max);
+            int sIdx = serverMsptP99Index.getAndIncrement() & (P99_BUFFER_SIZE - 1);
+            serverMsptP99Buffer.set(sIdx, serverTickNanos);
+        }
     }
 
     /** 记本模组处理器内一个顶层阶段的本拍耗时（每 tick 每阶段一次）。 */
@@ -336,7 +346,7 @@ public class PerfMetrics {
         if (phases != null) ModLog.PERF.info(phases);
     }
 
-    /** [Tick] 行：窗口内 tick 数 / TPS、服务端最近 100 拍 MSPT 与本模组处理器耗时及占比。 */
+    /** [Tick] 行：窗口内 tick 数 / TPS、服务端每拍 MSPT 窗口统计与本模组处理器耗时及占比（同窗口口径）。 */
     static String formatTickSummary() {
         int ticks = serverTickCount.get();
         if (ticks == 0) return null;
@@ -347,15 +357,19 @@ public class PerfMetrics {
         long p99 = computeP99(tickP99Buffer, ticks);
         long windowMs = Math.max(1L, System.currentTimeMillis() - windowStartMs);
         double tps = ticks * 1000.0 / windowMs;
-        long serverAvg = lastServerAvgTickNanos;
-        long serverMax = lastServerMaxTickNanos;
-        boolean hasServer = serverAvg > 0;
-        String share = hasServer ? String.format(Locale.ROOT, "%.1f%%", avg * 100.0 / serverAvg) : "-";
+        int serverCount = serverMsptCount.get();
+        boolean hasServer = serverCount > 0;
+        long serverAvg = hasServer ? serverMsptTotalNanos.get() / serverCount : 0;
+        long serverP99 = hasServer ? computeP99(serverMsptP99Buffer, serverCount) : 0;
+        long serverMax = serverMsptMaxNanos.get();
+        String share = hasServer && serverAvg > 0
+            ? String.format(Locale.ROOT, "%.1f%%", avg * 100.0 / serverAvg) : "-";
         return String.format(Locale.ROOT,
-            "[Tick] ticks=%d, window=%s, tps=%.1f, serverMsptAvg=%s, serverMsptMax100=%s, "
+            "[Tick] ticks=%d, window=%s, tps=%.1f, serverMsptAvg=%s, serverMsptP99=%s, serverMsptMax=%s, "
                 + "oursAvg=%s, oursP99=%s, oursMax=%s, oursShare~=%s",
             ticks, formatSeconds(windowMs), tps,
             hasServer ? formatNanos(serverAvg) : "-",
+            hasServer ? formatNanos(serverP99) : "-",
             hasServer ? formatNanos(serverMax) : "-",
             formatNanos(avg), formatNanos(p99), formatNanos(max), share);
     }
@@ -626,8 +640,9 @@ public class PerfMetrics {
         serverTickTotalNanos.set(0);
         serverTickCount.set(0);
         serverTickMaxNanos.set(0);
-        lastServerAvgTickNanos = 0;
-        lastServerMaxTickNanos = 0;
+        serverMsptTotalNanos.set(0);
+        serverMsptCount.set(0);
+        serverMsptMaxNanos.set(0);
         tickPhases.clear();
         containerTimings.clear();
         functionTimings.clear();
@@ -635,9 +650,11 @@ public class PerfMetrics {
         for (int i = 0; i < P99_BUFFER_SIZE; i++) {
             p99Buffer.set(i, -1);
             tickP99Buffer.set(i, -1);
+            serverMsptP99Buffer.set(i, -1);
         }
         p99Index.set(0);
         tickP99Index.set(0);
+        serverMsptP99Index.set(0);
         windowStartMs = System.currentTimeMillis();
     }
 
