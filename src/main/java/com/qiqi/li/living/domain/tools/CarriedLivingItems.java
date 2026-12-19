@@ -32,7 +32,7 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
  * 「随身携带」定义成「物品栏顶层」。**物品形态容器（活背包）打破了这个定义**：
  * 工具在背包里、背包在物品栏里，而工具不在顶层 ⇒ 三条线一起失效；
  * **末影箱也按随身看（2026-12-20 改口径：末影箱里的所有活物品取玩家所在位置）**：
- * 末影箱直存工具与物品栏顶层同权（相加），末影箱里的活背包展开一层（只取最高）。</p>
+ * 末影箱直存工具与物品栏顶层同权，末影箱里的活背包展开一层（速度全相加，2026-12-20）。</p>
  *
  * <p>⇒ 这里把定义写成一条：<b>物品栏顶层 + 已活化容器物品的内容（只展开一层）+ 玩家末影箱
  * （直存内容 + 其中的已活化容器物品，只展开一层）</b>。</p>
@@ -60,13 +60,15 @@ public final class CarriedLivingItems {
      * @param outerSlot     物品栏槽位（背包 / 工具所在的那一格）；{@code -1} = 客户端从 S2C 补的
      * @param innerSlot     容器内容槽位；{@code -1} = 不在容器里
      * @param fromContainer <b>它是不是住在容器里</b> —— 显式字段，<b>不能从槽位推断</b>。
-     *                      <p>⚠️ 客户端从 S2C 补的条目拿不到位置（两个槽位都是 -1），但它在语义上
-     *                      仍然是「背包里的工具」⇒ 必须参与「背包只取最高」那条分层。
+     *                      <p>语义 =「位置在物品形态容器（活背包）里」：决定写回走容器 handler（而非物品栏槽位）。
+     *                      历史上 2026-10-27 曾用它做「背包只取最高」速度分层 —— 2026-12-20 速度改全相加后
+     *                      <b>不再按它分层</b>，字段保留作写回路由与显式位置语义。</p>
+     *                      <p>⚠️ 客户端从 S2C 补的条目拿不到位置（两个槽位都是 -1），但仍须标成容器内。
      *                      曾经用 {@code innerSlot >= 0} 推断 ⇒ 客户端补的条目被判成"顶层"、
      *                      参与相加 ⇒ 客户端比服务端快一倍 ⇒ 服务端拒绝破坏、方块破坏又恢复
      *                      （2026-10-27 真机，日志：客户端 bonus=16 / 服务端 bonus=8）。</p>
      * @param inEnderChest 位置在玩家末影箱里（{@code outerSlot} = 末影箱槽位；写回走末影箱容器）。
-     *                     末影箱直存工具 {@code fromContainer=false}（与物品栏顶层同权），
+     *                     末影箱直存工具 {@code fromContainer=false}，
      *                     末影箱里的活背包内容 {@code fromContainer=true}。
      */
     public record Carried(ItemStack stack, int outerSlot, int innerSlot, boolean fromContainer,
@@ -77,7 +79,7 @@ public final class CarriedLivingItems {
             this(stack, outerSlot, innerSlot, fromContainer, false);
         }
 
-        /** 住在容器里（活背包的内容）—— 参与「背包只取最高」那条分层。 */
+        /** 住在容器里（活背包的内容）—— 写回走容器 handler（速度不再按它分层，2026-12-20 起全相加）。 */
         public boolean inContainer() {
             return fromContainer;
         }
@@ -169,9 +171,9 @@ public final class CarriedLivingItems {
             if (!player.getUUID().equals(entry.host().entityId())) {
                 continue;
             }
-            // hostSlot ≥ 0 = 物品形态容器（活背包住在玩家 / 末影箱第 N 格）⇒ 背包分层「只取最高」；
-            // hostSlot = -1 = 末影箱直存内容 ⇒ 与物品栏顶层同权，参与相加。
-            // 与服务端 CarriedLivingItems.of 的 fromContainer 标记一对照，两端必须一致。
+            // hostSlot ≥ 0 = 物品形态容器（活背包住在玩家 / 末影箱第 N 格）⇒ fromContainer=true；
+            // hostSlot = -1 = 末影箱直存内容 ⇒ fromContainer=false（写回位置语义；速度两端全相加）。
+            // 与服务端 CarriedLivingItems.of 的 fromContainer 标记保持一致。
             boolean fromContainer = entry.host().hostSlot() >= 0;
             for (LivingToolHostPacket.ToolRay ray : entry.tools()) {
                 if (accept.test(ray.stack())) {

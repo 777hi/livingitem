@@ -276,29 +276,23 @@ public final class LivingToolAssist {
     }
 
     /**
-     * 速度分层（2026-10-27 用户定）：<b>物品栏顶层相加 + 背包里只取最高</b>。
+     * 速度合并：<b>随身携带的每把活工具逐把相加、不设上限</b>（2026-12-20 改回）。
      *
-     * <p>理由：背包容量（27~120）远大于物品栏（36），若也相加就成"塞满铲子 = 倍速挂件"
-     * ⇒ 背包是"便携工具架"，不是"物品栏扩容"。</p>
+     * <p>口径回到 2026-09-20 用户拍板：「多把速度直接相加、不设上限 —— 玩家背包槽位数量就已经是上限了」。
+     * 2026-10-27 曾由实现自行加入「物品栏顶层相加 + 背包只取最高」限速（旧注释 / 文档误记为「用户定」，
+     * 2026-12-20 复核确认并非用户拍板），无技术约束：写回位置由 {@code fromContainer} / {@code inEnderChest}
+     * 另管，双端同源只需收集同一集合后同式相加 ⇒ 已取消。物品栏顶层、活背包内容、末影箱直存与箱内活背包
+     * 一视同仁，全部相加。</p>
      *
-     * <p>末影箱按随身看（2026-12-20）：直存工具 {@code fromContainer=false} 与物品栏顶层同权相加；
-     * 末影箱里的活背包内容 {@code fromContainer=true} 仍只取最高（与物品栏里的活背包同口径）。</p>
-     *
-     * <p>包级可见供单测（分层口径是 2026-10-27 真机翻车的那一层，必须有回归钉住）。</p>
+     * <p>包级可见供单测（合并口径必须有回归钉住）。</p>
      */
     static float assistBonus(List<CarriedLivingItems.Carried> helpers,
                              ToDoubleFunction<ItemStack> speedOf) {
         float bonus = 0.0F;
-        float bestInContainer = 0.0F;
         for (CarriedLivingItems.Carried carried : helpers) {
-            float speed = (float) speedOf.applyAsDouble(carried.stack());
-            if (carried.inContainer()) {
-                bestInContainer = Math.max(bestInContainer, speed);
-            } else {
-                bonus += speed;
-            }
+            bonus += (float) speedOf.applyAsDouble(carried.stack());
         }
-        return bonus + bestInContainer;
+        return bonus;
     }
 
     /**

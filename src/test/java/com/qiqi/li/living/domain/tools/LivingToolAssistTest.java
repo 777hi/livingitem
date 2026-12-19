@@ -12,11 +12,12 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 
 /**
- * 辅助挖掘的<b>速度分层</b>（2026-10-27 用户定）：物品栏顶层相加 + 背包里只取最高。
+ * 辅助挖掘的<b>速度合并</b>：随身携带的每把活工具逐把相加、不设上限（2026-12-20 取消 2026-10-27
+ * 的「物品栏顶层相加 + 背包只取最高」限速）。
  *
- * <p>这一层是 2026-10-27 真机翻车（「方块破坏又恢复」，日志：客户端 bonus=16 / 服务端 bonus=8）
- * 的直接所在，此前没有任何回归钉住。判据是 {@link CarriedLivingItems.Carried#inContainer()}
- * —— <b>显式字段</b>，不能从槽位推断（见 {@code CarriedLivingItemsTest}）。</p>
+ * <p>旧限速曾导致 2026-10-27 真机翻车（「方块破坏又恢复」，日志：客户端 bonus=16 / 服务端 bonus=8）——
+ * 根因是用 {@code innerSlot >= 0} 猜分层。现口径一视同仁相加，但仍保留
+ * {@link CarriedLivingItems.Carried#inContainer()} 作写回位置语义（见 {@code CarriedLivingItemsTest}）。</p>
  */
 class LivingToolAssistTest {
 
@@ -34,8 +35,8 @@ class LivingToolAssistTest {
     }
 
     @Test
-    @DisplayName("顶层相加 + 背包只取最高：3 + 4（顶层）+ 9（背包最高，5 不加）= 16")
-    void topLevelSums_containerTakesBestOnly() {
+    @DisplayName("全部相加（2026-12-20）：顶层 3 + 4 + 背包 9 + 5 = 21")
+    void topLevelAndContainer_allSum() {
         ItemStack s3 = new ItemStack(Items.IRON_PICKAXE); s3.setDamageValue(3);
         ItemStack s4 = new ItemStack(Items.IRON_SHOVEL);  s4.setDamageValue(4);
         ItemStack s9 = new ItemStack(Items.DIAMOND_AXE);  s9.setDamageValue(9);
@@ -45,8 +46,8 @@ class LivingToolAssistTest {
             List.of(top(s3, 0), top(s4, 1), inner(s9, 2), inner(s5, 5)),
             LivingToolAssistTest::speedOf);
 
-        assertEquals(16.0F, bonus, 0.0001F,
-            "背包若也相加就成了「塞满铲子 = 倍速挂件」—— 只取最高那把");
+        assertEquals(21.0F, bonus, 0.0001F,
+            "物品栏顶层与背包内容一视同仁逐把相加（取消「背包只取最高」）");
     }
 
     @Test
@@ -56,20 +57,20 @@ class LivingToolAssistTest {
     }
 
     @Test
-    @DisplayName("只有背包条目 ⇒ 取最高（客户端 S2C 补的条目也走这条分层）")
-    void containerOnly_takesBest() {
+    @DisplayName("只有背包条目 ⇒ 也逐把相加（客户端 S2C 补的条目同口径）")
+    void containerOnly_alsoSums() {
         ItemStack s2 = new ItemStack(Items.IRON_AXE);    s2.setDamageValue(2);
         ItemStack s7 = new ItemStack(Items.NETHERITE_AXE); s7.setDamageValue(7);
 
         float bonus = LivingToolAssist.assistBonus(
             List.of(inner(s2, 0), inner(s7, 1)), LivingToolAssistTest::speedOf);
 
-        assertEquals(7.0F, bonus, 0.0001F);
+        assertEquals(9.0F, bonus, 0.0001F);
     }
 
     @Test
-    @DisplayName("末影箱直存条目与顶层同权相加；箱内活背包（fromContainer=true）仍只取最高")
-    void enderChestDirect_sums_enderChestContainerTakesBest() {
+    @DisplayName("末影箱直存与箱内活背包 2026-12-20 起也一视同仁相加：3 + 6 + 8 + 2 = 19")
+    void enderChestEntries_alsoSum() {
         ItemStack top3 = new ItemStack(Items.IRON_PICKAXE); top3.setDamageValue(3);
         ItemStack enderDirect6 = new ItemStack(Items.IRON_SHOVEL); enderDirect6.setDamageValue(6);
         ItemStack enderPack8 = new ItemStack(Items.DIAMOND_AXE); enderPack8.setDamageValue(8);
@@ -82,8 +83,8 @@ class LivingToolAssistTest {
             new CarriedLivingItems.Carried(enderPack2, -1, -1, true)),
             LivingToolAssistTest::speedOf);
 
-        assertEquals(17.0F, bonus, 0.0001F,
-            "末影箱直存 6 相加（同物品栏顶层）+ 顶层 3 + 箱内背包最高 8 = 17（2 不加）");
+        assertEquals(19.0F, bonus, 0.0001F,
+            "顶层 3 + 末影箱直存 6 + 箱内活背包 8 + 2 = 19（全相加）");
     }
 
     /** 两端唯一速度公式（2026-12-19）：只吃工具自身数据 —— 基础速度 + 效率等级²。 */

@@ -325,7 +325,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── tools/
 │   │   │   ├── AxeStripHandlerTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── CarriedLivingItemsTest.java  # 「随身携带」判据的守卫（2026-10-27）。
-│   │   │   ├── LivingToolAssistTest.java  # 辅助挖掘的 速度分层 （2026-10-27 用户定）：物品栏顶层相加 + 背包里只取最高。
+│   │   │   ├── LivingToolAssistTest.java  # 辅助挖掘的 速度合并 ：随身携带的每把活工具逐把相加、不设上限（2026-12-20 取消 2026-10-27 的「物品栏顶层相加 + 背包只取最高」限速）。
 │   │   │   ├── LivingToolHostBlockTest.java  # 活工具「别挖自己容器」黑名单与射线起点 同源 （2026-10-25，TODO 6.2）。
 │   │   │   ├── LivingToolHostSyncDedupTest.java  # K2 去重键的 口径 ：比「渲染 + 辅助速度真正依赖的字段」（`ToolRenderState` + 速度等价组件，忽略耐久）。
 │   │   │   ├── LivingToolHostSyncDimensionTest.java  # K2 跨维度回归（2026-10-27 审查发现的阻断 bug）。

@@ -212,7 +212,7 @@ class LivingToolHostBlockTest {
         HostRef host = LivingToolFunction.hostRefOfContext(ctx);
         assertEquals(HostRef.Kind.PLAYER, host.kind(), "末影箱客户端读不到内容 ⇒ 按玩家宿主上报 K2");
         assertEquals(uuid, host.entityId(), "PLAYER 宿主的 UUID 存在 entityId 字段");
-        assertEquals(-1, host.hostSlot(), "末影箱直存内容 hostSlot=-1（客户端据此归入顶层相加层）");
+        assertEquals(-1, host.hostSlot(), "末影箱直存内容 hostSlot=-1（与活背包的 hostSlot>=0 区分）");
     }
 
     @Test

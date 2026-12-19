@@ -371,7 +371,8 @@ public class LivingToolFunction implements LivingItemFunction {
      * </ol>
      * <p>玩家背包 / 掉落物不上报（客户端本来就知道内容）。末影箱内容客户端也读不到，
      * 按<b>玩家宿主</b>上报（{@code hostSlot = -1} 表示末影箱直存内容，与「活背包住在玩家第 N 格」
-     * 的 {@code hostSlot >= 0} 区分 —— 客户端据此把两者分别归入顶层相加 / 背包只取最高）。</p>
+     * 的 {@code hostSlot >= 0} 区分 —— 客户端据此区分直存内容（{@code fromContainer=false}）
+     * 与活背包内容（{@code fromContainer=true}）；速度 2026-12-20 起全相加，不再按此分层）。</p>
      *
      * <p>⚠️ {@code origin} 为 {@code null} 时仍要上报（见调用点注释）：命中布尔给 {@code false}。</p>
      */

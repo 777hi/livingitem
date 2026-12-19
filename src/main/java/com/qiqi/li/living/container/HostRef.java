@@ -34,7 +34,7 @@ public record HostRef(Kind kind, @Nullable BlockPos pos, @Nullable UUID entityId
      */
     public static final int ENDER_CHEST_HOST_SLOT_BASE = 100;
 
-    /** 末影箱第 {@code slot} 格里的活背包 → 宿主槽位编码（恒 ≥ 0，客户端按「背包只取最高」分层）。 */
+    /** 末影箱第 {@code slot} 格里的活背包 → 宿主槽位编码（恒 ≥ 0，客户端据此判 {@code fromContainer=true}）。 */
     public static int enderChestHostSlot(int slot) {
         return ENDER_CHEST_HOST_SLOT_BASE + slot;
     }

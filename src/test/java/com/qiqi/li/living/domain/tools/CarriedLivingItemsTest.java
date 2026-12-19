@@ -290,9 +290,10 @@ class CarriedLivingItemsTest {
     /**
      * 客户端从 S2C 补的条目 ⇒ **仍然算「容器内」**。
      *
-     * <p>守的是 2026-10-27 真机那个「方块破坏又恢复」：分层判据曾写成 {@code innerSlot >= 0}，
+     * <p>守的是 2026-10-27 真机那个「方块破坏又恢复」：当时的分层判据曾写成 {@code innerSlot >= 0}，
      * 而客户端补的条目拿不到位置（两个槽位都是 -1）⇒ 被判成"物品栏顶层" ⇒ 参与相加
-     * ⇒ 客户端比服务端快一倍（日志：客户端 bonus=16 / 服务端 bonus=8）⇒ 服务端拒绝破坏。</p>
+     * ⇒ 客户端比服务端快一倍（日志：客户端 bonus=16 / 服务端 bonus=8）⇒ 服务端拒绝破坏。
+     * （2026-12-20 起速度改全相加，不再按 {@code fromContainer} 分层；该字段仍作显式位置 / 写回路由语义保留。）</p>
      *
      * <p>⇒ 「在不在容器里」必须是<b>显式字段</b>，不能从槽位推断。</p>
      */
@@ -302,14 +303,14 @@ class CarriedLivingItemsTest {
         CarriedLivingItems.Carried fromS2c =
             new CarriedLivingItems.Carried(new ItemStack(Items.IRON_SHOVEL), -1, -1, true);
 
-        assertTrue(fromS2c.inContainer(), "必须参与「背包只取最高」那条分层，否则两端速度不一致");
+        assertTrue(fromS2c.inContainer(), "位置语义：客户端补的条目仍是容器内（写回路由用；速度 2026-12-20 起不再按它分层）");
         assertFalse(fromS2c.canWriteBack(), "没有位置 ⇒ 不可写回（扣耐久只在服务端发生）");
     }
 
     // ── 末影箱按随身看（2026-12-20 改口径）─────────────────────────────────
 
     @Test
-    @DisplayName("末影箱直存工具 ⇒ 收，fromContainer=false（与物品栏顶层同权相加），写回末影箱")
+    @DisplayName("末影箱直存工具 ⇒ 收，fromContainer=false（写回末影箱槽位而非容器 handler）")
     void enderChest_directItem_collectedAsTopLevel_andWritesBack() {
         Inventory inv = new Inventory(mock(Player.class));
         PlayerEnderChestContainer enderChest = emptyEnderChest();
@@ -321,7 +322,7 @@ class CarriedLivingItemsTest {
         assertEquals(1, got.size());
         assertEquals(4, got.get(0).outerSlot());
         assertEquals(-1, got.get(0).innerSlot());
-        assertFalse(got.get(0).inContainer(), "末影箱直存与物品栏顶层同权（相加层）");
+        assertFalse(got.get(0).inContainer(), "末影箱直存不是容器内容（写回走末影箱槽位）");
         assertTrue(got.get(0).inEnderChest());
 
         ItemStack damaged = new ItemStack(Items.DIAMOND_PICKAXE);
@@ -361,7 +362,7 @@ class CarriedLivingItemsTest {
         CarriedLivingItems.writeBack(player, inner, damaged);
 
         assertEquals(6, source.handler.getStackInSlot(3).getDamageValue(),
-            "末影箱里背包的内容必须写回 handler（背包是只取最高层）");
+            "末影箱里背包的内容必须写回 handler（箱内背包内容不写末影箱槽位）");
         assertTrue(enderChest.getItem(2).is(Items.SHULKER_BOX), "末影箱那一格仍是背包本身");
     }
 

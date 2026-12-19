@@ -47,8 +47,9 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * 另开一条"物品形态专用包"就是同一件事的两份答案。</p>
  *
  * <p>{@code hostSlot} 的客户端语义（{@code CarriedLivingItems#collectFromHostCache}）：
- * {@code >= 0} = 物品形态活背包（内容走「背包只取最高」分层）；{@code -1} = 宿主直接内容，
- * 玩家宿主下即<b>末影箱直存工具</b>（与物品栏顶层同权，参与相加）。</p>
+ * {@code >= 0} = 物品形态活背包（内容 {@code fromContainer=true}，写回走背包 handler）；
+ * {@code -1} = 宿主直接内容，玩家宿主下即<b>末影箱直存工具</b>（{@code fromContainer=false}）。
+ * 速度 2026-12-20 起两端全相加。</p>
  *
  * <p><b>安全</b>：只同步 {@code LivingToolRecorder#isLivingTool} 筛过的活工具，
  * <b>不泄露容器内其它物品</b>。活工具 {@code maxStackSize = 1}（不堆叠）+ 只在近处
