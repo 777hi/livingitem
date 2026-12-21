@@ -359,7 +359,8 @@ src/test/java/com/qiqi/li/
 │   ├── perf/
 │   │   ├── PerfMetricsReportTest.java  # 性能报告新增读数回归：tick 总账 / 顶层阶段 / 最慢容器 / 功能耗时 / reset 清零。
 │   │   ├── PerfMetricsTntTest.java  # ⚠️ 源码无类注释
-│   │   └── PerfMetricsTransferTest.java  # 传输读数回归：单轮最大批数 / 触顶轮数 / 原因 tag 聚合与 reset 清零（living-hopper-tech.md §3.4）。
+│   │   ├── PerfMetricsTransferTest.java  # 传输读数回归：单轮最大批数 / 触顶轮数 / 原因 tag 聚合与 reset 清零（living-hopper-tech.md §3.4）。
+│   │   └── PerfReportExporterTest.java  # 离线性能报告导出：JSON 字段 / HTML 占位符替换 / 数据安全转义 / 文件落盘。
 │   ├── runtime/
 │   │   └── ContainerRuntimeCacheSlotMappingTest.java  # 运行时缓存的 读写槽位键对称性 （2026-10-27 审查 P1，熔炉/酿造台/漏斗域）。
 │   ├── transfer/

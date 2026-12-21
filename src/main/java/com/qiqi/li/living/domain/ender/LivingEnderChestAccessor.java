@@ -9,7 +9,7 @@ import com.qiqi.li.living.transfer.FilteredSlotAccessor;
 import com.qiqi.li.living.transfer.SlotAccessor;
 import com.qiqi.li.living.transfer.FilterData;
 import com.qiqi.li.living.domain.ender.LivingEnderChestFunction;
-import com.mojang.logging.LogUtils;
+import com.qiqi.li.logging.ModLog;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
@@ -25,7 +25,6 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
 import net.neoforged.neoforge.items.wrapper.InvWrapper;
-import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
 import java.util.Set;
@@ -70,8 +69,6 @@ import java.util.UUID;
  * 避免提取不匹配的物品类型 —— <b>必须保留，不可置空</b>。</p>
  */
 public class LivingEnderChestAccessor implements SlotAccessor {
-
-    private static final Logger LOGGER = LogUtils.getLogger();
 
     private final EnderChannelKey channelKey;
     private final MinecraftServer server;
@@ -276,7 +273,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
 
     private ItemStack directExtract(int amount) {
         if (cachedInvWrapper == null) {
-            LOGGER.debug("LivingEnderChestAccessor: direct extract player offline, uuid={}", boundPlayerUuid);
+            ModLog.ENDER.debug("LivingEnderChestAccessor: direct extract player offline, uuid={}", boundPlayerUuid);
             return ItemStack.EMPTY;
         }
 
@@ -294,7 +291,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
             directRollbackSlot = i;
             nextExtractSlot = (i + 1) % slots;
 
-            LOGGER.debug("LivingEnderChestAccessor: direct extract slot={}, item={}, count={}",
+            ModLog.ENDER.trace("LivingEnderChestAccessor: direct extract slot={}, item={}, count={}",
                 i, BuiltInRegistries.ITEM.getKey(extracted.getItem()).toString(), extracted.getCount());
             return extracted;
         }
@@ -303,9 +300,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
 
     private ItemStack routeExtract(int amount) {
         EnderChannelRegistry registry = EnderChannelRegistry.getInstance();
-        if (LOGGER.isDebugEnabled()) {
-            LOGGER.debug("LivingEnderChestAccessor: extract begin key={}, amount={}", channelKey, amount);
-        }
+        ModLog.ENDER.trace("LivingEnderChestAccessor: extract begin key={}, amount={}", channelKey, amount);
 
         while (true) {
             EnderChannelEntry entry;
@@ -313,7 +308,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
                 // 有过滤条件：先查找匹配条目，再精确移除
                 entry = registry.peek(channelKey, filterData, preferredItemType);
                 if (entry == null) {
-                    LOGGER.trace("LivingEnderChestAccessor: extract key={}, filter no match", channelKey);
+                    ModLog.ENDER.trace("LivingEnderChestAccessor: extract key={}, filter no match", channelKey);
                     return ItemStack.EMPTY;
                 }
                 registry.remove(channelKey, entry);
@@ -321,7 +316,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
                 // 无过滤条件：从队列取出，优先匹配偏好类型
                 entry = registry.poll(channelKey, preferredItemType);
                 if (entry == null) {
-                    LOGGER.trace("LivingEnderChestAccessor: extract key={}, no entry found", channelKey);
+                    ModLog.ENDER.trace("LivingEnderChestAccessor: extract key={}, no entry found", channelKey);
                     return ItemStack.EMPTY;
                 }
             }
@@ -333,7 +328,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
                 // 方块容器：通过维度获取世界
                 sourceLevel = server.getLevel(entry.sourceDim());
                 if (sourceLevel == null) {
-                    LOGGER.debug("LivingEnderChestAccessor: extract source dim invalid, key={}, dim={}",
+                    ModLog.ENDER.debug("LivingEnderChestAccessor: extract source dim invalid, key={}, dim={}",
                         channelKey, entry.sourceDim());
                     continue;
                 }
@@ -343,14 +338,14 @@ public class LivingEnderChestAccessor implements SlotAccessor {
                 if (com.qiqi.li.living.container.ContainerKeys.isOwnedByPlayer(containerKey)) {
                     UUID playerId = parsePlayerUuid(containerKey);
                     if (playerId == null) {
-                        LOGGER.debug("LivingEnderChestAccessor: extract invalid containerKey, key={}, entryKey={}",
+                        ModLog.ENDER.debug("LivingEnderChestAccessor: extract invalid containerKey, key={}, entryKey={}",
                             channelKey, containerKey);
                         continue;
                     }
 
                     ServerPlayer player = server.getPlayerList().getPlayer(playerId);
                     if (player == null) {
-                        LOGGER.debug("LivingEnderChestAccessor: extract player offline, key={}, uuid={}",
+                        ModLog.ENDER.debug("LivingEnderChestAccessor: extract player offline, key={}, uuid={}",
                             channelKey, playerId);
                         continue;
                     }
@@ -360,7 +355,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
                     // 物品形态容器（活背包）：没有世界位置 ⇒ 由 resolveSourceHandler 按 UUID 取活视图
                     sourceLevel = null;
                 } else {
-                    LOGGER.debug("LivingEnderChestAccessor: extract invalid containerKey, key={}, key={}",
+                    ModLog.ENDER.debug("LivingEnderChestAccessor: extract invalid containerKey, key={}, key={}",
                         channelKey, containerKey);
                     continue;
                 }
@@ -378,21 +373,21 @@ public class LivingEnderChestAccessor implements SlotAccessor {
                 // ⚠️ 曾经这里 reoffer 把条目放回队尾。后果：方块被搬走后 BE 永远不在
                 //    ⇒ 条目永远留在队里，每轮都在它身上失败一次；只有一条路由时
                 //    该频道彻底不出货（2026-10-29 真机：物品形态容器被拾取后活末影箱停摆）。
-                LOGGER.debug("LivingEnderChestAccessor: extract source gone, drop route key={}, pos={}, entryKey={}",
+                ModLog.ENDER.debug("LivingEnderChestAccessor: extract source gone, drop route key={}, pos={}, entryKey={}",
                     channelKey, entry.sourcePos(), entry.containerKey());
                 return ItemStack.EMPTY;
             }
 
             ItemStack sourceStack = sourceHandler.getStackInSlot(entry.sourceSlot());
             if (sourceStack.isEmpty()) {
-                LOGGER.debug("LivingEnderChestAccessor: extract source slot empty, key={}, slot={}",
+                ModLog.ENDER.debug("LivingEnderChestAccessor: extract source slot empty, key={}, slot={}",
                     channelKey, entry.sourceSlot());
                 continue;
             }
 
             String itemId = BuiltInRegistries.ITEM.getKey(sourceStack.getItem()).toString();
             if (!itemId.equals(entry.itemType())) {
-                LOGGER.debug("LivingEnderChestAccessor: extract type mismatch, key={}, expected={}, actual={}",
+                ModLog.ENDER.debug("LivingEnderChestAccessor: extract type mismatch, key={}, expected={}, actual={}",
                     channelKey, entry.itemType(), itemId);
                 continue;
             }
@@ -400,7 +395,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
             //    （活TNT vs 普通TNT）可对调源槽骗过类型校验 ⇒ 无线提取活物品。
             //    拒绝本轮提取（条目留在队里由 validateRoutes/源失效自然收敛）。
             if (LivingItemManager.isLivingItem(sourceStack)) {
-                LOGGER.debug("LivingEnderChestAccessor: extract skipped living item, key={}, slot={}",
+                ModLog.ENDER.debug("LivingEnderChestAccessor: extract skipped living item, key={}, slot={}",
                     channelKey, entry.sourceSlot());
                 continue;
             }
@@ -418,17 +413,13 @@ public class LivingEnderChestAccessor implements SlotAccessor {
 
             if (sourceHandler.getStackInSlot(entry.sourceSlot()).isEmpty()) {
                 // 源槽已空，entry 已从队列移除，不 reoffer
-                if (LOGGER.isDebugEnabled()) {
-                    LOGGER.debug("LivingEnderChestAccessor: extracted key={}, item={}, count={}, from={}, slot={}, drained",
-                        channelKey, itemId, toExtract, sourcePos != null ? sourcePos : entry.containerKey(), entry.sourceSlot());
-                }
+                ModLog.ENDER.trace("LivingEnderChestAccessor: extracted key={}, item={}, count={}, from={}, slot={}, drained",
+                    channelKey, itemId, toExtract, sourcePos != null ? sourcePos : entry.containerKey(), entry.sourceSlot());
             } else {
                 // 源槽还有物品，放回队列尾部继续参与轮询
                 registry.reoffer(channelKey, entry);
-                if (LOGGER.isDebugEnabled()) {
-                    LOGGER.debug("LivingEnderChestAccessor: extracted key={}, item={}, count={}, from={}, slot={}, reoffer",
-                        channelKey, itemId, toExtract, sourcePos != null ? sourcePos : entry.containerKey(), entry.sourceSlot());
-                }
+                ModLog.ENDER.trace("LivingEnderChestAccessor: extracted key={}, item={}, count={}, from={}, slot={}, reoffer",
+                    channelKey, itemId, toExtract, sourcePos != null ? sourcePos : entry.containerKey(), entry.sourceSlot());
             }
             return extracted;
         }
@@ -439,7 +430,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
         if (!directMode) return 0;
 
         if (cachedInvWrapper == null) {
-            LOGGER.debug("LivingEnderChestAccessor: direct insert player offline, uuid={}", boundPlayerUuid);
+            ModLog.ENDER.debug("LivingEnderChestAccessor: direct insert player offline, uuid={}", boundPlayerUuid);
             return 0;
         }
 
@@ -448,7 +439,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
         int inserted = originalCount - remaining.getCount();
         stack.shrink(inserted);
 
-        LOGGER.debug("LivingEnderChestAccessor: direct insert item={}, count={}, inserted={}",
+        ModLog.ENDER.trace("LivingEnderChestAccessor: direct insert item={}, count={}, inserted={}",
             BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), originalCount, inserted);
         return inserted;
     }
@@ -488,7 +479,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
 
     private static void reportLost(ItemStack remainder, @Nullable String target, int slot) {
         if (remainder.isEmpty()) return;
-        LOGGER.error("LivingItem rollback lost: {}x {} -> {} slot {} (exact-slot restore failed)",
+        ModLog.ENDER.error("LivingItem rollback lost: {}x {} -> {} slot {} (exact-slot restore failed)",
             remainder.getCount(), remainder.getHoverName().getString(), target, slot);
     }
 
@@ -563,7 +554,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
 
         if (sourcePos != null) {
             if (!sourceLevel.isLoaded(sourcePos)) {
-                LOGGER.debug("LivingEnderChestAccessor: extract source unloaded, remove key={}, pos={}",
+                ModLog.ENDER.debug("LivingEnderChestAccessor: extract source unloaded, remove key={}, pos={}",
                     channelKey, sourcePos);
                 return null;
             }
@@ -571,7 +562,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
             BlockEntity be = sourceLevel.getBlockEntity(sourcePos);
             IItemHandler handler = getHandler(sourceLevel, sourcePos, be);
             if (handler == null) {
-                LOGGER.debug("LivingEnderChestAccessor: extract source not container, remove key={}, pos={}",
+                ModLog.ENDER.debug("LivingEnderChestAccessor: extract source not container, remove key={}, pos={}",
                     channelKey, sourcePos);
             }
             return handler;
@@ -588,7 +579,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
 
             UUID playerId = parsePlayerUuid(containerKey);
             if (playerId == null) {
-                LOGGER.debug("LivingEnderChestAccessor: extract invalid containerKey, key={}", channelKey);
+                ModLog.ENDER.debug("LivingEnderChestAccessor: extract invalid containerKey, key={}", channelKey);
                 return null;
             }
 
@@ -600,7 +591,7 @@ public class LivingEnderChestAccessor implements SlotAccessor {
             } else {
                 IItemHandler handler = player.getCapability(Capabilities.ItemHandler.ENTITY);
                 if (handler == null) {
-                    LOGGER.debug("LivingEnderChestAccessor: extract player has no ItemHandler, key={}", channelKey);
+                    ModLog.ENDER.debug("LivingEnderChestAccessor: extract player has no ItemHandler, key={}", channelKey);
                 }
                 return handler;
             }

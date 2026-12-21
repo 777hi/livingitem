@@ -547,7 +547,7 @@ public final class LivingIconRegistry {
         }
 
         event.getModels().put(vanillaLoc, new GenericLivingModelWrapper(vanillaModel, spec));
-        LivingItem.LOGGER.info("已注入活物品 {} 的模型覆盖{}",
+        LivingItem.LOGGER.debug("已注入活物品 {} 的模型覆盖{}",
             spec.getItem(), spec.isRotating() ? " (旋转模式)" : " (" + spec.getVariants().size() + " 个变体)");
     }
 

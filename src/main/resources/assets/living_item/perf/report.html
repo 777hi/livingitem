@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>活物品性能报告</title>
+<style>
+/*__PERF_REPORT_CSS__*/
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <div class="hero-title">
+      <div class="eyebrow">LIVING ITEM · 性能仪表盘</div>
+      <h1>活物品性能报告</h1>
+      <p class="subtitle">把每 60 秒窗口里的耗时、容器、传输和缓存变化画出来，不用再逐行啃日志。</p>
+    </div>
+    <div class="hero-meta">
+      <div id="generatedAt" class="meta-line"></div>
+      <div id="rangeInfo" class="meta-line"></div>
+      <div class="hero-actions">
+        <button id="copyJson" type="button">复制 JSON</button>
+        <button id="downloadJson" type="button">下载 JSON</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <div id="emptyState" class="empty hidden">
+    <h2>还没有可展示的性能窗口</h2>
+    <p>让服务器运行一会儿（至少经过一个 tick），再执行 <code>/livingitem debug perf</code> 重新导出。</p>
+  </div>
+
+  <div id="content">
+    <section class="panel selector-panel">
+      <div class="panel-head">
+        <h2>选择窗口</h2>
+        <span class="hint">点击时间切换查看某个 60 秒窗口；<b>进行中</b> 是导出时尚未结算的当前窗口。也可以直接点下方图表切换。</span>
+      </div>
+      <div id="windowPicker" class="window-picker"></div>
+    </section>
+
+    <section class="cards" id="overviewCards" aria-label="当前窗口概览">
+      <article class="card">
+        <div class="card-label">服务端每拍耗时</div>
+        <div class="card-value" id="serverAvg">—</div>
+        <div class="card-sub" id="serverSub">—</div>
+      </article>
+      <article class="card accent-teal">
+        <div class="card-label">本模组每拍耗时</div>
+        <div class="card-value" id="oursAvg">—</div>
+        <div class="card-sub" id="oursSub">—</div>
+      </article>
+      <article class="card accent-violet">
+        <div class="card-label">容器处理</div>
+        <div class="card-value" id="containerCallsPerTick">—</div>
+        <div class="card-sub" id="containerSub">—</div>
+      </article>
+      <article class="card accent-green">
+        <div class="card-label">活漏斗传输</div>
+        <div class="card-value" id="transferRate">—</div>
+        <div class="card-sub" id="transferSub">—</div>
+      </article>
+      <article class="card accent-amber">
+        <div class="card-label">容器发现缓存</div>
+        <div class="card-value" id="cacheSize">—</div>
+        <div class="card-sub" id="cacheSub">—</div>
+      </article>
+      <article class="card accent-slate">
+        <div class="card-label">容器发现活动</div>
+        <div class="card-value small" id="discoveryMain">—</div>
+        <div class="card-sub" id="discoverySub">—</div>
+      </article>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <h2>趋势</h2>
+          <p>横轴是最近窗口的时间；点击任意图表位置会选中最近的窗口，虚线标出当前选中的窗口。</p>
+        </div>
+      </div>
+      <div class="chart-grid">
+        <article class="panel chart-card">
+          <div class="chart-title">
+            <h3>整服 vs 本模组（每拍平均耗时）</h3>
+            <div id="legendLoad" class="legend"></div>
+          </div>
+          <div id="chartLoad" class="chart"></div>
+          <p class="chart-note">MSPT 是服务端每 tick 平均耗时，超过 20ms 通常会掉 TPS。本模组曲线越贴近 0 越好。</p>
+        </article>
+
+        <article class="panel chart-card">
+          <div class="chart-title">
+            <h3>本模组耗时波动</h3>
+            <div id="legendOurs" class="legend"></div>
+          </div>
+          <div id="chartOurs" class="chart"></div>
+          <p class="chart-note">平均耗时看常态，P99 / 最大耗时看偶发尖刺；尖刺通常对应单个慢容器或一次集中结算。</p>
+        </article>
+
+        <article class="panel chart-card">
+          <div class="chart-title">
+            <h3>容器调用量（次/拍）</h3>
+            <div id="legendContainer" class="legend"></div>
+          </div>
+          <div id="chartContainer" class="chart"></div>
+          <p class="chart-note">每 tick 扫描并处理的容器数量。突然升高时，结合下方“最慢容器”看是谁在吃时间。</p>
+        </article>
+
+        <article class="panel chart-card">
+          <div class="chart-title">
+            <h3>传输搬运量（件/窗口）</h3>
+            <div id="legendTransfer" class="legend"></div>
+          </div>
+          <div id="chartTransfer" class="chart"></div>
+          <p class="chart-note">活漏斗在这个窗口里实际搬了多少件；成功率、批次数与失败原因看下方窗口明细。</p>
+        </article>
+
+        <article class="panel chart-card wide">
+          <div class="chart-title">
+            <h3>容器发现活动（次/窗口）</h3>
+            <div id="legendDiscovery" class="legend"></div>
+          </div>
+          <div id="chartDiscovery" class="chart"></div>
+          <p class="chart-note">区块加载 / 重扫 / 命中 / 判空的窗口计数。未就绪重试很多，通常意味着刚加载的区块还没进入 ticking。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <h2>窗口详情</h2>
+          <p id="windowLabel">—</p>
+        </div>
+      </div>
+
+      <div class="detail-grid">
+        <article class="panel">
+          <div class="panel-head">
+            <h3>顶层阶段（每拍平均）</h3>
+            <span class="hint">blockScan / players / entity 等处理器阶段</span>
+          </div>
+          <div id="tickPhases" class="bars"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <h3>容器内部阶段（单次调用平均）</h3>
+            <span class="hint">scan / func_tick / container_data / stress / flush_slots</span>
+          </div>
+          <div id="containerPhases" class="bars"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <h3>功能耗时排行</h3>
+            <span class="hint">按窗口累计耗时排序</span>
+          </div>
+          <div id="functionTable" class="table-wrap"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <h3>容器级数据耗时</h3>
+            <span class="hint">HasContainerData 的 tickContainerData</span>
+          </div>
+          <div id="containerDataTable" class="table-wrap"></div>
+        </article>
+
+        <article class="panel span-2">
+          <div class="panel-head">
+            <h3>最慢容器</h3>
+            <span class="hint" id="slowContainersHint"></span>
+          </div>
+          <div id="slowContainerTable" class="table-wrap"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <h3>传输原因分布</h3>
+            <span class="hint">每次 Pipeline 调用的收口原因</span>
+          </div>
+          <div id="transferReasons" class="bars"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <h3>活物品槽位分布</h3>
+            <span class="hint">按功能 ID 统计窗口内活物品槽位数</span>
+          </div>
+          <div id="livingItems" class="chips"></div>
+        </article>
+
+        <article class="panel span-2">
+          <div class="panel-head">
+            <h3>其他读数</h3>
+            <span class="hint">缓存 / 快照 / 静息快路径 / SUPER 爆炸</span>
+          </div>
+          <div id="otherStats" class="stat-grid"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel guide">
+      <details>
+        <summary>怎么看这份报告？</summary>
+        <ol>
+          <li><strong>先看概览卡片：</strong>服务端每拍耗时是否超过 20ms、本模组占了多少、容器处理有没有超过 5ms 的单次调用。</li>
+          <li><strong>再看趋势：</strong>偶发尖刺看 P99 / 最大耗时；持续升高看平均耗时和容器调用量。</li>
+          <li><strong>最后点窗口看明细：</strong>功能耗时排行定位是哪个功能；最慢容器给出具体缓存键；传输原因看活漏斗卡在哪里。</li>
+          <li>数据来自本模组每 60 秒结算一次的窗口，最多保留最近 1 小时。需要完整分节日志时加 <code>-Dlivingitem.perf.detail=true</code>；单次 ≥50ms 的慢容器仍会即时打 WARN。</li>
+        </ol>
+      </details>
+    </section>
+  </div>
+</main>
+
+<script id="perf-data" type="application/json">__PERF_REPORT_DATA__</script>
+<script>
+/*__PERF_REPORT_JS__*/
+</script>
+</body>
+</html>

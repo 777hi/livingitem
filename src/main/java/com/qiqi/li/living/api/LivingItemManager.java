@@ -60,7 +60,7 @@ public class LivingItemManager {
                     + ", incoming " + function.getClass().getName() + ")");
             }
         }
-        LOGGER.info("Registering living item function: {}", id);
+        LOGGER.debug("Registering living item function: {}", id);
         FUNCTIONS.add(function);
         invalidateApplicableCache();
         recomputeSelfSustaining();

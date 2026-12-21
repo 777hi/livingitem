@@ -55,6 +55,10 @@ import com.qiqi.li.living.util.StaticCacheRegistry;
  */
 public class ContainerChunkCache {
     private static final ContainerChunkCache INSTANCE = new ContainerChunkCache();
+    /** 逐条容器发现日志开关；默认关，窗口计数进 PerfMetrics 摘要，持续未就绪走限频 WARN。 */
+    private static final boolean DEBUG_DISCOVERY = Boolean.getBoolean("livingitem.debug.discovery");
+    private static final long PENDING_STUCK_WARN_DELAY_MS = 10_000L;
+    private static final long PENDING_STUCK_WARN_INTERVAL_MS = 60_000L;
     private BooleanSupplier onDemandMode = () -> false;
 
     /** 接入服务端的方块容器调度模式。 */
@@ -70,8 +74,13 @@ public class ContainerChunkCache {
     /** 按维度存储包含容器的区块坐标集合 */
     private final Map<ResourceKey<Level>, Set<ChunkPos>> chunkCache = new Object2ObjectOpenHashMap<>();
 
-    /** 每个维度上次清理的时间戳（gameTime），用于定期清理已卸载的区块 */
+    /** 每个维度待重扫队列上次清理的时间戳（gameTime），用于定期清理已卸载的区块 */
     private final Map<ResourceKey<Level>, Long> lastCleanupTick = new Object2ObjectOpenHashMap<>();
+
+    /** 待重扫队列持续未就绪的告警节拍（仅服务端线程访问）。 */
+    private final Map<ResourceKey<Level>, PendingStuck> pendingStuck = new Object2ObjectOpenHashMap<>();
+
+    private record PendingStuck(long sinceMs, long lastWarnMs) {}
 
     /**
      * 待重扫区块队列（按维度，去重且保留入队顺序）。
@@ -141,10 +150,14 @@ public class ContainerChunkCache {
         ChunkPos loadPos = event.getChunk().getPos();
         if (onDemandMode.getAsBoolean()) {
             OnDemandBlockContainers.getInstance().onChunkLoad(level, event.getChunk());
-            ModLog.CONTAINER.debug("发现: 收到区块 Load 事件(按需) dim={} chunk={}", dim.location(), loadPos);
+            if (DEBUG_DISCOVERY) {
+                ModLog.CONTAINER.debug("发现: 收到区块 Load 事件(按需) dim={} chunk={}", dim.location(), loadPos);
+            }
         } else {
             schedulePendingRescan(dim, loadPos);
-            ModLog.CONTAINER.debug("发现: 收到区块 Load 事件(主动) 已入队 dim={} chunk={}", dim.location(), loadPos);
+            if (DEBUG_DISCOVERY) {
+                ModLog.CONTAINER.debug("发现: 收到区块 Load 事件(主动) 已入队 dim={} chunk={}", dim.location(), loadPos);
+            }
         }
     }
 
@@ -161,8 +174,11 @@ public class ContainerChunkCache {
         boolean removed = false;
         var pending = pendingRescans.get(dim);
         if (pending != null) removed = pending.remove(unloadPos);
-        ModLog.CONTAINER.debug("发现: 区块卸载撤销待重扫 dim={} chunk={} 撤销条目={}",
-                dim.location(), unloadPos, removed);
+        if (removed && pending.isEmpty()) pendingStuck.remove(dim);
+        if (DEBUG_DISCOVERY) {
+            ModLog.CONTAINER.debug("发现: 区块卸载撤销待重扫 dim={} chunk={} 撤销条目={}",
+                    dim.location(), unloadPos, removed);
+        }
     }
 
     /**
@@ -183,7 +199,7 @@ public class ContainerChunkCache {
         ChunkPos pos = new ChunkPos(event.getChunkPos());
         boolean alreadyPending = isRescanPending(dim, pos);
         schedulePendingRescan(dim, pos);
-        if (!alreadyPending) {
+        if (!alreadyPending && DEBUG_DISCOVERY) {
             ModLog.CONTAINER.debug("发现: ticket 回升入队 dim={} chunk={} 旧档={} 新档={}",
                     dim.location(), pos, oldLevel, newLevel);
         }
@@ -196,8 +212,10 @@ public class ContainerChunkCache {
         if (onDemandMode.getAsBoolean()) {
             OnDemandBlockContainers.getInstance().onLevelUnload(level);
         } else {
-            ModLog.CONTAINER.debug("发现: 维度卸载摘除发现记录 dim={} 缓存={} 待重扫={}",
-                    dim.location(), getCacheSize(dim), pendingRescanCount(dim));
+            if (DEBUG_DISCOVERY) {
+                ModLog.CONTAINER.debug("发现: 维度卸载摘除发现记录 dim={} 缓存={} 待重扫={}",
+                        dim.location(), getCacheSize(dim), pendingRescanCount(dim));
+            }
             removeDimension(dim);
         }
     }
@@ -207,6 +225,7 @@ public class ContainerChunkCache {
         chunkCache.remove(dim);
         lastCleanupTick.remove(dim);
         pendingRescans.remove(dim);
+        pendingStuck.remove(dim);
     }
 
     /** 自动模式在下一 tick 发现新宿主；放置事件中不提前查询能力。 */
@@ -241,8 +260,9 @@ public class ContainerChunkCache {
     }
 
     private void schedulePendingRescan(ResourceKey<Level> dim, ChunkPos chunkPos) {
-        pendingRescans.computeIfAbsent(dim, k -> new ObjectLinkedOpenHashSet<>())
-                      .add(chunkPos);
+        if (pendingRescans.computeIfAbsent(dim, k -> new ObjectLinkedOpenHashSet<>()).add(chunkPos)) {
+            PerfMetrics.recordDiscoveryEnqueue();
+        }
     }
 
     /**
@@ -268,6 +288,7 @@ public class ContainerChunkCache {
 
         int attempts = Math.min(pending.size(), MAX_RESCANS_PER_TICK);
         var chunkSource = level.getChunkSource();
+        boolean blocked = false;
         for (int i = 0; i < attempts && !pending.isEmpty(); i++) {
             ChunkPos cPos = pending.first();
             // 非阻塞：尚未可见不是再次触发 Load 的承诺，必须保留请求。
@@ -275,6 +296,11 @@ public class ContainerChunkCache {
             if (chunk == null) {
                 pending.removeFirst();
                 pending.add(cPos);
+                PerfMetrics.recordDiscoveryPendingRetry();
+                blocked = true;
+                if (DEBUG_DISCOVERY) {
+                    ModLog.CONTAINER.debug("发现: 区块未可见(未加载)，待重扫留队尾 dim={} chunk={}", dim.location(), cPos);
+                }
                 continue;
             }
 
@@ -288,14 +314,42 @@ public class ContainerChunkCache {
             if (!chunkSource.isPositionTicking(cPos.toLong())) {
                 pending.removeFirst();
                 pending.add(cPos);
-                ModLog.CONTAINER.debug("发现: BE 未权威(未 ticking)，待重扫留队尾 dim={} chunk={}", dim.location(), cPos);
+                PerfMetrics.recordDiscoveryPendingRetry();
+                blocked = true;
+                if (DEBUG_DISCOVERY) {
+                    ModLog.CONTAINER.debug("发现: BE 未权威(未 ticking)，待重扫留队尾 dim={} chunk={}", dim.location(), cPos);
+                }
                 continue;
             }
 
             pending.removeFirst();
             scanChunkForContainers(level, chunk);
         }
-        if (pending.isEmpty()) pendingRescans.remove(dim);
+        if (pending.isEmpty()) {
+            pendingRescans.remove(dim);
+            pendingStuck.remove(dim);
+        } else if (blocked) {
+            reportPendingStuck(dim, pending.size());
+        } else {
+            pendingStuck.remove(dim);
+        }
+    }
+
+    /** 待重扫队列持续 10s 未推进时告警（同维度至多 1 分钟一条），避免安静卡死。 */
+    private void reportPendingStuck(ResourceKey<Level> dim, int pendingCount) {
+        long now = System.currentTimeMillis();
+        PendingStuck state = pendingStuck.get(dim);
+        if (state == null) {
+            pendingStuck.put(dim, new PendingStuck(now, 0L));
+            return;
+        }
+        long waitingMs = now - state.sinceMs();
+        if (waitingMs < PENDING_STUCK_WARN_DELAY_MS) return;
+        if (state.lastWarnMs() != 0L && now - state.lastWarnMs() < PENDING_STUCK_WARN_INTERVAL_MS) return;
+        pendingStuck.put(dim, new PendingStuck(state.sinceMs(), now));
+        FailureThrottle.warn("warn.discovery.pending:" + dim.location(),
+            "[容器发现] 待重扫队列持续未就绪 dim={} pending={} 持续={}ms",
+            dim.location(), pendingCount, waitingMs);
     }
 
     /**
@@ -352,11 +406,16 @@ public class ContainerChunkCache {
         }
 
         Set<ChunkPos> chunkSet = chunkCache.computeIfAbsent(dim, k -> new ObjectOpenHashSet<>());
+        PerfMetrics.recordDiscoveryScan(hasContainer);
         if (hasContainer) {
             chunkSet.add(pos);
-            ModLog.CONTAINER.debug("发现: 扫描命中容器 dim={} chunk={} BE数={}", dim.location(), pos, beCount);
+            if (DEBUG_DISCOVERY) {
+                ModLog.CONTAINER.debug("发现: 扫描命中容器 dim={} chunk={} BE数={}", dim.location(), pos, beCount);
+            }
         } else {
-            ModLog.CONTAINER.debug("发现: 扫描判定无容器 dim={} chunk={} BE数={}", dim.location(), pos, beCount);
+            if (DEBUG_DISCOVERY) {
+                ModLog.CONTAINER.debug("发现: 扫描判定无容器 dim={} chunk={} BE数={}", dim.location(), pos, beCount);
+            }
             if (chunkSet.remove(pos)) {
                 logContainerChunkEvicted(dim, pos, "重扫判定无容器");
             }
@@ -412,6 +471,7 @@ public class ContainerChunkCache {
         chunkCache.clear();
         lastCleanupTick.clear();
         pendingRescans.clear();
+        pendingStuck.clear();
     }
 
     /** 从缓存中移除指定区块（自清洁，由 tick 循环调用） */
@@ -472,7 +532,7 @@ public class ContainerChunkCache {
         for (ChunkPos pos : toRemove) {
             chunkSet.remove(pos);
         }
-        if (!toRemove.isEmpty()) {
+        if (!toRemove.isEmpty() && DEBUG_DISCOVERY) {
             ModLog.CONTAINER.debug("cleanupStaleEntries removed {} chunks in {}: {}",
                     toRemove.size(), dim.location(), toRemove);
         }

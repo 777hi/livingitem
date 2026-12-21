@@ -28,6 +28,19 @@ NeoForge 载入器自带的 `log4j2.xml` 决定了默认可见性，写日志前
 1. **昂贵的诊断不能靠 `isDebugEnabled()` 省开销**（默认它就是 true）。遍历 / 拼长串的诊断要么用显式系统属性开关（例：`LivingWaxedCopperFunction` 的 `-Dlivingitem.debug.sensing=true`，先判开关再构造），要么只在操作触发点写。
 2. 临时在控制台 / `latest.log` 看 DEBUG：加 JVM 参数 `-Dforge.logging.console.level=debug`（`latest.log` 同步看再加 `-Dforge.logging.file.level=debug`）。
 
+**现役显式排查开关**（均为 JVM 系统属性，默认关闭；默认日志只留摘要 / 状态变化 / 异常分支）：
+
+| 属性 | 打开后的输出 |
+|---|---|
+| `-Dlivingitem.perf.detail=true` | `PerfMetrics` 60 秒报告从默认两行摘要（`[Tick]` + `[PerfSummary]`）切为完整分节明细（原 `[TickPhases]` / `[SlowContainers]` / `[Phases]` 等全部行） |
+| `-Dlivingitem.debug.discovery=true` | `ContainerChunkCache` 逐条容器发现 DEBUG（Load / 卸载 / ticket / 扫描命中 / 无容器 / 待重扫轮转）；默认只在 `PerfMetrics` 摘要里给窗口计数，持续未就绪走限频 WARN |
+| `-Dlivingitem.debug.stress=true` | `StressOutputManager` 每次 `apply` 的应力输出 DEBUG；默认仅 netStress / rpm / suCapacity / beType 变化时打一条 |
+| `-Dlivingitem.debug.sensing=true` | `LivingWaxedCopperFunction` 应力感应诊断 |
+
+性能日志看不懂时，管理员可执行 `/livingitem debug perf` 导出离线单文件 HTML 报告（最近 1 小时窗口趋势 +
+当前窗口明细，浏览器直接打开；不启动 HTTP 服务、不联网），输出到 `logs/living_item/perf/`。字段与页面说明见
+[living-item-infrastructure.md §10.1](../system-design/living-item-infrastructure.md#101-perfmetrics)。
+
 自定义 log4j2 配置时，按模块调级 / 静音的锚点是 logger 名 `living_item.<模块>`（见 §4，例如 `<Logger name="living_item.container" level="warn"/>`）。
 
 ## 2. 级别约定（硬约束）
@@ -41,7 +54,7 @@ NeoForge 载入器自带的 `log4j2.xml` 决定了默认可见性，写日志前
 
 判据：**正常游玩一小时会出现多少次？** 逐 tick / 逐槽的只能 DEBUG 或走 §3 限频；正常拒绝 / 早退只能 DEBUG。
 
-**特例（已拍板，勿降级）**：`PerfMetrics.printReport` 的 60 秒 INFO 报告是刻意常开的仪表盘（字段与读法见 [living-item-infrastructure.md §10.1](../system-design/living-item-infrastructure.md#101-perfmetrics)）。
+**特例（已拍板，摘要常开 / 明细按需）**：`PerfMetrics.printReport` 的 60 秒 INFO 报告是刻意常开的仪表盘，但默认只打两行摘要（`[Tick]` 总账 + `[PerfSummary]` 紧凑摘要）；完整分节明细加 `-Dlivingitem.perf.detail=true` 才输出。`[SlowContainer]` ≥50ms 即时 WARN 与 `FailureThrottle` 告警不受开关影响。字段与读法见 [living-item-infrastructure.md §10.1](../system-design/living-item-infrastructure.md#101-perfmetrics)。
 
 **丢必留痕（不可删、不可降级、不可静默）**：数据可能已经不一致的 ERROR 路径 —— `ContainerContext.ROLLBACK_LOGGER` 的回滚 / 恢复失败、`SlotAccessor.ROLLBACK_LOGGER` 的 rollback lost、`PortalItemTransfer` 的交付状态不确定 / 源恢复失败、活活塞 `undo` 失败、活树苗返还失败。判据：**删掉或降级它，会不会让一次数据事故变成静默？** 会 ⇒ 不许动。接入 §3 限频不算降级（同 key 首条仍完整打印）。
 
@@ -73,6 +86,7 @@ NeoForge 载入器自带的 `log4j2.xml` 决定了默认可见性，写日志前
 - 新代码用 `ModLog.<模块>`：容器 / 传输 / 槽位操作 → `CONTAINER`；性能 → `PERF`；传送 → `TELEPORT`；末影箱 / 通道 → `ENDER`；地图 → `MAP`；Mixin 调试 → `MIXIN`；生命周期 / 配置 / 通用 → `GENERAL`。
 - **例外**：测试按类名挂 Appender、依赖 `LogUtils.getLogger()` 名字的类不可换成 `ModLog`（如 `ContainerEnergyCapabilityTest` 挂 `ContainerEnergyStorage` 的类 logger，换名会让测试静默失配）。
 - 存量 `LogUtils.getLogger()` 不强制一次性收口：动到哪个文件、且它属于明确模块时顺手收敛；纯为统一而统一没有行为收益。
+- 正常成功路径的逐次明细降为 `TRACE`（默认 `debug.log` 的 DEBUG 级 appender 不收录）：`LivingEnderChestAccessor` 的提取 / 直插成功行走 `ModLog.ENDER.trace`，异常与丢弃分支仍为 DEBUG，`rollback lost` 仍为 ERROR。
 
 ## 5. 文案与定位键
 

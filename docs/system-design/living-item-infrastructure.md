@@ -2080,16 +2080,20 @@ TransferTargetPolicies.java
 ### 10.1 PerfMetrics
 
 PerfMetrics.java 收集模组运行时的性能数据，每 60 秒自动打印一次报告（报告在 `LivingItem.onServerTick` 末尾落盘，
-窗口时长按实际经过时间显示；无容器可 tick 时也会出）。它是**日志侧的粗粒度性能仪表盘**，用于在不接 spark 时定位
-「慢在哪一拍 / 哪一类容器 / 哪个功能」，细粒度调用树仍由 spark 等采样器回答（覆盖盲区见 §10.3）。
+窗口时长按实际经过时间显示；无容器可 tick 时也会出）。默认只打两行摘要：`[Tick]` 总账 + `[PerfSummary]` 紧凑摘要；
+完整分节明细加 `-Dlivingitem.perf.detail=true` 才输出（全部原有行保持原格式）。它是**日志侧的粗粒度性能仪表盘**，
+用于在不接 spark 时定位「慢在哪一拍 / 哪一类容器 / 哪个功能」，细粒度调用树仍由 spark 等采样器回答（覆盖盲区见 §10.3）。
 
-**读数顺序**：`[Tick]` 看本模组总耗时与占比 → `[TickPhases]` 看时间花在哪个顶层阶段 →
-`[SlowContainers]` 看最慢的容器 → `[FunctionTime]` / `[ContainerDataTime]` 看是哪个功能吃时间 →
-`[Phases]` 看单容器内部阶段 → `[Cache]` / `[Snapshot]` / `[IdleSuffix]` 看缓存与静息快路径是否生效。
+**读数顺序**：先看两行摘要（`[Tick]` 看本模组总耗时与占比；`[PerfSummary]` 看阶段每拍成本、功能 top2、
+传输吞吐、最慢容器 top1、容器发现窗口计数）→ 需要拆分时加 `-Dlivingitem.perf.detail=true` 重跑一窗：
+`[TickPhases]` 看时间花在哪个顶层阶段 → `[SlowContainers]` 看最慢的容器 →
+`[FunctionTime]` / `[ContainerDataTime]` 看是哪个功能吃时间 → `[Phases]` 看单容器内部阶段 →
+`[Cache]` / `[Snapshot]` / `[IdleSuffix]` 看缓存与静息快路径是否生效。
 
 | 报告行 | 说明 |
 |------|------|
 | `[Tick]` | 窗口内服务端 `ticks` / `window` / `tps`；本模组 `onServerTick` 处理器每拍总耗时 `oursAvg` / `oursP99` / `oursMax`（含全部阶段与 `PerfMetrics` 埋点自身开销）；服务端每拍 MSPT 的窗口统计 `serverMsptAvg` / `serverMsptP99` / `serverMsptMax`（每拍 Pre 读上一拍的 `MinecraftServer#getTickTimesNanos`，首拍 / 无样本不计）；`oursShare~` = `oursAvg / serverMsptAvg`（同为窗口口径的近似占比，不是精确归因） |
+| `[PerfSummary]` | 默认常开的单行摘要：`phases` = `processContext` 各阶段窗口累计 / tick 数（按总耗时降序）；`funcs` = `[FunctionTime]` 总耗时 top2；`transfer` = `moved` / `successRate` / `batches`；`slowest` = 最慢容器 top1 的 `max` / `total`；`discovery` = 容器发现窗口计数（`enq` 新入队 / `retry` 未就绪轮转 / `hit` 命中 / `noContainer` 判定无容器）。无对应数据时省略该段 |
 | `[TickPhases]` | 处理器内各顶层阶段的每拍 `avg/max`（按总耗时降序）：`sapling` / `players` / `blockScan` / `entity` / `hostFlush` / `sweep` / `runtimeSync` / `explosion` / `enderFlush`；`avg` = 阶段窗口累计 / 窗口 tick 数，`max` = 单拍最大 |
 | `[Container]` | `processContext` 调用数 `calls`、`callsPerTick`、单次 `avg` / `P99` / `max`、`totalPerTick`（窗口累计 / tick 数）、超 5ms 次数 `over5.00ms`；含 idle-skip 调用 |
 | `[SlowContainers]` | 窗口内按累计耗时排序的 top5 容器：`cacheKey`（含维度 / 坐标 / 玩家 / 实体键）与 `calls` / `avg` / `max` / `total`；并列按 `max`、`key` 定序 |
@@ -2108,6 +2112,21 @@ PerfMetrics.java 收集模组运行时的性能数据，每 60 秒自动打印�
 `[SlowContainer]` 是**即时 WARN**（不属于 60 秒报告）：单次容器处理 ≥ 50ms 时打出，带 `cacheKey`、耗时、
 活物品槽数与各功能槽位数（`功能ID:数量` 列表）；经 `FailureThrottle` 以 `slow_container:<cacheKey>` 为 key 限频。
 用途是抓「只在某一窗口出现一次」的尖刺 —— 它可能进不了该窗口的 `[SlowContainers]` top5，但仍是单拍卡顿的嫌疑人。
+
+`[PerfSummary]` 里 `discovery` 的逐条明细默认关闭：`ContainerChunkCache` 的 Load / 卸载 / ticket / 扫描 / 待重扫轮转
+不再逐条写 DEBUG（需要时加 `-Dlivingitem.debug.discovery=true`）；待重扫队列同一维度持续 10s 未推进时经
+`FailureThrottle.warn` 每分钟告警一条。`StressOutputManager` 的 `[StressOutput]` 默认只在
+netStress / rpm / suCapacity / beType 变化时打一条 DEBUG（逐次明细加 `-Dlivingitem.debug.stress=true`）。
+
+**离线 HTML 报告（不需要 HTTP 服务）**：每个 60 秒窗口结算时，`PerfMetrics.printReport()` 在 reset 之前调用
+`captureSnapshot()` 生成不可变 `PerfSnapshot`，写入内存历史环形缓冲（`HISTORY_LIMIT = 60`，约最近 1 小时；
+停服与 `resetForTest()` 清空，不落盘）。管理员执行 `/livingitem debug perf`（权限 2）时，把历史快照 +
+一个当前进行中窗口交给 `PerfReportExporter`，在 `logs/living_item/perf/livingitem-perf-YYYYMMDD-HHmmss.html`
+写出**单文件自包含报告**（模板资源 `assets/living_item/perf/report.html|css|js`，CSS / JS / JSON 全部内嵌，
+无网络请求）。页面面向玩家：中文标签、概览卡片、趋势图（整服 vs 本模组、本模组 P99/Max、容器调用量、传输量、
+容器发现）、窗口切换（点时间按钮或图表）、功能耗时排行、容器级数据耗时、最慢容器 Top20、传输原因分布、
+活物品槽位分布与其他读数；页内同时嵌入完整 JSON，支持复制 / 下载给脚本或 AI。快照只保留 top-N 容器与全部
+功能条目，避免 1 小时历史把大量 `cacheKey` 塞进内存；采集 / 日志 / 网页读同一窗口数据，网页**不解析日志**。
 
 ### 10.2 性能优化策略汇总
 

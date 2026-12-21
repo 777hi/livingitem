@@ -1,8 +1,11 @@
 package com.qiqi.li.living.perf;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +27,47 @@ class PerfMetricsReportTest {
         assertNull(PerfMetrics.formatSlowContainers(5));
         assertNull(PerfMetrics.formatFunctionTimeSummary());
         assertNull(PerfMetrics.formatContainerDataTimeSummary());
+        assertNull(PerfMetrics.formatSummary());
+    }
+
+    @Test
+    void summaryCompactsKeySectionsAndDiscoveryCounts() {
+        PerfMetrics.recordServerTick(1_000_000L, 0L);
+        PerfMetrics.recordServerTick(1_000_000L, 0L);
+        PerfMetrics.recordPhase("scan", 1_000_000L);
+        PerfMetrics.recordPhase("scan", 1_000_000L);
+        PerfMetrics.recordPhase("func_tick", 4_000_000L);
+        PerfMetrics.recordFunctionTime("living_hopper", 2_000_000L);
+        PerfMetrics.recordFunctionTime("living_backpack", 1_000_000L);
+        PerfMetrics.recordFunctionTime("fluid", 500_000L);
+        PerfMetrics.recordTransferRound(true, 64, 2, false);
+        PerfMetrics.recordTick("dim|pos", 5_000_000L);
+        PerfMetrics.recordDiscoveryEnqueue();
+        PerfMetrics.recordDiscoveryPendingRetry();
+        PerfMetrics.recordDiscoveryScan(true);
+        PerfMetrics.recordDiscoveryScan(false);
+
+        String line = PerfMetrics.formatSummary();
+        assertTrue(line != null && line.startsWith("[PerfSummary] phases: func_tick=2.00ms, scan=1.00ms"), line);
+        assertTrue(line.contains("funcs: living_hopper=2.00ms, living_backpack=1.00ms"), line);
+        assertTrue(!line.contains("fluid"), line);
+        assertTrue(line.contains("transfer: moved=64, successRate=100.0%, batches=2"), line);
+        assertTrue(line.contains("slowest: dim|pos(max=5.00ms, total=5.00ms)"), line);
+        assertTrue(line.contains("discovery: enq=1, retry=1, hit=1, noContainer=1"), line);
+    }
+
+    @Test
+    void resetClearsSummaryAndDiscoveryCounters() {
+        PerfMetrics.recordPhase("scan", 1_000_000L);
+        PerfMetrics.recordDiscoveryEnqueue();
+        assertTrue(PerfMetrics.formatSummary() != null);
+
+        PerfMetrics.resetForTest();
+        assertNull(PerfMetrics.formatSummary());
+
+        PerfMetrics.recordDiscoveryEnqueue();
+        assertEquals("[PerfSummary] discovery: enq=1, retry=0, hit=0, noContainer=0",
+            PerfMetrics.formatSummary());
     }
 
     @Test
@@ -119,5 +163,90 @@ class PerfMetricsReportTest {
         assertNull(PerfMetrics.formatSlowContainers(5));
         assertNull(PerfMetrics.formatFunctionTimeSummary());
         assertNull(PerfMetrics.formatContainerDataTimeSummary());
+    }
+
+    @Test
+    void snapshotCurrentWindowCapturesStructuredWindow() {
+        PerfMetrics.recordServerTick(2_000_000L, 10_000_000L);
+        PerfMetrics.recordServerTick(4_000_000L, 30_000_000L);
+        PerfMetrics.recordTickPhase("blockScan", 1_000_000L);
+        PerfMetrics.recordTickPhase("blockScan", 3_000_000L);
+        PerfMetrics.recordPhase("scan", 1_000_000L);
+        PerfMetrics.recordPhase("scan", 2_000_000L);
+        PerfMetrics.recordTick("dim|stone(1)", 5_000_000L);
+        PerfMetrics.addLivingItem("living_hopper", 3);
+        PerfMetrics.recordFunctionTime("living_hopper", 2_000_000L);
+        PerfMetrics.recordFunctionTime("living_hopper", 4_000_000L);
+        PerfMetrics.recordContainerDataTime("living_redstone", 1_500_000L);
+        PerfMetrics.recordTransferRound(true, 16, 2, false);
+        PerfMetrics.recordTransferReason("empty_destination");
+        PerfMetrics.updateCacheSize(7);
+        PerfMetrics.recordCacheSelfClean();
+        PerfMetrics.recordDiscoveryEnqueue();
+        PerfMetrics.recordSnapshotRebuild();
+        PerfMetrics.recordSnapshotHit();
+        PerfMetrics.recordIdleSuffixSkip();
+        PerfMetrics.recordSuperExplosion(true, false, 0);
+        PerfMetrics.recordSuperExplosion(false, true, 0);
+
+        PerfSnapshot s = PerfMetrics.snapshotCurrentWindow();
+        assertTrue(s.partial());
+        assertEquals(2, s.ticks());
+        assertEquals(3_000_000L, s.oursAvgNanos());
+        assertEquals(20_000_000L, s.serverAvgNanos());
+        assertEquals(15.0, s.oursSharePercent(), 0.001);
+
+        assertEquals(1, s.tickPhases().size());
+        assertEquals("blockScan", s.tickPhases().get(0).name());
+        assertEquals(2_000_000L, s.tickPhases().get(0).avgNanos());
+        assertEquals(3_000_000L, s.tickPhases().get(0).maxNanos());
+
+        assertEquals(1, s.containerPhases().size());
+        assertEquals(2, s.containerPhases().get(0).calls());
+        assertEquals(1_500_000L, s.containerPhases().get(0).avgNanos());
+
+        assertEquals("living_hopper", s.livingItems().get(0).name());
+        assertEquals(3, s.livingItems().get(0).count());
+        assertEquals(2, s.functionTimings().get(0).calls());
+        assertEquals(3_000_000L, s.functionTimings().get(0).avgNanos());
+        assertEquals(6_000_000L, s.functionTimings().get(0).totalNanos());
+        assertEquals("living_redstone", s.containerDataTimings().get(0).name());
+        assertEquals("dim|stone(1)", s.slowContainers().get(0).name());
+        assertEquals(1, s.containerTrackedCount());
+
+        assertEquals(1, s.transfer().success());
+        assertEquals(16, s.transfer().moved());
+        assertEquals(2, s.transfer().batches());
+        assertEquals(8.0, s.transfer().avgBatch(), 0.001);
+        assertEquals(100.0, s.transfer().successRate(), 0.001);
+        assertEquals("empty_destination", s.transfer().reasons().get(0).name());
+
+        assertEquals(7, s.cache().currentSize());
+        assertEquals(1, s.cache().selfCleanRemoves());
+        assertEquals(1, s.cache().snapshotRebuilds());
+        assertEquals(1, s.cache().snapshotHits());
+        assertEquals(1, s.cache().idleSkips());
+        assertEquals(1, s.cache().discoveryEnqueued());
+        assertEquals(2, s.tnt().applications());
+        assertEquals(1, s.tnt().contentChanged());
+        assertEquals(1, s.tnt().heightmapOnly());
+        assertEquals(1, s.tnt().skippedLightRefreshes());
+    }
+
+    @Test
+    void printReportStoresHistoryAndKeepsItAfterWindowReset() {
+        PerfMetrics.recordServerTick(1_000_000L, 10_000_000L);
+        PerfMetrics.recordTick("dim|stone(1)", 2_000_000L);
+
+        PerfMetrics.printReport();
+
+        List<PerfSnapshot> history = PerfMetrics.recentSnapshots();
+        assertEquals(1, history.size());
+        assertFalse(history.get(0).partial());
+        assertEquals(1, history.get(0).ticks());
+        assertEquals(0, PerfMetrics.snapshotCurrentWindow().ticks());
+
+        PerfMetrics.resetForTest();
+        assertTrue(PerfMetrics.recentSnapshots().isEmpty());
     }
 }

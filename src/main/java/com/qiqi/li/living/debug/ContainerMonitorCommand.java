@@ -28,9 +28,13 @@ import com.qiqi.li.living.container.ContainerChunkCache;
 import com.qiqi.li.living.container.ContainerLivingItemHandler;
 import com.qiqi.li.living.container.ItemFormContainers;
 import com.qiqi.li.living.container.MenuSlotOwners;
+import com.qiqi.li.living.perf.PerfMetrics;
+import com.qiqi.li.living.perf.PerfReportExporter;
+import com.qiqi.li.living.perf.PerfSnapshot;
 import com.qiqi.li.living.util.DoubleChestPositions;
 import com.qiqi.li.logging.ModLog;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -65,6 +69,8 @@ public class ContainerMonitorCommand {
                         .executes(ContainerMonitorCommand::containerHealth))
                     .then(Commands.literal("cache")
                         .executes(ContainerMonitorCommand::cacheStats))
+                    .then(Commands.literal("perf")
+                        .executes(ContainerMonitorCommand::exportPerfReport))
             )
         );
     }
@@ -223,6 +229,40 @@ public class ContainerMonitorCommand {
         for (String line : lines) {
             ModLog.CONTAINER.info(line);
             ctx.getSource().sendSuccess(() -> Component.literal(line), false);
+        }
+    }
+
+    /**
+     * {@code /livingitem debug perf} —— 导出离线单文件 HTML 性能报告。
+     *
+     * <p>页面包含内存中最近 1 小时的 60 秒窗口（{@link PerfMetrics#recentSnapshots()}）以及一个当前进行中窗口
+     * （{@link PerfMetrics#snapshotCurrentWindow()}），写入 {@code logs/living_item/perf/} 下的
+     * {@code livingitem-perf-<时间>.html}；不启动 HTTP 服务、不访问网络。页面中文标签面向玩家，
+     * 同时内嵌 JSON 供脚本 / AI 读取。</p>
+     */
+    private static int exportPerfReport(CommandContext<CommandSourceStack> ctx) {
+        List<PerfSnapshot> snapshots = new ArrayList<>(PerfMetrics.recentSnapshots());
+        PerfSnapshot current = PerfMetrics.snapshotCurrentWindow();
+        if (current.ticks() > 0) {
+            snapshots.add(current);
+        }
+        if (snapshots.isEmpty()) {
+            ctx.getSource().sendFailure(Component.literal("[Perf] 还没有性能数据，请让服务器运行一会儿再试"));
+            return 0;
+        }
+        try {
+            long nowMs = System.currentTimeMillis();
+            Path file = PerfReportExporter.exportHtml(
+                Path.of("logs", "living_item", "perf"), snapshots, nowMs);
+            String absolute = file.toAbsolutePath().toString();
+            ModLog.PERF.info("[PerfReport] 已生成离线性能报告: {}", absolute);
+            ctx.getSource().sendSuccess(() -> Component.literal(
+                "[Perf] 已生成性能报告（用浏览器打开）: " + absolute), false);
+            return 1;
+        } catch (Exception e) {
+            ModLog.PERF.error("[PerfReport] 生成性能报告失败", e);
+            ctx.getSource().sendFailure(Component.literal("[Perf] 生成失败: " + e.getMessage()));
+            return 0;
         }
     }
 
