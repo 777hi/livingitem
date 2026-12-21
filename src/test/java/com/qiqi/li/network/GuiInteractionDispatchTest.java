@@ -403,9 +403,10 @@ class GuiInteractionDispatchTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"81, 9", "108, 12"})
-    void sophisticatedStorageBucketPayload_pourAndReopenThenScoopSharesTickState(int size, int width) {
+    @CsvSource({"81, 9, 0", "108, 12, 0", "54, 7, 2"})
+    void sophisticatedStorageBucketPayload_pourAndReopenThenScoopSharesTickState(int size, int width, int columnsTaken) {
         StorageFixture fixture = useSophisticatedStorage(size);
+        if (columnsTaken > 0) fixture.wrapper.setColumnsTaken(columnsTaken);
         TickableContainerContext tick = fixture.tickContext();
         int physical = width - 1;
         ItemStack fullBucket = living(Items.WATER_BUCKET);
@@ -555,7 +556,6 @@ class GuiInteractionDispatchTest {
                 fixture.raw.setInaccessibleSlot(physical);
                 assertStorageIdentity(fixture, tick, clicked, 9);
             }
-            case OCCUPIED_COLUMNS -> fixture.wrapper.setColumnsTaken(2);
             case LINKED -> fixture.blockEntity.setLinkedStorage(true);
             case NONDEFAULT_PARTITION -> fixture.raw.getInventoryPartitioner().setFirstPart(fixture.raw::getSlots);
             case NONDEFAULT_TAIL_PARTITION -> {
@@ -1091,7 +1091,7 @@ class GuiInteractionDispatchTest {
     }
 
     private enum StorageRejection {
-        STALE_BLOCK_ENTITY, EXTRA_SLOT, FOREIGN_HANDLER, LOCKED_SLOT, OCCUPIED_COLUMNS, LINKED,
+        STALE_BLOCK_ENTITY, EXTRA_SLOT, FOREIGN_HANDLER, LOCKED_SLOT, LINKED,
         NONDEFAULT_PARTITION, NONDEFAULT_TAIL_PARTITION
     }
 

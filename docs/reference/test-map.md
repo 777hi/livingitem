@@ -104,6 +104,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── sophisticated/
 │   │   │   ├── MixinInjectionSignatureCheckTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── SophisticatedBackpackSourceTest.java  # 精妙背包来源的守卫（2026-10-23）—— 重点是 SophisticatedBackpackSource#handleOfMenu 的 菜单锚定 覆写，以及它的 降级阶梯 。
+│   │   │   ├── SophisticatedChestResolverTest.java  # 精妙双箱半位解析：邻居校验以箱子自身的 getMainPos 为准，悬空半位按单箱。
 │   │   │   ├── SophisticatedMenuResolverTest.java  # 精妙背包联动解析器的守卫（`D-container-09`）。
 │   │   │   ├── SophisticatedMixinPluginTest.java  # ⚠️ 源码无类注释
 │   │   │   └── SophisticatedStorageAdapterTest.java  # 精妙存储 adapter 放置态列数解析的守卫。

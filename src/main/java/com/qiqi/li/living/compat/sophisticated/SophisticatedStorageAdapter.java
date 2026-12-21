@@ -150,18 +150,36 @@ public final class SophisticatedStorageAdapter implements MenuActionAccess.Resol
                 || type.equals(LIMITED_BARREL) || type.equals(SHULKER);
         if (!isStorage) return false;
         if (type.equals(CHEST) && !be.getBlockState().hasProperty(BlockStateProperties.CHEST_TYPE)) return false;
+        // 打包装态能力面为 null；木系储物（箱/桶/限容桶）同口径挡掉不经能力的直查路径。
+        if (!type.equals(SHULKER) && (boolean) call(be, "isPacked")) return false;
         return !(boolean) call(be, "isLinkedStorage") && !(boolean) call(be, "isBeingUpgraded");
     }
 
+    /**
+     * 列宽 = (槽数 + 占列数×行数 <= 81 ? 9 : 12) − 占列数 —— 与精妙 GUI getSlotsOnLine 同式。
+     * 占列后槽数不变、只是每行变窄（行数仍按 getNumberOfSlotRows 的原口径），不能用「行数 = ceil(槽数/列数)」反推。
+     */
     @Nullable
     private static Grid grid(Object wrapper) throws ReflectiveOperationException {
         if (!(call(wrapper, "getInventoryHandler") instanceof IItemHandler inventory)) return null;
-        // Storage 的占列字段不保证 handler 同步缩槽；只声明已对齐的普通布局。
-        if ((int) call(wrapper, "getColumnsTaken") != 0) return null;
         int slots = inventory.getSlots();
-        int columns = slots <= 81 ? 9 : 12;
         int rows = (int) call(wrapper, "getNumberOfSlotRows");
-        return slots > 0 && rows == Math.ceilDiv(slots, columns) ? new Grid(inventory, columns) : null;
+        int columnsTaken = (int) call(wrapper, "getColumnsTaken");
+        if (slots <= 0 || rows <= 0 || columnsTaken < 0) return null;
+        int baseColumns = slots + columnsTaken * rows <= 81 ? 9 : 12;
+        int columns = baseColumns - columnsTaken;
+        return columns > 0 ? new Grid(inventory, columns) : null;
+    }
+
+    /** 精妙箱子的主半位（联动其自身邻居校验，含两半互指）；拿不到返回 null。 */
+    @Nullable
+    static BlockPos chestMainPos(BlockEntity chest) {
+        try {
+            return call(chest, "getMainPos") instanceof BlockPos pos ? pos : null;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            ModLog.CONTAINER.debug("[SophisticatedStorage] 箱子主半位 API 失败：{}", e.toString());
+            return null;
+        }
     }
 
     private static boolean isStorageSlot(Slot slot) {

@@ -85,6 +85,7 @@ public class ContainerLivingItemHandler {
         long revision;
         int contentSig = Integer.MIN_VALUE;   // 当前内容签名待核对时的哨兵
         long cachedSnapshotRevision = -1;      // 与下方快照配对的修订计数
+        int cachedSnapshotSize = -1;           // 与下方快照配对的槽数（防签名碰撞复用旧尺寸快照）
         ContainerSnapshot cachedSnapshot;
         /**
          * 静息闩锁（Q4a）：「扫描无活物品的完整后缀已成功跑过一拍」。tick 级内存态，不持久化
@@ -612,13 +613,15 @@ public class ContainerLivingItemHandler {
             com.qiqi.li.living.perf.PerfMetrics.recordSnapshotRebuild();
             return ContainerSnapshot.capture(ctx, tick);
         }
-        if (e.cachedSnapshot != null && e.cachedSnapshotRevision == revision) {
+        int size = ctx.getSize();
+        if (e.cachedSnapshot != null && e.cachedSnapshotRevision == revision && e.cachedSnapshotSize == size) {
             com.qiqi.li.living.perf.PerfMetrics.recordSnapshotHit();
             return e.cachedSnapshot;
         }
         com.qiqi.li.living.perf.PerfMetrics.recordSnapshotRebuild();
         ContainerSnapshot snap = ContainerSnapshot.capture(ctx, tick);
         e.cachedSnapshotRevision = revision;
+        e.cachedSnapshotSize = size;
         e.cachedSnapshot = snap;
         return snap;
     }
@@ -926,6 +929,7 @@ public class ContainerLivingItemHandler {
         tickEntry.contentSig = Integer.MIN_VALUE;
         tickEntry.cachedSnapshot = null;
         tickEntry.cachedSnapshotRevision = -1;
+        tickEntry.cachedSnapshotSize = -1;
         finishIdleSuffix(context, cacheKey, monitorKey, startNanos);
         return true;
     }

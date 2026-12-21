@@ -18,6 +18,7 @@ public final class SophisticatedChestResolver implements DoubleChestResolvers.Re
 
     private static final String CHEST_BE = "net.p3pp3rf1y.sophisticatedstorage.block.ChestBlockEntity";
 
+    /** 只认两半互指的精妙双箱（判据复用箱子自身的 getMainPos）；悬空半位按单箱。 */
     @Override
     public List<BlockPos> halves(Level level, BlockPos pos) {
         BlockEntity be = level.getBlockEntity(pos);
@@ -27,8 +28,14 @@ public final class SophisticatedChestResolver implements DoubleChestResolvers.Re
         ChestType chestType = state.getValue(ChestBlock.TYPE);
         if (chestType == ChestType.SINGLE) return List.of();
 
+        if (chestType == ChestType.LEFT) {
+            BlockPos mainPos = SophisticatedStorageAdapter.chestMainPos(be);
+            return mainPos != null && !mainPos.equals(pos) ? List.of(pos, mainPos) : List.of();
+        }
         BlockPos otherPos = pos.relative(ChestBlock.getConnectedDirection(state));
-        return chestType == ChestType.LEFT ? List.of(pos, otherPos) : List.of(otherPos, pos);
+        BlockEntity other = level.getBlockEntity(otherPos);
+        return isSsChest(other) && pos.equals(SophisticatedStorageAdapter.chestMainPos(other))
+                ? List.of(otherPos, pos) : List.of();
     }
 
     @Override
@@ -36,8 +43,17 @@ public final class SophisticatedChestResolver implements DoubleChestResolvers.Re
     public BlockPos otherHalf(BlockEntity broken) {
         if (!isSsChest(broken)) return null;
         BlockState state = broken.getBlockState();
-        if (state.getValue(ChestBlock.TYPE) == ChestType.SINGLE) return null;
-        return broken.getBlockPos().relative(ChestBlock.getConnectedDirection(state));
+        ChestType chestType = state.getValue(ChestBlock.TYPE);
+        if (chestType == ChestType.SINGLE) return null;
+        BlockPos pos = broken.getBlockPos();
+        if (chestType == ChestType.LEFT) {
+            BlockPos mainPos = SophisticatedStorageAdapter.chestMainPos(broken);
+            return mainPos != null && !mainPos.equals(pos) ? mainPos : null;
+        }
+        BlockPos otherPos = pos.relative(ChestBlock.getConnectedDirection(state));
+        Level level = broken.getLevel();
+        BlockEntity other = level == null ? null : level.getBlockEntity(otherPos);
+        return isSsChest(other) && pos.equals(SophisticatedStorageAdapter.chestMainPos(other)) ? otherPos : null;
     }
 
     private static boolean isSsChest(@Nullable BlockEntity be) {

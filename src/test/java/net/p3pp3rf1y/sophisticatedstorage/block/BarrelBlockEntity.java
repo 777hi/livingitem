@@ -9,6 +9,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 public class BarrelBlockEntity extends BlockEntity {
     private final StorageWrapper wrapper;
     private boolean linkedStorage;
+    private boolean packed;
 
     public BarrelBlockEntity(BlockPos pos, StorageWrapper wrapper) {
         super(BlockEntityType.CHEST, pos, Blocks.CHEST.defaultBlockState());
@@ -19,4 +20,6 @@ public class BarrelBlockEntity extends BlockEntity {
     public boolean isLinkedStorage() { return linkedStorage; }
     public boolean isBeingUpgraded() { return false; }
     public void setLinkedStorage(boolean linkedStorage) { this.linkedStorage = linkedStorage; }
+    public boolean isPacked() { return packed; }
+    public void setPacked(boolean packed) { this.packed = packed; }
 }
