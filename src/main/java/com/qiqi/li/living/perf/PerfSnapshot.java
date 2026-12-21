@@ -37,6 +37,7 @@ public record PerfSnapshot(
     List<PhaseEntry> containerPhases,
     List<TimingEntry> functionTimings,
     List<TimingEntry> containerDataTimings,
+    List<DomainTimingEntry> domainTimings,
     List<TimingEntry> slowContainers,
     TransferInfo transfer,
     CacheInfo cache,
@@ -48,6 +49,7 @@ public record PerfSnapshot(
         containerPhases = List.copyOf(containerPhases);
         functionTimings = List.copyOf(functionTimings);
         containerDataTimings = List.copyOf(containerDataTimings);
+        domainTimings = List.copyOf(domainTimings);
         slowContainers = List.copyOf(slowContainers);
     }
 
@@ -59,6 +61,29 @@ public record PerfSnapshot(
 
     /** 功能 / 容器耗时条目（按 totalNanos 降序）。 */
     public record TimingEntry(String name, int calls, long avgNanos, long maxNanos, long totalNanos) {}
+
+    /**
+     * 领域窗口聚合条目（按 totalNanos 降序）：功能 tick 与容器级数据 tick 相加，槽位次同
+     * {@code livingItems} 口径。领域归属见 {@link PerfDomainCatalog}，未知功能归入 other。
+     */
+    public record DomainTimingEntry(
+        String id,
+        String label,
+        int functionCalls,
+        int containerDataCalls,
+        long functionNanos,
+        long containerDataNanos,
+        long maxNanos,
+        long slots
+    ) {
+        public int totalCalls() {
+            return functionCalls + containerDataCalls;
+        }
+
+        public long totalNanos() {
+            return functionNanos + containerDataNanos;
+        }
+    }
 
     /** 传输窗口读数与收口原因计数。 */
     public record TransferInfo(

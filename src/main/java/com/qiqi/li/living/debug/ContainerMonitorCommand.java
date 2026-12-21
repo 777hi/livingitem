@@ -2,11 +2,15 @@ package com.qiqi.li.living.debug;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -254,16 +258,38 @@ public class ContainerMonitorCommand {
             long nowMs = System.currentTimeMillis();
             Path file = PerfReportExporter.exportHtml(
                 Path.of("logs", "living_item", "perf"), snapshots, nowMs);
-            String absolute = file.toAbsolutePath().toString();
+            String absolute = file.toAbsolutePath().normalize().toString();
             ModLog.PERF.info("[PerfReport] 已生成离线性能报告: {}", absolute);
-            ctx.getSource().sendSuccess(() -> Component.literal(
-                "[Perf] 已生成性能报告（用浏览器打开）: " + absolute), false);
+            boolean canOpenLocalFile = !ctx.getSource().getServer().isDedicatedServer();
+            ctx.getSource().sendSuccess(() -> perfReportMessage(file, canOpenLocalFile), false);
             return 1;
         } catch (Exception e) {
             ModLog.PERF.error("[PerfReport] 生成性能报告失败", e);
             ctx.getSource().sendFailure(Component.literal("[Perf] 生成失败: " + e.getMessage()));
             return 0;
         }
+    }
+
+    /**
+     * 导出成功后的聊天栏提示：路径可点击；集成服直接打开文件，专用服改为复制路径。
+     *
+     * <p>⚠️ {@code OPEN_FILE} 在专用服务端会被 {@code ClickEvent} 序列化过滤（NeoForge 只放行集成服），
+     * 因此专用服不能挂该动作，否则消息无法正常下发。</p>
+     */
+    static Component perfReportMessage(Path file, boolean canOpenLocalFile) {
+        String absolute = file.toAbsolutePath().normalize().toString();
+        MutableComponent message = Component.literal(canOpenLocalFile
+            ? "[Perf] 已生成性能报告（点击路径用浏览器打开）: "
+            : "[Perf] 已生成性能报告（服务器本机路径，点击复制）: ");
+        MutableComponent pathText = Component.literal(absolute).withStyle(style -> style
+            .withColor(ChatFormatting.AQUA)
+            .withUnderlined(true)
+            .withClickEvent(new ClickEvent(
+                canOpenLocalFile ? ClickEvent.Action.OPEN_FILE : ClickEvent.Action.COPY_TO_CLIPBOARD,
+                absolute))
+            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                Component.literal(canOpenLocalFile ? "点击用浏览器打开报告" : "点击复制报告路径"))));
+        return message.append(pathText);
     }
 
     private static int dumpInventory(CommandContext<CommandSourceStack> ctx) {

@@ -3,11 +3,12 @@ package com.qiqi.li.living.container;
 import com.qiqi.li.living.perf.PerfMetrics;
 import com.qiqi.li.living.util.FailureThrottle;
 import com.qiqi.li.logging.ModLog;
+import it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ChunkLevel;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -83,7 +84,7 @@ public class ContainerChunkCache {
     private record PendingStuck(long sinceMs, long lastWarnMs) {}
 
     /**
-     * 待重扫区块队列（按维度，去重且保留入队顺序）。
+     * 待重扫区块队列（按维度，去重且保留入队顺序；值 = 首次尝试时定的过期 gameTick，0 表示尚未定）。
      *
      * <p>方块放置/破坏事件触发时，目标位置的 BlockEntity 可能尚未完成初始化
      * （不少模组容器的 ItemHandler 依赖 BE 内部字段，在 {@code onLoad()} 或读 NBT 后才可用），
@@ -91,9 +92,12 @@ public class ContainerChunkCache {
      * 因此把重扫推迟到下一 tick，由 {@link #flushPendingRescans} 执行。</p>
      *
      * <p>区块加载事件走同一条队列，事件回调里不得查询世界。
-     * <b>未就绪请求移到队尾重试</b>（不可见，或可见但 BE 未权威）；卸载事件只撤销待重扫，不改已发现的区块集合。</p>
+     * <b>未就绪请求移到队尾重试</b>（不可见，或可见但 BE 未权威）；卸载事件只撤销待重扫，不改已发现的区块集合。
+     * 超过 {@value #PENDING_RESCAN_MAX_AGE_TICKS} tick 仍未就绪的请求会被剔除 ——
+     * 视距外圈 / 常加载但永不 ticking 的区块不会靠轮询变 ready，留着只会每 tick 空转；
+     * 之后真正升到 ticking 时由 ticket 档位跨入 block-ticking 的回升事件重新入队。</p>
      */
-    private final Map<ResourceKey<Level>, ObjectLinkedOpenHashSet<ChunkPos>> pendingRescans =
+    private final Map<ResourceKey<Level>, Object2LongLinkedOpenHashMap<ChunkPos>> pendingRescans =
         new Object2ObjectOpenHashMap<>();
 
     /**
@@ -102,6 +106,15 @@ public class ContainerChunkCache {
      * <p>包级可见是为了让回归测试能引用它，不必在断言里硬编码魔法数字。</p>
      */
     static final int MAX_RESCANS_PER_TICK = 64;
+
+    /**
+     * 未就绪请求的最长轮询宽限（tick，约 10 秒）。
+     *
+     * <p>正常「Load → 升 ticking」只需数拍；超过宽限仍不可见或未 ticking 的请求属于
+     * 外圈 FULL(33) / spawn 常加载区块，不再靠轮询等待，后续由 ticket 档位跨入
+     * block-ticking 的事件重新入队。</p>
+     */
+    static final int PENDING_RESCAN_MAX_AGE_TICKS = 200;
 
     /** 兜底清理间隔（tick）：约 5 分钟 */
     static final int CLEANUP_INTERVAL_TICKS = 6000;
@@ -173,7 +186,10 @@ public class ContainerChunkCache {
         }
         boolean removed = false;
         var pending = pendingRescans.get(dim);
-        if (pending != null) removed = pending.remove(unloadPos);
+        if (pending != null && pending.containsKey(unloadPos)) {
+            pending.removeLong(unloadPos);
+            removed = true;
+        }
         if (removed && pending.isEmpty()) pendingStuck.remove(dim);
         if (DEBUG_DISCOVERY) {
             ModLog.CONTAINER.debug("发现: 区块卸载撤销待重扫 dim={} chunk={} 撤销条目={}",
@@ -186,15 +202,17 @@ public class ContainerChunkCache {
      *
      * <p>约束：与 {@link #onChunkLoad} 同一红线，回调内只写内存集合、不碰世界；
      * 区块是否 ready 由 {@link #flushPendingRescans} 门控把关。主动模式入队，按需模式不参与。
-     * 仅在 ticket 档位回升（新档更活跃）时入队，卸载回落不平添请求。</p>
+     * 仅在 ticket 档位<b>跨入 block-ticking（≤32）</b>时入队：只降到 FULL(33) 的外圈区块
+     * 不会 tick，入队只会常驻待重扫队列空转；卸载回落与 ticking 内继续收紧都不平添请求。</p>
      */
     @SubscribeEvent
     public void onChunkTicketLevelChanged(ChunkTicketLevelUpdatedEvent event) {
         if (onDemandMode.getAsBoolean()) return;
-        ServerLevel level = event.getLevel();
         int oldLevel = event.getOldTicketLevel();
         int newLevel = event.getNewTicketLevel();
         if (newLevel >= oldLevel) return;
+        if (ChunkLevel.isBlockTicking(oldLevel) || !ChunkLevel.isBlockTicking(newLevel)) return;
+        ServerLevel level = event.getLevel();
         ResourceKey<Level> dim = level.dimension();
         ChunkPos pos = new ChunkPos(event.getChunkPos());
         boolean alreadyPending = isRescanPending(dim, pos);
@@ -260,7 +278,9 @@ public class ContainerChunkCache {
     }
 
     private void schedulePendingRescan(ResourceKey<Level> dim, ChunkPos chunkPos) {
-        if (pendingRescans.computeIfAbsent(dim, k -> new ObjectLinkedOpenHashSet<>()).add(chunkPos)) {
+        var pending = pendingRescans.computeIfAbsent(dim, k -> new Object2LongLinkedOpenHashMap<>());
+        if (!pending.containsKey(chunkPos)) {
+            pending.put(chunkPos, 0L);
             PerfMetrics.recordDiscoveryEnqueue();
         }
     }
@@ -275,9 +295,10 @@ public class ContainerChunkCache {
      * <p>每 tick 最多尝试 {@value #MAX_RESCANS_PER_TICK} 个请求；未就绪请求留到队尾，
      * 不阻塞尚未尝试的请求。<b>未就绪 = 不可见</b>（{@code getChunkNow} null）或 BE 未权威
      * （区块可见但未 ticking ⇒ {@code postProcessGeneration} 未跑，{@code blockEntities}
-     * 可能不完整）—— 两者都只移到队尾重试，不判定。永不 ready 的请求（外圈 / spawn 区块）
-     * 会滞留轮转（成本 = 每 tick 一次队首轮转），卸载时由 {@code onChunkUnload} 撤销。
-     * 扫描期间新增/撤销的请求作用于同一队列，不迭代可变集合。</p>
+     * 可能不完整）—— 两者都只移到队尾重试，不判定。首次尝试时记下过期时间；超过
+     * {@value #PENDING_RESCAN_MAX_AGE_TICKS} tick 仍未 ready 的请求（外圈 FULL / spawn 常加载区块）
+     * 直接剔除，避免每 tick 空转；之后升 ticking 由 ticket 档位跨入 block-ticking 重新入队。
+     * 卸载时由 {@code onChunkUnload} 撤销。扫描期间新增/撤销的请求作用于同一队列，不迭代可变集合。</p>
      *
      * @param level 服务端世界
      */
@@ -286,24 +307,22 @@ public class ContainerChunkCache {
         var pending = pendingRescans.get(dim);
         if (pending == null || pending.isEmpty()) return;
 
+        long now = level.getGameTime();
         int attempts = Math.min(pending.size(), MAX_RESCANS_PER_TICK);
         var chunkSource = level.getChunkSource();
         boolean blocked = false;
+        int scanned = 0;
+        int expired = 0;
         for (int i = 0; i < attempts && !pending.isEmpty(); i++) {
-            ChunkPos cPos = pending.first();
-            // 非阻塞：尚未可见不是再次触发 Load 的承诺，必须保留请求。
-            LevelChunk chunk = chunkSource.getChunkNow(cPos.x, cPos.z);
-            if (chunk == null) {
-                pending.removeFirst();
-                pending.add(cPos);
-                PerfMetrics.recordDiscoveryPendingRetry();
-                blocked = true;
-                if (DEBUG_DISCOVERY) {
-                    ModLog.CONTAINER.debug("发现: 区块未可见(未加载)，待重扫留队尾 dim={} chunk={}", dim.location(), cPos);
-                }
-                continue;
+            ChunkPos cPos = pending.firstKey();
+            long deadline = pending.getLong(cPos);
+            if (deadline == 0L) {
+                deadline = now + PENDING_RESCAN_MAX_AGE_TICKS;
+                pending.put(cPos, deadline);
             }
 
+            // 非阻塞：尚未可见不是再次触发 Load 的承诺，必须保留请求到宽限期结束。
+            LevelChunk chunk = chunkSource.getChunkNow(cPos.x, cPos.z);
             // ⚠️ BE 未权威不判定：磁盘加载的区块在「FULL 未 ticking」期间 BE 仍在
             // pendingBlockEntities（要等 ChunkMap.prepareTickingChunk → postProcessGeneration
             // 批量晋升，此步无事件）⇒ 此时 blockEntities 不完整，扫描会把刚重载的容器区块
@@ -311,31 +330,48 @@ public class ContainerChunkCache {
             // （2026-11-21 修「走远回来活物品失灵」）。处理路径经 getProcessableChunks 的
             // isPositionTicking（⇒ tickingChunkFuture 完成 ⇒ BE 已晋升）不受影响；
             // 此处对齐同一判据：未 ready 同 null 语义移到队尾，升 ticking 后再判定。
-            if (!chunkSource.isPositionTicking(cPos.toLong())) {
-                pending.removeFirst();
-                pending.add(cPos);
+            boolean ticking = chunk != null && chunkSource.isPositionTicking(cPos.toLong());
+            if (!ticking) {
+                if (now >= deadline) {
+                    pending.removeLong(cPos);
+                    expired++;
+                    if (DEBUG_DISCOVERY) {
+                        ModLog.CONTAINER.debug("发现: 待重扫超过宽限期仍未就绪，剔除 dim={} chunk={} 可见={}",
+                                dim.location(), cPos, chunk != null);
+                    }
+                    continue;
+                }
+                pending.removeLong(cPos);
+                pending.put(cPos, deadline);
                 PerfMetrics.recordDiscoveryPendingRetry();
                 blocked = true;
                 if (DEBUG_DISCOVERY) {
-                    ModLog.CONTAINER.debug("发现: BE 未权威(未 ticking)，待重扫留队尾 dim={} chunk={}", dim.location(), cPos);
+                    ModLog.CONTAINER.debug("发现: {}，待重扫留队尾 dim={} chunk={}",
+                            chunk == null ? "区块未可见(未加载)" : "BE 未权威(未 ticking)",
+                            dim.location(), cPos);
                 }
                 continue;
             }
 
-            pending.removeFirst();
+            pending.removeLong(cPos);
             scanChunkForContainers(level, chunk);
+            scanned++;
         }
         if (pending.isEmpty()) {
             pendingRescans.remove(dim);
             pendingStuck.remove(dim);
-        } else if (blocked) {
+        } else if (blocked && scanned == 0 && expired == 0) {
             reportPendingStuck(dim, pending.size());
         } else {
             pendingStuck.remove(dim);
         }
+        if (expired > 0 && DEBUG_DISCOVERY) {
+            ModLog.CONTAINER.debug("发现: 本拍剔除过期待重扫 {} 个 dim={} 剩余={}",
+                    expired, dim.location(), pending.isEmpty() ? 0 : pending.size());
+        }
     }
 
-    /** 待重扫队列持续 10s 未推进时告警（同维度至多 1 分钟一条），避免安静卡死。 */
+    /** 整拍无扫描 / 剔除进展且仍有未就绪请求时累计计时，持续 10s 才告警（同维度至多 1 分钟一条）；有进展即清零，避免大批加载 / 切维度时队列正常推进仍刷 WARN。 */
     private void reportPendingStuck(ResourceKey<Level> dim, int pendingCount) {
         long now = System.currentTimeMillis();
         PendingStuck state = pendingStuck.get(dim);
@@ -417,7 +453,7 @@ public class ContainerChunkCache {
                 ModLog.CONTAINER.debug("发现: 扫描判定无容器 dim={} chunk={} BE数={}", dim.location(), pos, beCount);
             }
             if (chunkSet.remove(pos)) {
-                logContainerChunkEvicted(dim, pos, "重扫判定无容器");
+                logContainerChunkEvicted(dim, pos, "重扫判定无容器", beCount);
             }
         }
     }
@@ -442,9 +478,9 @@ public class ContainerChunkCache {
      *       ⇒ <b>加载区无法逐圈外扩</b>。</li>
      * </ul>
      *
-     * <p>注意：<b>扫描（{@link #flushPendingRescans}）不做这个过滤</b> —— 发现索引要覆盖所有
-     * 已加载区块，否则"加载后一直没进 ticking 区"的区块永远发现不到（区块提升到 ticking
-     * <b>没有</b>对应事件可登记）。只有"处理"这一步需要过滤。</p>
+     * <p>注意：<b>扫描（{@link #flushPendingRescans}）同样要求区块已 ticking（BE 权威）</b>，
+     * 未就绪请求留在队列中轮转，超过宽限期剔除；之后真正跨入 block-ticking 时由
+     * ticket 档位变化事件重新入队。本方法只过滤当前缓存集合中仍在 ticking 的区块，二者判据一致。</p>
      *
      * <p>返回副本而非原始集合的视图，确保调用方在遍历时不会被事件回调
      * （如区块加载/卸载）对底层集合的修改影响，避免 ConcurrentModification。</p>
@@ -479,7 +515,7 @@ public class ContainerChunkCache {
         Set<ChunkPos> chunkSet = chunkCache.get(dim);
         if (chunkSet != null && chunkSet.remove(pos)) {
             PerfMetrics.recordCacheSelfClean();
-            logContainerChunkEvicted(dim, pos, "tick 循环判定无容器");
+            logContainerChunkEvicted(dim, pos, "tick 循环判定无容器", -1);
         }
     }
 
@@ -491,9 +527,14 @@ public class ContainerChunkCache {
      * 正是此处被误触发（pending 窗口扫描误判无容器）。{@code cleanupStaleEntries}
      * 的卸载清理不走此点：区块已不在世界，属正确回收。</p>
      */
-    private static void logContainerChunkEvicted(ResourceKey<Level> dim, ChunkPos pos, String reason) {
-        ModLog.CONTAINER.warn("[容器发现] 曾发现的容器区块被移出缓存 dim={} chunk={} 原因={}",
-            dim.location(), pos, reason);
+    private static void logContainerChunkEvicted(ResourceKey<Level> dim, ChunkPos pos, String reason, int beCount) {
+        if (beCount >= 0) {
+            ModLog.CONTAINER.warn("[容器发现] 曾发现的容器区块被移出缓存 dim={} chunk={} 原因={} BE数={}",
+                dim.location(), pos, reason, beCount);
+        } else {
+            ModLog.CONTAINER.warn("[容器发现] 曾发现的容器区块被移出缓存 dim={} chunk={} 原因={}",
+                dim.location(), pos, reason);
+        }
     }
 
     /**
@@ -552,7 +593,7 @@ public class ContainerChunkCache {
     /** 指定区块是否还有待重扫请求在排队（只读；单容器体检用）。 */
     public boolean isRescanPending(ResourceKey<Level> dim, ChunkPos pos) {
         var pending = pendingRescans.get(dim);
-        return pending != null && pending.contains(pos);
+        return pending != null && pending.containsKey(pos);
     }
 
     /** 本维度待重扫队列规模（只读；BE 权威门引入滞留轮转后的代价观测量）。 */
@@ -564,6 +605,11 @@ public class ContainerChunkCache {
     /** 指定维度是否还留有兜底清理时间戳（只读；维度卸载回收守卫生成）。 */
     public boolean hasCleanupTimestamp(ResourceKey<Level> dim) {
         return lastCleanupTick.containsKey(dim);
+    }
+
+    /** 指定维度是否处于无进展待重扫计时中（只读；告警计时回归守卫用）。 */
+    boolean isPendingStuckTracked(ResourceKey<Level> dim) {
+        return pendingStuck.containsKey(dim);
     }
 
     /**

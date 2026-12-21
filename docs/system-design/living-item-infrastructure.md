@@ -493,12 +493,17 @@ ContainerChunkCache.java 维护"包含容器方块实体的区块"列表，避�
 > 主线程不在任何区块任务内部）。`scanChunkForContainers` 是唯一做能力查询的重扫入口，
 > **不要把它挪回事件回调里**。回归守卫：`ContainerChunkCacheChunkLoadTest`。
 
-**延后重扫队列**：`pendingRescans`（按维度、入队顺序去重）同时承接区块加载、区块恢复 ticket 回升、方块放置、方块破坏四类事件。
+**延后重扫队列**：`pendingRescans`（按维度、入队顺序去重；值存首次尝试时定的过期 gameTick）同时承接区块加载、区块恢复 ticket 回升、方块放置、方块破坏四类事件。
 `flushPendingRescans` 每 tick 最多尝试 `MAX_RESCANS_PER_TICK = 64` 个；暂未就绪时请求移到队尾，
-不能丢弃，也不能反复抢占队首让其它区块饥饿。<b>未就绪 = 不可见</b>（`getChunkNow` null）
-**或 BE 未权威**（可见但未 ticking，见 2026-11-21）。全程只用非阻塞查询，**绝不主动加载区块**；
+不能反复抢占队首让其它区块饥饿。<b>未就绪 = 不可见</b>（`getChunkNow` null）
+**或 BE 未权威**（可见但未 ticking，见 2026-11-21）。首次尝试起超过
+`PENDING_RESCAN_MAX_AGE_TICKS = 200` tick（约 10 秒）仍未就绪的请求直接剔除 ——
+外圈 FULL(33) / spawn 常加载区块不会靠轮询变 ready，留着只会每 tick 空转；之后真正升到 ticking
+由 ticket 档位跨入 block-ticking 的事件重新入队。全程只用非阻塞查询，**绝不主动加载区块**；
 `onChunkUnload` 撤销待重扫，停服清空队列。能力查询可能触发事件重入，因此消费与登记/撤销
-必须操作同一队列，不能取走整份集合后覆盖新状态。
+必须操作同一队列，不能取走整份集合后覆盖新状态。整拍有扫描或宽限剔除即视为有进展，清零待重扫卡死告警计时；
+只有整拍无任何进展且仍有未就绪请求时才累计 10 秒告警（同维度至多 1 分钟一条），
+避免大批加载 / 切维度时队列正常推进仍刷 WARN。
 
 **2026-10-30 重载恢复修复**：旧实现把 null 请求丢掉，并误认为「真正就绪时还会再来一次
 `ChunkEvent.Load`」。实际 `ChunkStatusTasks.full()` 在返回 FULL 结果前发布 Load，之后不保证重发；
@@ -508,10 +513,11 @@ ContainerChunkCache.java 维护"包含容器方块实体的区块"列表，避�
 
 **2026-12-14 复用 holder 漏登记修复**：区块在待卸载窗口内被复用激活时，`ChunkMap.updateChunkScheduling`
 优先从 `pendingUnloads` 取回既有 holder，`LevelChunk` 保留、不重建，不重跑 full 任务，因此**不 post 第二次
-`ChunkEvent.Load`**；主动模式发现链只挂 Load，缓存补不回。现订阅 `ChunkTicketLevelUpdatedEvent`：ticket
-档位回升（新档更活跃）时走同一 `pendingRescans` 入队，复用既有 flush 门控 / 扫描链路；回落不平添请求，
-按需模式不参与，回调内只写内存、不碰世界。真机走远回来复测通过：目标区块 ticket 回升入队 → 门控等 ready
-→ 扫描命中容器。
+`ChunkEvent.Load`**；主动模式发现链只挂 Load，缓存补不回。现订阅 `ChunkTicketLevelUpdatedEvent`：只在新档
+**跨入 block-ticking（`ChunkLevel.isBlockTicking`：旧档 >32 且新档 ≤32）**时走同一 `pendingRescans` 入队，
+复用既有 flush 门控 / 扫描链路；只降到 FULL(33) 的外圈区块不 tick，不入队（否则会常驻队列空转）；
+ticking 内继续收紧与回落都不平添请求，按需模式不参与，回调内只写内存、不碰世界。
+真机走远回来复测通过：目标区块 ticket 回升入队 → 门控等 ready → 扫描命中容器。
 
 **2026-11-21 BE 权威门（走远回来箱子停 tick 根因修复）**：磁盘加载的区块在「FULL 未 ticking」期间，
 BE 全在 `LevelChunk.pendingBlockEntities` —— 批量晋升只发生在 `ChunkMap.prepareTickingChunk` →
@@ -521,13 +527,18 @@ BE 全在 `LevelChunk.pendingBlockEntities` —— 批量晋升只发生在 `Chu
 「离重生点区块远了回来活物品全出问题」的根因）。修复：重扫对「可见但未 ticking」的请求与 null
 同语义移到队尾，等 BE 权威后再判定（`isPositionTicking` ⇒ tickingChunkFuture 完成 ⇒
 `postProcessGeneration` 已跑，与处理路径同一判据）；处理路径本来就经该过滤，不受影响。
-代价：永不 ready 的请求（外圈 / spawn 区块）滞留轮转（每 tick 一次队首轮转，卸载时撤销）。
+代价：永不 ready 的请求（外圈 / spawn 区块）会轮询到 200 tick 宽限期后剔除，之后若真正升 ticking
+再由 ticket 跨入 block-ticking 的事件重新入队（`ChunkTicketLevelUpdatedEvent` 覆盖该转换）。
+2026-12-21 真机性能报告暴露旧实现「永久移到队尾轮转」的代价：36 个窗口 `discoveryPendingRetries`
+累计 507 万次、稳定每 tick 128 次（两个维度都把 64 上限跑满），而后期 `命中` / `判空` 恒 0、缓存仅 26 区块
+—— 外圈区块常驻队列空转；故补宽限剔除并收窄 ticket 入队条件。
 守卫：`ContainerChunkCacheChunkLoadTest` 两用例改判据（33 圈发现延后到升 ticking、清理不依赖可处理区块）；
 `LivingItemChunkContainerScanTest` 新增 stale 条目 + pending 窗口 + 升 ticking 补发现全链路用例
 （负向变异：删 ready 门 ⇒ 误踢条目 ⇒ 红）。
 配套观测点：两条判定移出路径（重扫判无容器 / tick 循环判无容器）移出**曾发现**的容器区块时
 打 `ModLog.CONTAINER` WARN（`[容器发现]`）—— 合法成因只有「区块内已无容器」，无对应成因频发
-即本族回归的直接信号；`cleanupStaleEntries` 的卸载清理不打（区块已不在世界，正确回收）。
+即本族回归的直接信号；重扫路径的 WARN 另带 `BE数`（0 = 区块已无方块实体；>0 = 存在 BE 但能力查询均返回 null），
+便于区分「BE 消失」与「能力返回空」；`cleanupStaleEntries` 的卸载清理不打（区块已不在世界，正确回收）。
 单容器只读体检：`/livingitem debug container`（准心对容器），报告发现层 + 容器管道层四层状态，
 全程只读不建状态；原版侧时序细节（BE 懒晋升 / `isPositionTicking` 语义 / spawn 区块口径）见
 [reference/chunk-pipeline-timeline.md](../reference/chunk-pipeline-timeline.md)。
@@ -2084,24 +2095,25 @@ PerfMetrics.java 收集模组运行时的性能数据，每 60 秒自动打印�
 完整分节明细加 `-Dlivingitem.perf.detail=true` 才输出（全部原有行保持原格式）。它是**日志侧的粗粒度性能仪表盘**，
 用于在不接 spark 时定位「慢在哪一拍 / 哪一类容器 / 哪个功能」，细粒度调用树仍由 spark 等采样器回答（覆盖盲区见 §10.3）。
 
-**读数顺序**：先看两行摘要（`[Tick]` 看本模组总耗时与占比；`[PerfSummary]` 看阶段每拍成本、功能 top2、
+**读数顺序**：先看两行摘要（`[Tick]` 看本模组总耗时与占比；`[PerfSummary]` 看阶段每拍成本、领域 top3、
 传输吞吐、最慢容器 top1、容器发现窗口计数）→ 需要拆分时加 `-Dlivingitem.perf.detail=true` 重跑一窗：
 `[TickPhases]` 看时间花在哪个顶层阶段 → `[SlowContainers]` 看最慢的容器 →
-`[FunctionTime]` / `[ContainerDataTime]` 看是哪个功能吃时间 → `[Phases]` 看单容器内部阶段 →
+`[Domains]` / `[FunctionTime]` / `[ContainerDataTime]` 看哪个领域 / 功能吃时间 → `[Phases]` 看单容器内部阶段 →
 `[Cache]` / `[Snapshot]` / `[IdleSuffix]` 看缓存与静息快路径是否生效。
 
 | 报告行 | 说明 |
 |------|------|
 | `[Tick]` | 窗口内服务端 `ticks` / `window` / `tps`；本模组 `onServerTick` 处理器每拍总耗时 `oursAvg` / `oursP99` / `oursMax`（含全部阶段与 `PerfMetrics` 埋点自身开销）；服务端每拍 MSPT 的窗口统计 `serverMsptAvg` / `serverMsptP99` / `serverMsptMax`（每拍 Pre 读上一拍的 `MinecraftServer#getTickTimesNanos`，首拍 / 无样本不计）；`oursShare~` = `oursAvg / serverMsptAvg`（同为窗口口径的近似占比，不是精确归因） |
-| `[PerfSummary]` | 默认常开的单行摘要：`phases` = `processContext` 各阶段窗口累计 / tick 数（按总耗时降序）；`funcs` = `[FunctionTime]` 总耗时 top2；`transfer` = `moved` / `successRate` / `batches`；`slowest` = 最慢容器 top1 的 `max` / `total`；`discovery` = 容器发现窗口计数（`enq` 新入队 / `retry` 未就绪轮转 / `hit` 命中 / `noContainer` 判定无容器）。无对应数据时省略该段 |
+| `[PerfSummary]` | 默认常开的单行摘要：`phases` = `processContext` 各阶段窗口累计 / tick 数（按总耗时降序）；`domains` = 领域聚合总耗时 top3（= 功能 tick + 容器级数据 tick，领域归属见 `PerfDomainCatalog`，未知功能归入 `other`）；`transfer` = `moved` / `successRate` / `batches`；`slowest` = 最慢容器 top1 的 `max` / `total`；`discovery` = 容器发现窗口计数（`enq` 新入队 / `retry` 未就绪轮转 / `hit` 命中 / `noContainer` 判定无容器）。无对应数据时省略该段 |
 | `[TickPhases]` | 处理器内各顶层阶段的每拍 `avg/max`（按总耗时降序）：`sapling` / `players` / `blockScan` / `entity` / `hostFlush` / `sweep` / `runtimeSync` / `explosion` / `enderFlush`；`avg` = 阶段窗口累计 / 窗口 tick 数，`max` = 单拍最大 |
 | `[Container]` | `processContext` 调用数 `calls`、`callsPerTick`、单次 `avg` / `P99` / `max`、`totalPerTick`（窗口累计 / tick 数）、超 5ms 次数 `over5.00ms`；含 idle-skip 调用 |
 | `[SlowContainers]` | 窗口内按累计耗时排序的 top5 容器：`cacheKey`（含维度 / 坐标 / 玩家 / 实体键）与 `calls` / `avg` / `max` / `total`；并列按 `max`、`key` 定序 |
 | `[IdleSuffix]` | 静息快路径：完整处理 `full` / 跳过 `skipped` 次数与跳过率 |
-| `[LivingItems]` | 每种活物品的槽位总数（按功能 ID） |
+| `[LivingItems]` | 每种活物品的窗口槽位次（按功能 ID）：每拍匹配槽位数累加，不是瞬时槽位数；除以窗口 ticks 得平均活跃槽位/拍 |
 | `[FunctionCalls]` | 每种功能实际 `tick()` 的调用次数（按功能 ID 列出；`avg` / `max` / `total` 见 `[FunctionTime]`） |
 | `[FunctionTime]` | 每种功能 `tick()` 的 `calls` / `avg` / `max` / `total`（按 `total` 降序、`id` 并列定序） |
 | `[ContainerDataTime]` | 每种 `HasContainerData` 功能的容器级数据 `tickContainerData()`（阶段 3）`calls` / `avg` / `max` / `total` |
+| `[Domains]` | 按领域聚合的单行明细：`id`、`calls=(func=功能调用数,data=容器级调用数)`、`avg`、`max`、`total`、`slots`（窗口槽位次），按 `total` 降序、`id` 并列定序。领域目录集中在 `perf/PerfDomainCatalog`（22 个 `living/domain/<id>` 领域 + `other`，`living_flint_and_steel` 归 `tnt`）；不新增玩法接口，未知 / 第三方功能 ID 归 `other`。聚合只在快照时读 `functionTimings` / `containerDataTimings` / `livingItemCounts`，热路径无新埋点；`sapling` phase、`enderFlush`、`explosion`、`hostFlush`、玩家背包扫描与工具事件 / Mixin 等**不在**当前领域归因范围（Phase 2 再按报告占比决定是否纳入） |
 | `[Phases]` | `processContext` 内部阶段（`scan` / `func_tick` / `container_data` / `stress` / `flush_slots`）单次 `avg` / `max` / `calls` |
 | `[Cache]` | `currentSize` = 各维度容器区块缓存合计（每 tick 在 `onServerTick` 更新）；`selfCleanRemoves` = 窗口内自清理移除次数 |
 | `[Snapshot]` | 容器快照 `rebuilds` / `hits` 与 `hitRate` |
@@ -2114,8 +2126,9 @@ PerfMetrics.java 收集模组运行时的性能数据，每 60 秒自动打印�
 用途是抓「只在某一窗口出现一次」的尖刺 —— 它可能进不了该窗口的 `[SlowContainers]` top5，但仍是单拍卡顿的嫌疑人。
 
 `[PerfSummary]` 里 `discovery` 的逐条明细默认关闭：`ContainerChunkCache` 的 Load / 卸载 / ticket / 扫描 / 待重扫轮转
-不再逐条写 DEBUG（需要时加 `-Dlivingitem.debug.discovery=true`）；待重扫队列同一维度持续 10s 未推进时经
-`FailureThrottle.warn` 每分钟告警一条。`StressOutputManager` 的 `[StressOutput]` 默认只在
+不再逐条写 DEBUG（需要时加 `-Dlivingitem.debug.discovery=true`）；待重扫队列同一维度整拍无扫描 / 剔除进展
+且仍有未就绪请求时，持续 10s 才经 `FailureThrottle.warn` 每分钟告警一条（有进展即清零计时）；未就绪请求首次尝试起超过 200 tick 宽限会被剔除（同样只在 debug 明细留痕）。
+待重扫队列行为（ticket 仅跨入 block-ticking 入队、宽限剔除）见「发现缓存」节。`StressOutputManager` 的 `[StressOutput]` 默认只在
 netStress / rpm / suCapacity / beType 变化时打一条 DEBUG（逐次明细加 `-Dlivingitem.debug.stress=true`）。
 
 **离线 HTML 报告（不需要 HTTP 服务）**：每个 60 秒窗口结算时，`PerfMetrics.printReport()` 在 reset 之前调用
@@ -2124,9 +2137,15 @@ netStress / rpm / suCapacity / beType 变化时打一条 DEBUG（逐次明细加
 一个当前进行中窗口交给 `PerfReportExporter`，在 `logs/living_item/perf/livingitem-perf-YYYYMMDD-HHmmss.html`
 写出**单文件自包含报告**（模板资源 `assets/living_item/perf/report.html|css|js`，CSS / JS / JSON 全部内嵌，
 无网络请求）。页面面向玩家：中文标签、概览卡片、趋势图（整服 vs 本模组、本模组 P99/Max、容器调用量、传输量、
-容器发现）、窗口切换（点时间按钮或图表）、功能耗时排行、容器级数据耗时、最慢容器 Top20、传输原因分布、
-活物品槽位分布与其他读数；页内同时嵌入完整 JSON，支持复制 / 下载给脚本或 AI。快照只保留 top-N 容器与全部
+容器发现）、窗口切换（点时间按钮或图表）、“领域性能”面板（已归属 / 公共未归属摘要 + 占本模组每拍的堆叠占比条 +
+领域表，点击领域行展开成员功能细分）、功能耗时排行、容器级数据耗时、最慢容器 Top20、传输原因分布、
+活物品槽位次分布（按功能 ID 显示窗口槽位次与平均槽位/拍）与其他读数；页内同时嵌入完整 JSON（含 `domainCatalog` 与每快照 `domainTimings`），支持复制 / 下载给脚本或 AI。
+领域表的“公共 / 未归属”= 本模组每拍均摊耗时 − 已归属领域每拍均摊耗时，用于避免把领域占比误当成模组全部开销
+（扫描 / 快照 / 玩家背包 / 发现队列等公共路径不计入任何领域；已归属领域每拍均摊若超过 `oursAvg`，
+页面的“公共 / 未归属”显示为 0、已归属占比裁剪到 100%）。对于没有领域字段的旧报告，页面显示“旧版报告不包含该字段”。快照只保留 top-N 容器与全部
 功能条目，避免 1 小时历史把大量 `cacheKey` 塞进内存；采集 / 日志 / 网页读同一窗口数据，网页**不解析日志**。
+聊天栏回显的绝对路径可点击：集成服挂 `ClickEvent.Action.OPEN_FILE` 直接交系统关联程序打开；专用服因
+NeoForge 序列化过滤 `OPEN_FILE`，降级为 `COPY_TO_CLIPBOARD`（点击复制服务器本机路径）。
 
 ### 10.2 性能优化策略汇总
 
@@ -2158,6 +2177,10 @@ netStress / rpm / suCapacity / beType 变化时打一条 DEBUG（逐次明细加
   是覆盖盲区 —— 曾据此误判「卡顿与本模组无关」。
   **交叉验证必须看 spark 节点的绝对毫秒数，不能只看百分比。**
 - 用户的场景描述（「只有传输电力才卡」）比任何采样百分比都值钱 —— **先问场景，再读火焰图**。
+- 领域性能表只聚合「功能 tick + 容器级数据 tick」，不是模组总耗时的完整分解：`living_hopper` 等热点能被定位，
+  但公共扫描、缓存快照、玩家背包 / 宿主同步、`sapling` / `enderFlush` / `explosion` / `hostFlush` 顶层阶段与工具事件
+  不计入领域条目，统一落在报告的“公共 / 未归属”里（Phase 2 再按需补入口）。领域占比异常时先核对“公共 / 未归属”占比，
+  不要以为领域相加就覆盖了整个模组。
 
 
 ## 11. Tooltip 渲染机制（客户端）

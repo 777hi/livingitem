@@ -14,7 +14,7 @@
     <div class="hero-title">
       <div class="eyebrow">LIVING ITEM · 性能仪表盘</div>
       <h1>活物品性能报告</h1>
-      <p class="subtitle">把每 60 秒窗口里的耗时、容器、传输和缓存变化画出来，不用再逐行啃日志。</p>
+      <p class="subtitle">把每 60 秒窗口里的耗时、领域开销、容器、传输和缓存变化画出来，不用再逐行啃日志。</p>
     </div>
     <div class="hero-meta">
       <div id="generatedAt" class="meta-line"></div>
@@ -139,6 +139,16 @@
       </div>
 
       <div class="detail-grid">
+        <article class="panel span-2">
+          <div class="panel-head">
+            <h3>领域性能</h3>
+            <span class="hint">按领域聚合功能 tick + 容器级数据；扫描 / 缓存等公共路径单列为“公共 / 未归属”</span>
+          </div>
+          <div id="domainOverview" class="domain-overview"></div>
+          <div id="domainTable" class="table-wrap"></div>
+          <div id="domainDetail" class="domain-detail"></div>
+        </article>
+
         <article class="panel">
           <div class="panel-head">
             <h3>顶层阶段（每拍平均）</h3>
@@ -158,7 +168,7 @@
         <article class="panel">
           <div class="panel-head">
             <h3>功能耗时排行</h3>
-            <span class="hint">按窗口累计耗时排序</span>
+            <span class="hint">按窗口累计耗时排序；未登记领域的功能归入“其他 / 未分类”</span>
           </div>
           <div id="functionTable" class="table-wrap"></div>
         </article>
@@ -189,8 +199,8 @@
 
         <article class="panel">
           <div class="panel-head">
-            <h3>活物品槽位分布</h3>
-            <span class="hint">按功能 ID 统计窗口内活物品槽位数</span>
+            <h3>活物品槽位次分布</h3>
+            <span class="hint">窗口内每拍匹配槽位数累加；除以 ticks 为平均活跃槽位数/拍</span>
           </div>
           <div id="livingItems" class="chips"></div>
         </article>
@@ -211,7 +221,7 @@
         <ol>
           <li><strong>先看概览卡片：</strong>服务端每拍耗时是否超过 20ms、本模组占了多少、容器处理有没有超过 5ms 的单次调用。</li>
           <li><strong>再看趋势：</strong>偶发尖刺看 P99 / 最大耗时；持续升高看平均耗时和容器调用量。</li>
-          <li><strong>最后点窗口看明细：</strong>功能耗时排行定位是哪个功能；最慢容器给出具体缓存键；传输原因看活漏斗卡在哪里。</li>
+          <li><strong>最后点窗口看明细：</strong>先看“领域性能”定位哪个领域开销最高（同时留意“公共 / 未归属”占了多少），再点领域行展开成员功能；最慢容器给出具体缓存键；传输原因看活漏斗卡在哪里。</li>
           <li>数据来自本模组每 60 秒结算一次的窗口，最多保留最近 1 小时。需要完整分节日志时加 <code>-Dlivingitem.perf.detail=true</code>；单次 ≥50ms 的慢容器仍会即时打 WARN。</li>
         </ol>
       </details>

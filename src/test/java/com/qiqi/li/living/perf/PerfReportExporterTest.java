@@ -47,6 +47,14 @@ class PerfReportExporterTest {
         assertEquals(2_000_000L, snap.get("oursAvgNanos").getAsLong());
         assertEquals("living_hopper",
             snap.getAsJsonArray("functionTimings").get(0).getAsJsonObject().get("name").getAsString());
+        JsonObject domain = snap.getAsJsonArray("domainTimings").get(0).getAsJsonObject();
+        assertEquals("hopper", domain.get("id").getAsString());
+        assertEquals("活漏斗", domain.get("label").getAsString());
+        assertEquals(1_000_000L, domain.get("totalNanos").getAsLong());
+        JsonArray catalog = root.getAsJsonArray("domainCatalog");
+        assertEquals(23, catalog.size());
+        assertEquals("backpack", catalog.get(0).getAsJsonObject().get("id").getAsString());
+        assertEquals("other", catalog.get(22).getAsJsonObject().get("id").getAsString());
         assertEquals("</script><b>x</b>",
             snap.getAsJsonArray("slowContainers").get(0).getAsJsonObject().get("name").getAsString());
     }
@@ -60,6 +68,9 @@ class PerfReportExporterTest {
         assertTrue(html.startsWith("<!DOCTYPE html>"));
         assertTrue(html.contains("活物品性能报告"));
         assertTrue(html.contains("id=\"chartLoad\""));
+        assertTrue(html.contains("id=\"domainTable\""));
+        assertTrue(html.contains("活物品槽位次分布"));
+        assertTrue(html.contains("槽位次"));
         assertTrue(html.contains("\"generatedAtMs\":42"));
         assertFalse(html.contains("/*__PERF_REPORT_CSS__*/"));
         assertFalse(html.contains("/*__PERF_REPORT_JS__*/"));

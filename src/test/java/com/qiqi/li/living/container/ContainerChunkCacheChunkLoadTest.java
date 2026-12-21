@@ -236,6 +236,21 @@ class ContainerChunkCacheChunkLoadTest {
     }
 
     @Test
+    @DisplayName("边界圈：ticket 只降到 FULL(33) 不入队，跨入 block-ticking(32) 才入队")
+    void ticketLevelChange_onlyEnqueuesWhenEnteringBlockTicking() {
+        ServerLevel level = mockLevel();
+        ChunkPos pos = new ChunkPos(3, 7);
+
+        fireTicketLevelChange(level, pos, 35, 33);
+        assertFalse(cache.isRescanPending(Level.OVERWORLD, pos),
+            "FULL(33) 外圈不 tick，入队只会常驻待重扫队列空转");
+
+        fireTicketLevelChange(level, pos, 33, 32);
+        assertTrue(cache.isRescanPending(Level.OVERWORLD, pos),
+            "跨入 block-ticking 档位才安排重扫");
+    }
+
+    @Test
     @DisplayName("按需模式：ticket 回升也不安排普通区块重扫")
     void onDemandTicketChangeDoesNotScheduleDiscovery() {
         ServerLevel level = mockLevel();
@@ -381,6 +396,68 @@ class ContainerChunkCacheChunkLoadTest {
             "Load 只发生一次；未就绪不能丢弃请求，否则重载后容器永不 tick");
         Mockito.verify(source, Mockito.never())
                .getChunk(Mockito.anyInt(), Mockito.anyInt(), Mockito.any(), Mockito.anyBoolean());
+    }
+
+    @Test
+    @DisplayName("滞留超时：超过宽限期仍未就绪即剔除，之后跨入 ticking 仍可重新入队发现")
+    void flush_dropsNeverReadyPendingAfterMaxAge_andTicketPromotionRecovers() {
+        ServerLevel level = mockLevel();
+        AtomicLong gameTime = mockGameTime(level);
+        ChunkPos pos = new ChunkPos(3, 7);
+        Map<Long, LevelChunk> loaded = new HashMap<>();
+        ServerChunkCache source = mockChunkSource(level, loaded);
+
+        fireChunkLoad(level, pos);
+        cache.flushPendingRescans(level);
+        assertEquals(1, cache.pendingRescanCount(Level.OVERWORLD), "宽限期内必须保留请求");
+
+        gameTime.set(ContainerChunkCache.PENDING_RESCAN_MAX_AGE_TICKS - 1L);
+        cache.flushPendingRescans(level);
+        assertEquals(1, cache.pendingRescanCount(Level.OVERWORLD), "未到宽限期不能提前丢弃");
+
+        gameTime.set(ContainerChunkCache.PENDING_RESCAN_MAX_AGE_TICKS + 1L);
+        cache.flushPendingRescans(level);
+        assertEquals(0, cache.pendingRescanCount(Level.OVERWORLD),
+            "超过宽限期必须剔除，否则永不 ticking 的外圈区块会每 tick 空转");
+
+        loaded.put(pos.toLong(), containerChunk(level, pos));
+        Mockito.when(source.isPositionTicking(pos.toLong())).thenReturn(true);
+        fireTicketLevelChange(level, pos, 33, 32);
+        cache.flushPendingRescans(level);
+        assertTrue(cache.getProcessableChunks(level).contains(pos),
+            "真正升到 ticking 时 ticket 事件会重新入队并补发现");
+    }
+
+    @Test
+    @DisplayName("告警计时：本拍有扫描进展不累计待重扫卡死；整拍无进展才计入，有进展即清零")
+    void flush_pendingStuckTimerResetsOnProgress() {
+        ServerLevel level = mockLevel();
+        mockGameTime(level);
+        ChunkPos blocked = new ChunkPos(3, 7);
+        ChunkPos ready = new ChunkPos(4, 7);
+        Map<Long, LevelChunk> loaded = new HashMap<>();
+        loaded.put(ready.toLong(), containerChunk(level, ready));
+        ServerChunkCache source = mockChunkSource(level, loaded);
+
+        fireChunkLoad(level, blocked);
+        fireChunkLoad(level, ready);
+        cache.flushPendingRescans(level);
+        assertTrue(cache.getProcessableChunks(level).contains(ready), "同拍的就绪区块必须照常扫描");
+        assertFalse(cache.isPendingStuckTracked(Level.OVERWORLD),
+            "本拍已扫描区块 = 队列有推进，不能开始累计卡死告警");
+
+        cache.flushPendingRescans(level);
+        assertTrue(cache.isPendingStuckTracked(Level.OVERWORLD),
+            "整拍没有任何扫描 / 剔除进展且仍有未就绪请求，才累计卡死告警");
+
+        ChunkPos readyLater = new ChunkPos(5, 7);
+        fireChunkLoad(level, readyLater);
+        loaded.put(readyLater.toLong(), containerChunk(level, readyLater));
+        Mockito.when(source.isPositionTicking(readyLater.toLong())).thenReturn(true);
+        cache.flushPendingRescans(level);
+        assertTrue(cache.getProcessableChunks(level).contains(readyLater));
+        assertFalse(cache.isPendingStuckTracked(Level.OVERWORLD),
+            "重新出现扫描进展后必须清零旧计时，避免队列正常推进仍发 WARN");
     }
 
     @Test

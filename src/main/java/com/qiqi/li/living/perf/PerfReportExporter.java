@@ -64,6 +64,17 @@ public final class PerfReportExporter {
         JsonObject root = new JsonObject();
         root.addProperty("generatedAtMs", generatedAtMs);
         root.addProperty("historyLimit", PerfMetrics.HISTORY_LIMIT);
+        JsonArray catalog = new JsonArray();
+        for (PerfDomainCatalog.Domain domain : PerfDomainCatalog.all()) {
+            JsonObject d = new JsonObject();
+            d.addProperty("id", domain.id());
+            d.addProperty("label", domain.label());
+            JsonArray functions = new JsonArray();
+            for (String functionId : domain.functionIds()) functions.add(functionId);
+            d.add("functions", functions);
+            catalog.add(d);
+        }
+        root.add("domainCatalog", catalog);
         JsonArray arr = new JsonArray();
         for (PerfSnapshot snapshot : snapshots) {
             arr.add(toJson(snapshot));
@@ -109,6 +120,7 @@ public final class PerfReportExporter {
         o.add("containerPhases", phasesJson(s.containerPhases()));
         o.add("functionTimings", timingsJson(s.functionTimings()));
         o.add("containerDataTimings", timingsJson(s.containerDataTimings()));
+        o.add("domainTimings", domainTimingsJson(s.domainTimings()));
         o.add("slowContainers", timingsJson(s.slowContainers()));
 
         JsonObject transfer = new JsonObject();
@@ -184,6 +196,25 @@ public final class PerfReportExporter {
             o.addProperty("avgNanos", e.avgNanos());
             o.addProperty("maxNanos", e.maxNanos());
             o.addProperty("totalNanos", e.totalNanos());
+            arr.add(o);
+        }
+        return arr;
+    }
+
+    private static JsonArray domainTimingsJson(List<PerfSnapshot.DomainTimingEntry> entries) {
+        JsonArray arr = new JsonArray();
+        for (PerfSnapshot.DomainTimingEntry e : entries) {
+            JsonObject o = new JsonObject();
+            o.addProperty("id", e.id());
+            o.addProperty("label", e.label());
+            o.addProperty("functionCalls", e.functionCalls());
+            o.addProperty("containerDataCalls", e.containerDataCalls());
+            o.addProperty("totalCalls", e.totalCalls());
+            o.addProperty("functionNanos", e.functionNanos());
+            o.addProperty("containerDataNanos", e.containerDataNanos());
+            o.addProperty("totalNanos", e.totalNanos());
+            o.addProperty("maxNanos", e.maxNanos());
+            o.addProperty("slots", e.slots());
             arr.add(o);
         }
         return arr;

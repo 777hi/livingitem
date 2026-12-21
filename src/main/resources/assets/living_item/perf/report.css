@@ -387,6 +387,87 @@ body {
 .data-table tbody tr:hover { background: #f7faff; }
 .data-table tbody tr:last-child td { border-bottom: none; }
 
+.domain-overview { margin-bottom: 10px; }
+
+.domain-summary {
+  color: #334155;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 8px;
+}
+
+.share-stack {
+  display: flex;
+  height: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #eef2f8;
+  margin-bottom: 8px;
+}
+
+.share-seg { height: 100%; min-width: 1px; }
+
+.share-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.share-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.share-legend-item i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+
+.domain-table tbody tr[data-domain-id] { cursor: pointer; }
+
+.domain-table tbody tr.selected { background: #eaf3ff; }
+.domain-table tbody tr.selected:hover { background: #e3efff; }
+.domain-table tbody tr.selected td { font-weight: 600; }
+
+.domain-table td:first-child,
+.domain-detail-table td:first-child {
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+.domain-id {
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+  margin-left: 6px;
+  font-weight: 400;
+}
+
+.domain-table-note {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+  margin-top: 8px;
+}
+
+.domain-detail {
+  border-top: 1px solid #edf1f6;
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+.domain-detail-head {
+  font-size: 12.5px;
+  color: #334155;
+  margin-bottom: 8px;
+}
+
+.domain-detail-summary {
+  color: var(--muted);
+  font-size: 11.5px;
+  margin-left: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.domain-detail-table tbody tr:hover { background: transparent; }
+
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .chip {
@@ -407,6 +488,8 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   font-size: 11.5px;
 }
+
+.chip-sub { color: var(--muted); font-size: 11px; }
 
 .stat-grid {
   display: grid;

@@ -27,6 +27,7 @@ class PerfMetricsReportTest {
         assertNull(PerfMetrics.formatSlowContainers(5));
         assertNull(PerfMetrics.formatFunctionTimeSummary());
         assertNull(PerfMetrics.formatContainerDataTimeSummary());
+        assertNull(PerfMetrics.formatDomainSummary());
         assertNull(PerfMetrics.formatSummary());
     }
 
@@ -39,7 +40,7 @@ class PerfMetricsReportTest {
         PerfMetrics.recordPhase("func_tick", 4_000_000L);
         PerfMetrics.recordFunctionTime("living_hopper", 2_000_000L);
         PerfMetrics.recordFunctionTime("living_backpack", 1_000_000L);
-        PerfMetrics.recordFunctionTime("fluid", 500_000L);
+        PerfMetrics.recordFunctionTime("living_fluid", 500_000L);
         PerfMetrics.recordTransferRound(true, 64, 2, false);
         PerfMetrics.recordTick("dim|pos", 5_000_000L);
         PerfMetrics.recordDiscoveryEnqueue();
@@ -49,8 +50,9 @@ class PerfMetricsReportTest {
 
         String line = PerfMetrics.formatSummary();
         assertTrue(line != null && line.startsWith("[PerfSummary] phases: func_tick=2.00ms, scan=1.00ms"), line);
-        assertTrue(line.contains("funcs: living_hopper=2.00ms, living_backpack=1.00ms"), line);
-        assertTrue(!line.contains("fluid"), line);
+        assertTrue(line.contains("domains: hopper=2.00ms, backpack=1.00ms, water=500.0us"), line);
+        assertTrue(!line.contains("living_"), line);
+        assertTrue(!line.contains("funcs:"), line);
         assertTrue(line.contains("transfer: moved=64, successRate=100.0%, batches=2"), line);
         assertTrue(line.contains("slowest: dim|pos(max=5.00ms, total=5.00ms)"), line);
         assertTrue(line.contains("discovery: enq=1, retry=1, hit=1, noContainer=1"), line);
@@ -163,6 +165,53 @@ class PerfMetricsReportTest {
         assertNull(PerfMetrics.formatSlowContainers(5));
         assertNull(PerfMetrics.formatFunctionTimeSummary());
         assertNull(PerfMetrics.formatContainerDataTimeSummary());
+        assertNull(PerfMetrics.formatDomainSummary());
+    }
+
+    @Test
+    void domainTimingsAggregateMultiFunctionDomainsAndUnknownFallback() {
+        PerfMetrics.recordServerTick(1_000_000L, 0L);
+        PerfMetrics.recordFunctionTime("living_fluid", 1_000_000L);
+        PerfMetrics.recordContainerDataTime("living_fluid", 2_000_000L);
+        PerfMetrics.recordFunctionTime("living_bucket", 1_000_000L);
+        PerfMetrics.addLivingItem("living_fluid", 3);
+        PerfMetrics.addLivingItem("living_bucket", 2);
+        PerfMetrics.recordFunctionTime("living_copper", 4_000_000L);
+        PerfMetrics.recordContainerDataTime("living_redstone", 500_000L);
+        PerfMetrics.recordFunctionTime("third_party_machine", 6_000_000L);
+        PerfMetrics.addLivingItem("third_party_machine", 1);
+
+        PerfSnapshot s = PerfMetrics.snapshotCurrentWindow();
+        List<PerfSnapshot.DomainTimingEntry> domains = s.domainTimings();
+        assertEquals(3, domains.size());
+
+        assertEquals("other", domains.get(0).id());
+        assertEquals("其他 / 未分类", domains.get(0).label());
+        assertEquals(6_000_000L, domains.get(0).totalNanos());
+        assertEquals(1, domains.get(0).slots());
+
+        assertEquals("redstone", domains.get(1).id());
+        assertEquals(2, domains.get(1).totalCalls());
+        assertEquals(1, domains.get(1).functionCalls());
+        assertEquals(1, domains.get(1).containerDataCalls());
+        assertEquals(4_500_000L, domains.get(1).totalNanos());
+        assertEquals(4_000_000L, domains.get(1).functionNanos());
+        assertEquals(500_000L, domains.get(1).containerDataNanos());
+        assertEquals(4_000_000L, domains.get(1).maxNanos());
+
+        assertEquals("water", domains.get(2).id());
+        assertEquals("活流体 / 水车", domains.get(2).label());
+        assertEquals(2, domains.get(2).functionCalls());
+        assertEquals(1, domains.get(2).containerDataCalls());
+        assertEquals(4_000_000L, domains.get(2).totalNanos());
+        assertEquals(2_000_000L, domains.get(2).functionNanos());
+        assertEquals(2_000_000L, domains.get(2).containerDataNanos());
+        assertEquals(5, domains.get(2).slots());
+
+        String detail = PerfMetrics.formatDomainSummary();
+        assertTrue(detail != null && detail.startsWith("[Domains] other: calls=1(func=1,data=0)"), detail);
+        assertTrue(detail.contains("water: calls=3(func=2,data=1), avg=1.33ms, max=2.00ms, total=4.00ms, slots=5"), detail);
+        assertTrue(detail.contains("redstone: calls=2(func=1,data=1), avg=2.25ms, max=4.00ms, total=4.50ms, slots=0"), detail);
     }
 
     @Test
@@ -211,6 +260,12 @@ class PerfMetricsReportTest {
         assertEquals(3_000_000L, s.functionTimings().get(0).avgNanos());
         assertEquals(6_000_000L, s.functionTimings().get(0).totalNanos());
         assertEquals("living_redstone", s.containerDataTimings().get(0).name());
+        assertEquals(2, s.domainTimings().size());
+        assertEquals("hopper", s.domainTimings().get(0).id());
+        assertEquals(6_000_000L, s.domainTimings().get(0).totalNanos());
+        assertEquals(3, s.domainTimings().get(0).slots());
+        assertEquals("redstone", s.domainTimings().get(1).id());
+        assertEquals(1_500_000L, s.domainTimings().get(1).totalNanos());
         assertEquals("dim|stone(1)", s.slowContainers().get(0).name());
         assertEquals(1, s.containerTrackedCount());
 

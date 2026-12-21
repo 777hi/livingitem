@@ -6,6 +6,7 @@ import com.qiqi.li.living.util.StaticCacheRegistry;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -23,7 +24,8 @@ import java.util.concurrent.atomic.AtomicLongArray;
  *       服务端每拍 MSPT 的窗口统计（avg / P99 / max，逐拍采样）、本模组占比；以及处理器内各阶段每拍 avg / max</li>
  *   <li><b>Container</b>：容器 <code>processContext</code> 调用耗时（avg / P99 / max / 每拍总量）、
  *       最慢容器 top-N（按 cacheKey 归集窗口累计）、活物品数量、功能调用次数</li>
- *   <li><b>Function</b>：各功能 tick 与容器级数据 tick 的调用数 / avg / max / total</li>
+ *   <li><b>Function</b>：各功能 tick 与容器级数据 tick 的调用数 / avg / max / total；
+ *       领域视图按 {@link PerfDomainCatalog} 聚合二者与槽位次，未知功能归入 other</li>
  *   <li><b>Cache</b>：容器区块缓存大小（跨维度合计）、自清理移除数、快照重建 / 命中</li>
  *   <li><b>Transfer</b>：活漏斗传输成功/失败次数、批次循环的实搬件数 / 调用批次数 / 单轮最大批数 / 触顶轮数、Pipeline 收口原因聚合</li>
  *   <li><b>TNT</b>：SUPER 实际清空 / 仅修高度图 / 完全 no-op 次数</li>
@@ -472,6 +474,7 @@ public class PerfMetrics {
             snapshotPhases(phaseStats, 0),
             snapshotTimings(functionTimings, Integer.MAX_VALUE),
             snapshotTimings(containerDataTimings, Integer.MAX_VALUE),
+            aggregateDomainTimings(),
             snapshotTimings(containerTimings, 20),
             transfer, cache, tnt);
     }
@@ -527,8 +530,72 @@ public class PerfMetrics {
         return out;
     }
 
+    /** 领域累加器：按 {@link PerfDomainCatalog} 把功能 tick、容器级数据 tick 与槽位次归到同一领域。 */
+    private static final class DomainAccumulator {
+        final PerfDomainCatalog.Domain domain;
+        int functionCalls;
+        int containerDataCalls;
+        long functionNanos;
+        long containerDataNanos;
+        long maxNanos;
+        long slots;
+
+        DomainAccumulator(PerfDomainCatalog.Domain domain) {
+            this.domain = domain;
+        }
+
+        void addFunction(TimingStat stat) {
+            functionCalls += stat.calls;
+            functionNanos += stat.totalNanos;
+            if (stat.maxNanos > maxNanos) maxNanos = stat.maxNanos;
+        }
+
+        void addContainerData(TimingStat stat) {
+            containerDataCalls += stat.calls;
+            containerDataNanos += stat.totalNanos;
+            if (stat.maxNanos > maxNanos) maxNanos = stat.maxNanos;
+        }
+    }
+
     /**
-     * 一行紧凑摘要：processContext 各阶段每拍成本、功能耗时 top2、传输摘要、最慢容器 top1、容器发现窗口计数。
+     * 把当前窗口的功能 / 容器级数据耗时与槽位次按领域聚合；只读现有采集，不改热路径。
+     * 未知功能归入 other 桶，不丢弃统计。
+     */
+    static List<PerfSnapshot.DomainTimingEntry> aggregateDomainTimings() {
+        Map<String, DomainAccumulator> byDomain = new LinkedHashMap<>();
+        for (TimingStat stat : functionTimings.values()) {
+            PerfDomainCatalog.Domain domain = PerfDomainCatalog.domainOf(stat.key);
+            byDomain.computeIfAbsent(domain.id(), k -> new DomainAccumulator(domain)).addFunction(stat);
+        }
+        for (TimingStat stat : containerDataTimings.values()) {
+            PerfDomainCatalog.Domain domain = PerfDomainCatalog.domainOf(stat.key);
+            byDomain.computeIfAbsent(domain.id(), k -> new DomainAccumulator(domain)).addContainerData(stat);
+        }
+        livingItemCounts.forEach((functionId, count) -> {
+            PerfDomainCatalog.Domain domain = PerfDomainCatalog.domainOf(functionId);
+            byDomain.computeIfAbsent(domain.id(), k -> new DomainAccumulator(domain)).slots += count.get();
+        });
+        List<DomainAccumulator> list = new ArrayList<>(byDomain.values());
+        list.removeIf(a -> a.functionCalls == 0 && a.containerDataCalls == 0 && a.slots == 0);
+        list.sort((a, b) -> {
+            long ta = a.functionNanos + a.containerDataNanos;
+            long tb = b.functionNanos + b.containerDataNanos;
+            int c = Long.compare(tb, ta);
+            if (c != 0) return c;
+            c = Long.compare(b.slots, a.slots);
+            return c != 0 ? c : a.domain.id().compareTo(b.domain.id());
+        });
+        List<PerfSnapshot.DomainTimingEntry> out = new ArrayList<>(list.size());
+        for (DomainAccumulator a : list) {
+            out.add(new PerfSnapshot.DomainTimingEntry(
+                a.domain.id(), a.domain.label(), a.functionCalls, a.containerDataCalls,
+                a.functionNanos, a.containerDataNanos, a.maxNanos, a.slots));
+        }
+        return out;
+    }
+
+    /**
+     * 一行紧凑摘要：processContext 各阶段每拍成本、领域耗时 top3、传输摘要、最慢容器 top1、容器发现窗口计数。
      * 没有任何可摘要数据时返回 null。
      */
     static String formatSummary() {
@@ -550,18 +617,14 @@ public class PerfMetrics {
             parts.add(sb.toString());
         }
 
-        if (!functionTimings.isEmpty()) {
-            List<TimingStat> list = new ArrayList<>(functionTimings.values());
-            list.sort((a, b) -> {
-                int c = Long.compare(b.totalNanos, a.totalNanos);
-                return c != 0 ? c : a.key.compareTo(b.key);
-            });
-            StringBuilder sb = new StringBuilder("funcs: ");
-            int n = Math.min(2, list.size());
+        List<PerfSnapshot.DomainTimingEntry> domains = aggregateDomainTimings();
+        if (!domains.isEmpty()) {
+            StringBuilder sb = new StringBuilder("domains: ");
+            int n = Math.min(3, domains.size());
             for (int i = 0; i < n; i++) {
                 if (i > 0) sb.append(", ");
-                TimingStat s = list.get(i);
-                sb.append(s.key).append('=').append(formatTotalNanos(s.totalNanos));
+                PerfSnapshot.DomainTimingEntry d = domains.get(i);
+                sb.append(d.id()).append('=').append(formatTotalNanos(d.totalNanos()));
             }
             parts.add(sb.toString());
         }
@@ -676,6 +739,8 @@ public class PerfMetrics {
         ModLog.PERF.info("[FunctionCalls] {}", formatMap(functionCalls));
         printTimingSummary("[FunctionTime]", functionTimings);
         printTimingSummary("[ContainerDataTime]", containerDataTimings);
+        String domains = formatDomainSummary();
+        if (domains != null) ModLog.PERF.info(domains);
 
         if (!phaseStats.isEmpty()) {
             StringBuilder sb = new StringBuilder("[Phases]");
@@ -725,6 +790,23 @@ public class PerfMetrics {
     private static void printTimingSummary(String tag, Map<String, TimingStat> map) {
         String line = formatTimingSummary(tag, map);
         if (line != null) ModLog.PERF.info(line);
+    }
+
+    /** [Domains] 行：按领域聚合功能 tick + 容器级数据 + 槽位次，按 total 降序、id 并列定序。 */
+    static String formatDomainSummary() {
+        List<PerfSnapshot.DomainTimingEntry> domains = aggregateDomainTimings();
+        if (domains.isEmpty()) return null;
+        StringBuilder sb = new StringBuilder("[Domains]");
+        for (PerfSnapshot.DomainTimingEntry d : domains) {
+            sb.append(' ').append(d.id())
+              .append(": calls=").append(d.totalCalls())
+              .append("(func=").append(d.functionCalls()).append(",data=").append(d.containerDataCalls()).append(')')
+              .append(", avg=").append(formatNanos(d.totalNanos() / Math.max(1, d.totalCalls())))
+              .append(", max=").append(formatNanos(d.maxNanos()))
+              .append(", total=").append(formatTotalNanos(d.totalNanos()))
+              .append(", slots=").append(d.slots());
+        }
+        return sb.toString();
     }
 
     /** 按功能 / 容器级数据归集的耗时行；按 total 降序、id 并列定序。 */

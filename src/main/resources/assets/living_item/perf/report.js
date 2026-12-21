@@ -3,7 +3,11 @@
 
   const report = JSON.parse(document.getElementById('perf-data').textContent || '{}');
   const snapshots = Array.isArray(report.snapshots) ? report.snapshots : [];
+  const domainCatalog = Array.isArray(report.domainCatalog) ? report.domainCatalog : [];
+  const functionDomainMap = {};
+  domainCatalog.forEach((d) => (d.functions || []).forEach((f) => { functionDomainMap[f] = d.id; }));
   let selected = snapshots.length - 1;
+  let selectedDomainId = null;
 
   const $ = (id) => document.getElementById(id);
   const esc = (value) => String(value == null ? '' : value)
@@ -62,8 +66,12 @@
     if (snapshots.length) {
       const first = snapshots[0].capturedAtMs;
       const last = snapshots[snapshots.length - 1].capturedAtMs;
-      $('rangeInfo').textContent = '覆盖窗口：' + timeShort(first) + ' — ' + timeShort(last)
-        + ' · 共 ' + snapshots.length + ' 个（最多保留 ' + (report.historyLimit || 60) + ' 个 60 秒窗口）';
+      const partialCount = snapshots.filter((s) => s.partial).length;
+      let range = '覆盖窗口：' + timeShort(first) + ' — ' + timeShort(last)
+        + ' · 共 ' + snapshots.length + ' 个窗口';
+      if (partialCount > 0) range += '（含 ' + partialCount + ' 个进行中）';
+      range += ' · 已结算最多保留 ' + (report.historyLimit || 60) + ' 个 60 秒窗口';
+      $('rangeInfo').textContent = range;
     } else {
       $('rangeInfo').textContent = '暂无窗口数据';
     }
@@ -81,6 +89,14 @@
     el.querySelectorAll('.window-btn').forEach((btn) => {
       btn.addEventListener('click', () => selectWindow(Number(btn.getAttribute('data-index'))));
     });
+    const active = el.querySelector('.window-btn.active');
+    if (active) {
+      const box = el.getBoundingClientRect();
+      const btn = active.getBoundingClientRect();
+      if (btn.left < box.left || btn.right > box.right) {
+        el.scrollLeft += (btn.left - box.left) - (box.width - btn.width) / 2;
+      }
+    }
   }
 
   function renderCards() {
@@ -170,9 +186,19 @@
       if (typeof v === 'number' && isFinite(v) && v > maxVal) maxVal = v;
     }));
     const yMax = niceMax(maxVal);
-    const xAt = (i) => snapshots.length === 1
-      ? pad.l + plotW / 2
-      : pad.l + plotW * i / (snapshots.length - 1);
+    const times = snapshots.map((s) => Number(s.capturedAtMs));
+    const firstT = times[0];
+    const lastT = times[times.length - 1];
+    const timeSpan = (isFinite(firstT) && isFinite(lastT) && lastT > firstT) ? lastT - firstT : 0;
+    const useTime = timeSpan > 0;
+    const xAt = (i) => {
+      if (snapshots.length === 1) return pad.l + plotW / 2;
+      if (useTime && isFinite(times[i])) {
+        const ratio = Math.max(0, Math.min(1, (times[i] - firstT) / timeSpan));
+        return pad.l + plotW * ratio;
+      }
+      return pad.l + plotW * i / (snapshots.length - 1);
+    };
     const yAt = (v) => pad.t + plotH * (1 - Math.max(0, Math.min(yMax, v)) / yMax);
 
     let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="'
@@ -188,8 +214,22 @@
         + '" text-anchor="end" class="axis-label">' + esc(opts.format(val)) + '</text>';
     }
 
-    const xIdx = snapshots.length <= 1 ? [0]
-      : Array.from(new Set([0, Math.floor((snapshots.length - 1) / 2), snapshots.length - 1]));
+    let xIdx;
+    if (snapshots.length <= 1) {
+      xIdx = [0];
+    } else if (useTime) {
+      const midTarget = firstT + timeSpan / 2;
+      let midIdx = 0;
+      let midDist = Infinity;
+      times.forEach((t, i) => {
+        if (!isFinite(t)) return;
+        const d = Math.abs(t - midTarget);
+        if (d < midDist) { midDist = d; midIdx = i; }
+      });
+      xIdx = Array.from(new Set([0, midIdx, snapshots.length - 1]));
+    } else {
+      xIdx = Array.from(new Set([0, Math.floor((snapshots.length - 1) / 2), snapshots.length - 1]));
+    }
     xIdx.forEach((i) => {
       const s = snapshots[i];
       const anchor = i === 0 ? 'start' : (i === snapshots.length - 1 ? 'end' : 'middle');
@@ -256,7 +296,19 @@
           return;
         }
         const ratio = Math.max(0, Math.min(1, (vx - pad.l) / plotW));
-        selectWindow(Math.round(ratio * (snapshots.length - 1)));
+        if (!useTime) {
+          selectWindow(Math.round(ratio * (snapshots.length - 1)));
+          return;
+        }
+        const targetT = firstT + ratio * timeSpan;
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        times.forEach((t, i) => {
+          if (!isFinite(t)) return;
+          const d = Math.abs(t - targetT);
+          if (d < bestDist) { bestDist = d; bestIdx = i; }
+        });
+        selectWindow(bestIdx);
       });
     }
   }
@@ -347,6 +399,168 @@
     el.innerHTML = '<table class="data-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table>';
   }
 
+  const DOMAIN_COLORS = ['#2563eb', '#0e9f9a', '#7c3aed', '#d97706', '#16a34a', '#dc2626', '#0891b2', '#64748b'];
+
+  function renderDomainOverview(domains, ticks, oursAvg, attributedPerTick, residualPerTick, attrShare, residualShare) {
+    let summary = '已归属领域 ' + fmtNanos(attributedPerTick) + ' / 拍';
+    if (attrShare !== null) summary += '（占本模组 ' + fmtPercent(attrShare) + '）';
+    summary += ' · 公共 / 未归属 ' + fmtNanos(residualPerTick) + ' / 拍';
+    if (residualShare !== null) summary += '（' + fmtPercent(residualShare) + '）';
+    summary += ' · 本模组每拍 ' + fmtNanos(oursAvg);
+    if (!(oursAvg > 0)) {
+      return '<div class="domain-summary">' + esc(summary) + '</div>'
+        + '<div class="empty-note">本窗口缺少本模组总耗时读数，无法计算占比</div>';
+    }
+    const sorted = domains.slice().sort((a, b) => Number(b.totalNanos || 0) - Number(a.totalNanos || 0));
+    const top = sorted.slice(0, 8);
+    const restNanos = sorted.slice(8).reduce((sum, d) => sum + Number(d.totalNanos || 0), 0);
+    const denom = Math.max(oursAvg, attributedPerTick + residualPerTick, 1);
+    const segments = top.map((d, i) => {
+      const perTick = Number(d.totalNanos || 0) / ticks;
+      return {
+        label: d.label || d.id,
+        color: DOMAIN_COLORS[i % DOMAIN_COLORS.length],
+        value: perTick,
+        share: perTick / denom * 100
+      };
+    });
+    if (sorted.length > 8) {
+      const restPerTick = restNanos / ticks;
+      segments.push({ label: '其他领域', color: '#94a3b8', value: restPerTick, share: restPerTick / denom * 100 });
+    }
+    if (residualPerTick > 0) {
+      segments.push({ label: '公共 / 未归属', color: '#cbd5e1', value: residualPerTick, share: residualPerTick / denom * 100 });
+    }
+    const bar = segments.map((seg) => {
+      const width = Math.max(0, Math.min(100, seg.share));
+      const tip = seg.label + '：' + fmtNanos(seg.value) + ' / 拍，占本模组 ' + fmtPercent(seg.share);
+      return '<div class="share-seg" style="width:' + width.toFixed(2) + '%;background:' + seg.color
+        + '" title="' + esc(tip) + '"></div>';
+    }).join('');
+    const legend = segments.map((seg) =>
+      '<span class="share-legend-item"><i style="background:' + seg.color + '"></i>'
+      + esc(seg.label) + ' ' + esc(fmtPercent(seg.share)) + '</span>'
+    ).join('');
+    return '<div class="domain-summary">' + esc(summary) + '</div>'
+      + '<div class="share-stack">' + bar + '</div>'
+      + '<div class="share-legend">' + legend + '</div>';
+  }
+
+  function renderDomainTable(domains, ticks, oursAvg, attributedTotal) {
+    let html = '<table class="data-table domain-table"><thead><tr>'
+      + '<th>领域</th><th class="num">槽位次</th><th class="num">功能 / 容器级调用</th>'
+      + '<th class="num">每拍均摊</th><th class="num">单次最大</th><th class="num">窗口合计</th>'
+      + '<th class="num">占已归属</th><th class="num">占模组</th></tr></thead><tbody>';
+    domains.forEach((d) => {
+      const total = Number(d.totalNanos || 0);
+      const perTick = total / ticks;
+      const attrShare = attributedTotal > 0 ? total * 100 / attributedTotal : null;
+      const oursShare = oursAvg > 0 ? perTick * 100 / oursAvg : null;
+      html += '<tr data-domain-id="' + esc(d.id) + '"' + (d.id === selectedDomainId ? ' class="selected"' : '') + '>'
+        + '<td><b>' + esc(d.label || d.id) + '</b><span class="domain-id">' + esc(d.id) + '</span></td>'
+        + '<td class="num">' + fmtInt(d.slots) + '</td>'
+        + '<td class="num">' + fmtInt(d.functionCalls) + ' / ' + fmtInt(d.containerDataCalls) + '</td>'
+        + '<td class="num">' + fmtNanos(perTick) + '</td>'
+        + '<td class="num">' + fmtNanos(d.maxNanos) + '</td>'
+        + '<td class="num">' + fmtNanos(total) + '</td>'
+        + '<td class="num">' + fmtPercent(attrShare) + '</td>'
+        + '<td class="num">' + fmtPercent(oursShare) + '</td>'
+        + '</tr>';
+    });
+    html += '</tbody></table>'
+      + '<div class="domain-table-note">点击领域行查看成员功能；“槽位次”为窗口内每拍匹配槽位数累加（不是瞬时槽位数）；'
+      + '“功能 / 容器级调用”为调用次数（功能 tick / 容器级数据 tick）；'
+      + '“占模组”按每拍均摊除以本模组每拍平均耗时。</div>';
+    return html;
+  }
+
+  function renderDomainDetail(s, domains, ticks) {
+    const selectedEntry = domains.find((d) => d.id === selectedDomainId) || domains[0];
+    if (!selectedEntry) return '';
+    const funcMap = {};
+    (s.functionTimings || []).forEach((r) => { funcMap[r.name] = r; });
+    const dataMap = {};
+    (s.containerDataTimings || []).forEach((r) => { dataMap[r.name] = r; });
+    const slotMap = {};
+    (s.livingItems || []).forEach((r) => { slotMap[r.name] = r.count; });
+    const catalogEntry = domainCatalog.find((d) => d.id === selectedEntry.id);
+    const names = new Set(catalogEntry && Array.isArray(catalogEntry.functions) ? catalogEntry.functions : []);
+    Object.keys(funcMap).concat(Object.keys(dataMap), Object.keys(slotMap)).forEach((name) => {
+      if ((functionDomainMap[name] || 'other') === selectedEntry.id) names.add(name);
+    });
+    const rows = Array.from(names).map((name) => {
+      const f = funcMap[name];
+      const d = dataMap[name];
+      const fTotal = f ? Number(f.totalNanos || 0) : 0;
+      const dTotal = d ? Number(d.totalNanos || 0) : 0;
+      return {
+        name: name,
+        slots: slotMap[name] || 0,
+        f: f,
+        d: d,
+        total: fTotal + dTotal,
+        max: Math.max(f ? Number(f.maxNanos || 0) : 0, d ? Number(d.maxNanos || 0) : 0)
+      };
+    }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+
+    let html = '<div class="domain-detail-head">成员功能 · <b>' + esc(selectedEntry.label || selectedEntry.id) + '</b>'
+      + '<span class="domain-id">' + esc(selectedEntry.id) + '</span>'
+      + '<span class="domain-detail-summary">合计 ' + esc(fmtNanos(selectedEntry.totalNanos))
+      + ' · ' + esc(fmtNanos(Number(selectedEntry.totalNanos || 0) / ticks)) + ' / 拍</span></div>';
+    if (!rows.length) {
+      return html + '<div class="empty-note">该领域本窗口没有成员功能记录</div>';
+    }
+    html += '<table class="data-table domain-detail-table"><thead><tr>'
+      + '<th>功能 ID</th><th class="num">槽位次</th><th class="num">功能 tick 调用</th><th class="num">功能 tick 合计</th>'
+      + '<th class="num">容器级调用</th><th class="num">容器级合计</th><th class="num">单次最大</th></tr></thead><tbody>';
+    rows.forEach((r) => {
+      html += '<tr><td>' + esc(r.name) + '</td>'
+        + '<td class="num">' + (r.slots > 0 ? fmtInt(r.slots) : '—') + '</td>'
+        + '<td class="num">' + (r.f ? fmtInt(r.f.calls) : '—') + '</td>'
+        + '<td class="num">' + (r.f ? fmtNanos(r.f.totalNanos) : '—') + '</td>'
+        + '<td class="num">' + (r.d ? fmtInt(r.d.calls) : '—') + '</td>'
+        + '<td class="num">' + (r.d ? fmtNanos(r.d.totalNanos) : '—') + '</td>'
+        + '<td class="num">' + (r.max > 0 ? fmtNanos(r.max) : '—') + '</td></tr>';
+    });
+    return html + '</tbody></table>';
+  }
+
+  function renderDomainSection(s) {
+    const overviewEl = $('domainOverview');
+    const tableEl = $('domainTable');
+    const detailEl = $('domainDetail');
+    if (!overviewEl || !tableEl || !detailEl) return;
+    const domains = Array.isArray(s.domainTimings) ? s.domainTimings : [];
+    if (!domains.length) {
+      overviewEl.innerHTML = '';
+      tableEl.innerHTML = '<div class="empty-note">本窗口没有领域统计（旧版报告不包含该字段）</div>';
+      detailEl.innerHTML = '';
+      return;
+    }
+    if (!selectedDomainId || !domains.some((d) => d.id === selectedDomainId)) {
+      selectedDomainId = domains[0].id;
+    }
+    const ticks = Math.max(1, Number(s.ticks) || 0);
+    const oursAvg = Number(s.oursAvgNanos || 0);
+    const attributedTotal = domains.reduce((sum, d) => sum + Number(d.totalNanos || 0), 0);
+    const attributedPerTick = attributedTotal / ticks;
+    const residualPerTick = oursAvg > 0 ? Math.max(0, oursAvg - attributedPerTick) : 0;
+    const attrShare = oursAvg > 0 ? Math.min(100, attributedPerTick * 100 / oursAvg) : null;
+    const residualShare = oursAvg > 0 ? Math.max(0, 100 - Math.min(100, attributedPerTick * 100 / oursAvg)) : null;
+
+    overviewEl.innerHTML = renderDomainOverview(domains, ticks, oursAvg, attributedPerTick, residualPerTick, attrShare, residualShare);
+    tableEl.innerHTML = renderDomainTable(domains, ticks, oursAvg, attributedTotal);
+    tableEl.querySelectorAll('tr[data-domain-id]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const id = row.getAttribute('data-domain-id');
+        if (!id || id === selectedDomainId) return;
+        selectedDomainId = id;
+        renderDomainSection(s);
+      });
+    });
+    detailEl.innerHTML = renderDomainDetail(s, domains, ticks);
+  }
+
   function renderDetails() {
     const s = snapshots[selected];
     if (!s) return;
@@ -354,6 +568,8 @@
     const kind = s.partial ? '进行中窗口（未结算）' : '已结算窗口';
     $('windowLabel').textContent = kind + ' · 结束于 ' + timeFull(s.capturedAtMs)
       + ' · 覆盖 ' + (Number(s.windowMs) / 1000).toFixed(1) + ' 秒 · ' + fmtInt(s.ticks) + ' ticks';
+
+    renderDomainSection(s);
 
     renderBars('tickPhases', s.tickPhases, {
       label: (it) => it.name,
@@ -419,12 +635,18 @@
       emptyText: '本窗口没有传输调用记录'
     });
 
+    const slotTicks = Math.max(1, Number(s.ticks) || 0);
     if (s.livingItems && s.livingItems.length) {
-      $('livingItems').innerHTML = s.livingItems.map((it) =>
-        '<span class="chip"><b>' + esc(it.name) + '</b>' + fmtInt(it.count) + ' 槽</span>'
-      ).join('');
+      $('livingItems').innerHTML = s.livingItems.map((it) => {
+        const count = Number(it.count || 0);
+        const avg = count / slotTicks;
+        const avgText = avg.toFixed(1).replace(/\.0$/, '');
+        return '<span class="chip" title="槽位次 = 窗口内每拍匹配槽位数累加，不是瞬时槽位数"><b>'
+          + esc(it.name) + '</b>均 ' + avgText + ' 槽/拍'
+          + '<span class="chip-sub">' + fmtInt(it.count) + ' 槽位次</span></span>';
+      }).join('');
     } else {
-      $('livingItems').innerHTML = '<div class="empty-note">本窗口没有活物品槽位记录</div>';
+      $('livingItems').innerHTML = '<div class="empty-note">本窗口没有活物品槽位次记录</div>';
     }
 
     const c = s.cache || {};

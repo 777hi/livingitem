@@ -158,6 +158,8 @@ src/test/java/com/qiqi/li/
 │   │   ├── PlayerFluidDataPersistenceTest.java  # 玩家路径的流体落盘守卫（2026-10-07）—— 覆盖 CONTAINER_FLUID_DATA_PLAYER（ Map&lt;容器键, 数据&gt; ）的 「有源写回 / 变空移除 / 重进不复活…
 │   │   ├── SimpleContainerContextTest.java  # SimpleContainerContext 的单元测试。
 │   │   └── StorageSlotsTest.java  # ⚠️ 源码无类注释
+│   ├── debug/
+│   │   └── ContainerMonitorCommandPerfLinkTest.java  # 性能报告导出后的聊天栏提示：集成服可点击打开文件，专用服退回复制路径。
 │   ├── domain/
 │   │   ├── backpack/
 │   │   │   ├── LivingBackpackFunctionTest.java  # LivingBackpackFunction 的守卫（2026-10-22）。
@@ -358,6 +360,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── MenuActionAccessTest.java  # 菜单动作访问边界；真实物品存取结果不替代状态授权。
 │   │   └── TillToFarmlandCompatTest.java  # 活锄头跨模组兼容回归守卫 —— 规则层（客户端拦截）+ 处理器层（服务端写入）两层。
 │   ├── perf/
+│   │   ├── PerfDomainCatalogTest.java  # 领域目录回归：内置功能全部登记且不重名，未知功能兜底到 other。
 │   │   ├── PerfMetricsReportTest.java  # 性能报告新增读数回归：tick 总账 / 顶层阶段 / 最慢容器 / 功能耗时 / reset 清零。
 │   │   ├── PerfMetricsTntTest.java  # ⚠️ 源码无类注释
 │   │   ├── PerfMetricsTransferTest.java  # 传输读数回归：单轮最大批数 / 触顶轮数 / 原因 tag 聚合与 reset 清零（living-hopper-tech.md §3.4）。

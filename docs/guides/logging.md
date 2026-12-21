@@ -38,7 +38,8 @@ NeoForge 载入器自带的 `log4j2.xml` 决定了默认可见性，写日志前
 | `-Dlivingitem.debug.sensing=true` | `LivingWaxedCopperFunction` 应力感应诊断 |
 
 性能日志看不懂时，管理员可执行 `/livingitem debug perf` 导出离线单文件 HTML 报告（最近 1 小时窗口趋势 +
-当前窗口明细，浏览器直接打开；不启动 HTTP 服务、不联网），输出到 `logs/living_item/perf/`。字段与页面说明见
+当前窗口明细，浏览器直接打开；不启动 HTTP 服务、不联网），输出到 `logs/living_item/perf/`；聊天栏里的
+路径可点击（集成服直接打开，专用服点击复制路径）。字段与页面说明见
 [living-item-infrastructure.md §10.1](../system-design/living-item-infrastructure.md#101-perfmetrics)。
 
 自定义 log4j2 配置时，按模块调级 / 静音的锚点是 logger 名 `living_item.<模块>`（见 §4，例如 `<Logger name="living_item.container" level="warn"/>`）。
@@ -54,7 +55,7 @@ NeoForge 载入器自带的 `log4j2.xml` 决定了默认可见性，写日志前
 
 判据：**正常游玩一小时会出现多少次？** 逐 tick / 逐槽的只能 DEBUG 或走 §3 限频；正常拒绝 / 早退只能 DEBUG。
 
-**特例（已拍板，摘要常开 / 明细按需）**：`PerfMetrics.printReport` 的 60 秒 INFO 报告是刻意常开的仪表盘，但默认只打两行摘要（`[Tick]` 总账 + `[PerfSummary]` 紧凑摘要）；完整分节明细加 `-Dlivingitem.perf.detail=true` 才输出。`[SlowContainer]` ≥50ms 即时 WARN 与 `FailureThrottle` 告警不受开关影响。字段与读法见 [living-item-infrastructure.md §10.1](../system-design/living-item-infrastructure.md#101-perfmetrics)。
+**特例（已拍板，摘要常开 / 明细按需）**：`PerfMetrics.printReport` 的 60 秒 INFO 报告是刻意常开的仪表盘，但默认只打两行摘要（`[Tick]` 总账 + `[PerfSummary]` 紧凑摘要，含领域开销 `domains` top3）；完整分节明细加 `-Dlivingitem.perf.detail=true` 才输出（含 `[Domains]` 领域聚合行）。`[SlowContainer]` ≥50ms 即时 WARN 与 `FailureThrottle` 告警不受开关影响。字段与读法见 [living-item-infrastructure.md §10.1](../system-design/living-item-infrastructure.md#101-perfmetrics)。
 
 **丢必留痕（不可删、不可降级、不可静默）**：数据可能已经不一致的 ERROR 路径 —— `ContainerContext.ROLLBACK_LOGGER` 的回滚 / 恢复失败、`SlotAccessor.ROLLBACK_LOGGER` 的 rollback lost、`PortalItemTransfer` 的交付状态不确定 / 源恢复失败、活活塞 `undo` 失败、活树苗返还失败。判据：**删掉或降级它，会不会让一次数据事故变成静默？** 会 ⇒ 不许动。接入 §3 限频不算降级（同 key 首条仍完整打印）。
 
