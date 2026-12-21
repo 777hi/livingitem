@@ -1,7 +1,7 @@
 package com.qiqi.li.living.util;
 
 /**
- * 「按枚定点均分记账」内核（设计稿 docs/buffer/活海绵.md §3.1，power / sponge 两域共享）。
+ * 「按枚定点均分记账」内核（见 docs/tech/living-sponge-tech.md §3，power / sponge 两域共享）。
  *
  * <p>纯函数、无 IO 无扫描。同栈共享同一份组件 ⇒ 任何 ±D 只能 q ± D/count
  * （均分是算术必然，不是语义选择）；整数域除法必有残余 ⇒ 量子必须细于外部接口

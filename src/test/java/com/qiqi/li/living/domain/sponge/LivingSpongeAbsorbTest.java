@@ -31,7 +31,7 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
 
 /**
  * 活海绵吸收（第二段）——四邻直吸 + 逐源原子的行为契约
- * （设计稿 docs/buffer/活海绵.md §2.2 / §9.4 规则 1~5、8、10、11）。
+ * （见 docs/tech/living-sponge-tech.md §2 / §9.4 规则 1~5、8、10、11）。
  *
  * <p>驱动方式：除 ⑨ 外全部<b>直接调用 {@code tick}</b>（不依赖跨测试类的注册顺序，
  * ContainerFluidDataTest 同款）；⑨ 为 processContext 端到端冒烟（分组路径真驱动，

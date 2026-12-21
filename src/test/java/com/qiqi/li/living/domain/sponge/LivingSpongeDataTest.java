@@ -14,7 +14,7 @@ import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidType;
 
 /**
- * {@link LivingSpongeData} 的干/湿不变量与落盘 CODEC（设计稿 docs/buffer/活海绵.md §2.1）。
+ * {@link LivingSpongeData} 的干/湿不变量与落盘 CODEC（见 docs/tech/living-sponge-tech.md §1）。
  *
  * <p>记账算术（均分 / 拆分守恒）的守卫随第二段记账内核一起落（§9.4 规则 8/13），
  * 这里只钉组件自身的形状契约。</p>

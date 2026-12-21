@@ -692,7 +692,7 @@ public final class LivingToolModelRenderer {
      * ⇒ 冷却中的那把也会被带着飞出去，观感不对。现在：只有<b>自己刚出手</b>的进攻击环，
      * 其余（含冷却中的）进背后环。</p>
      *
-     * <p>⭐ 辅助攻击是"全部朝同一目标各打一次"（docs/idea.md §1.7）⇒ {@link #target} 取
+     * <p>⭐ 辅助攻击是"全部朝同一目标各打一次" ⇒ {@link #target} 取
      * 最新出手那把的目标（通常全体相同）。</p>
      */
     record ActionSplit(List<ItemStack> attacking, List<ItemStack> idle,
@@ -984,7 +984,7 @@ public final class LivingToolModelRenderer {
 
         // 射线方向 —— 取【记忆本身】，恒定不变（L48：终点不跟随服务端的目标）
         // ⭐ 活武器的【攻击记忆】同样是一条射线（只是目标从方块换成生物）⇒ 桥接成 RayMemory，
-        //    直接复用下面这一整套渲染（动画暂缓期的做法，见 {@code docs/idea.md} §1.7）。
+        //    直接复用下面这一整套渲染（动画暂缓期的做法）。
         //    ⚠️ 少了这个桥接，只带攻击记忆的活剑会在这里 NPE（dig / use 都是 null）。
         LivingToolMemory.RayMemory ray = memory.dig() != null ? memory.dig()
             : memory.use() != null ? memory.use()

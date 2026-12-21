@@ -234,7 +234,7 @@ public interface LivingItemFunction {
      * 具体要不要干活仍由 {@link #tick} 内部按容器状态判断。</p>
      *
      * <p>⚠️ 掉落物形态与「物品形态」（活背包）是两回事：活背包缺的是<b>宿主</b>，
-     * 掉落物自己就是实体 ⇒ 它有锚点。见 {@code docs/buffer/container-anchor-design.md} §1.1。</p>
+     * 掉落物自己就是实体 ⇒ 它有锚点。见 {@code docs/system-design/container-overview.md} §4。</p>
      *
      * <p>新增一个支持掉落物的功能时：这里返回 true，并确认它在
      * {@code getBlockPos() == null} 时走的是实体分支。</p>
@@ -244,7 +244,7 @@ public interface LivingItemFunction {
     }
 
     // ==================================================================
-    // 活化时机钩子（2026-10-04 收编，见 docs/buffer/activation-hook-refactoring-plan.md §3）
+    // 活化时机钩子（2026-10-04 收编，契约见 docs/system-design/api-contract.md §1.5）
     //
     // ⭐ 为什么是「收编」而不是「新增 hook」：这五段「活化这一刻要挂什么」原先散落在
     //    LivingTagPacket 里（内联类型判断）。与 A2 的 getOwnedComponentTypes() 同构 ——

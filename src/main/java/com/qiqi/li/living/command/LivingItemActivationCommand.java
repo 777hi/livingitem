@@ -33,7 +33,7 @@ import net.neoforged.neoforge.server.command.ModIdArgument;
  *
  * <p>挂载点：{@code /livingitem activation}。子命令不在此罗列 ——
  * 语法以代码为准，导航见 {@code docs/reference/commands.md}，
- * 完整用法见 {@code docs/buffer/activation-rule-design.md}。</p>
+ * 完整用法见 {@code docs/guides/activation-rules.md}。</p>
  *
  * <p><b>目标语法</b>（两种参数类型，都由平台注册好、补全与解析都由原版负责）：</p>
  * <ul>

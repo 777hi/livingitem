@@ -16,7 +16,7 @@ import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.fluids.FluidType;
 
 /**
- * 活海绵 —— 流体存储活物品（设计稿 docs/buffer/活海绵.md：容器水网的移动式储液罐）。
+ * 活海绵 —— 流体存储活物品（见 {@code docs/tech/living-sponge-tech.md}：容器水网的移动式储液罐）。
  *
  * <h3>实施分段（§5）</h3>
  * <ul>

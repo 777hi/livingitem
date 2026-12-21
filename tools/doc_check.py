@@ -29,8 +29,9 @@ Verifies the invariants declared in docs/README.md §7 ("改完必查"):
                          红电 vN 引擎修订指针保留（语义见 glossary「修订历史块」）
  18. 配置路径          - JSON 配置的 init() 必须解析到 config/living_item，文档路径同口径
  19. 配置翻译          - ModConfigSpec 的 define/push 都有 .translation，键在中英文语言文件齐备
+ 20. 源码文档引用      - src 的 Java 注释里写的 docs/...md 必须存在，且不得引用 docs/buffer/ 未定案稿
 
-Checks 1-3, 6-10 and 12-19 fail the run (exit 1).
+Checks 1-3, 6-10 and 12-20 fail the run (exit 1).
 Checks 5 and 11 only warn: both are maintenance signals that need a human decision,
 not correctness errors.
 
@@ -858,6 +859,37 @@ def check_config_translations():
         print(f"19. 配置翻译覆盖    : OK（{len(keys)} 键）")
 
 
+# ---------------------------------------------------------------- 20. src -> doc refs
+
+SRC_DOC_REF_RE = re.compile(r"docs/[A-Za-z0-9_\-./\u4e00-\u9fff]+\.md")
+
+
+def check_src_doc_refs():
+    """源码注释里的 docs/...md 路径必须存在，且不得引用未定案 buffer 稿。
+
+    2026-12-21 清理时发现：buffer 设计稿归档 / 删除、想法草稿被清空后，
+    Java 注释里 21 处死引用 + 20 处指向已清空草稿或未定案稿的引用长期悬空
+    —— doc_check 原来只查「文档 → 源码」方向，查不到这批反向死指针。
+    """
+    bad = []
+    for p in glob.glob(os.path.join(ROOT, "src", "**", "*.java"), recursive=True):
+        src = read(p)
+        for m in SRC_DOC_REF_RE.finditer(src):
+            ref = m.group(0).replace("\\", "/")
+            line = src.count("\n", 0, m.start()) + 1
+            if ref.startswith("docs/buffer/"):
+                bad.append(f"{rel(p)}:{line} 引用了未定案稿 {ref}")
+            elif not os.path.exists(os.path.join(ROOT, ref)):
+                bad.append(f"{rel(p)}:{line} 引用的文档不存在：{ref}")
+    if bad:
+        failures.append("[源码文档引用] " + "; ".join(bad))
+        print(f"20. 源码文档引用    : FAIL（{len(bad)} 处）")
+        for b in bad[:20]:
+            print("     - " + b)
+    else:
+        print("20. 源码文档引用    : OK")
+
+
 def main():
     print("=== 文档系统一致性检查（docs/README.md §7）===\n")
     check_paths()
@@ -878,6 +910,7 @@ def main():
     check_no_version_fields()
     check_config_paths()
     check_config_translations()
+    check_src_doc_refs()
 
     print()
     for w in warnings:

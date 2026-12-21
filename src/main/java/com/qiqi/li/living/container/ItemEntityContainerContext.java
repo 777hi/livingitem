@@ -196,7 +196,7 @@ public class ItemEntityContainerContext implements TickableContainerContext {
      *
      * <p>⚠️ <b>必须覆写</b>：{@link #getBlockPos()} 为 null 且无主人 ⇒ 默认实现会返回
      * 「没有锚点」。而掉落物<b>是有实体的</b>——「物品形态没有锚点」缺的是<b>宿主</b>，
-     * 不是实体（见 docs/buffer/container-anchor-design.md §1.1）。</p>
+     * 不是实体（见 {@code docs/system-design/container-overview.md} §4）。</p>
      */
     @Override
     public com.qiqi.li.living.container.ContainerAnchor getAnchor() {

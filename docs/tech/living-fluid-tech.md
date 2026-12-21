@@ -1085,8 +1085,7 @@ Create 6.0.10 的 `SmartFluidTank extends net.neoforged.neoforge.fluids.capabili
 ## 附录：变更记录（历史）
 
 > v2/v3 时代的详细变更（桶源时代）保留如下作参考；2026-10 的架构演进
-> （1a/1b 框架、桶源退役、逻辑纠偏）见 [changelog.md](../archive/changelog.md) 与
-> [idea.md](../idea.md) §〇。
+> （1a/1b 框架、桶源退役、逻辑纠偏）见 [changelog.md](../archive/changelog.md)。
 
 ### v2（2026-07-28）：数据迁独立 DataComponent；ContainerFluidData 归属 ContainerSnapshot
 ### v3（2026-07-29）：BFS 重算重构；四方向贴图；创造模式复制修复；沿水流树推动

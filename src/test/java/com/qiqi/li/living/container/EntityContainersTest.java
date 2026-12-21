@@ -35,7 +35,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 /**
  * 实体容器（船 / 矿车 / 带箱驴骡）的上下文与菜单解析守卫（2026-10-21）。
  *
- * <p>设计稿：{@code docs/buffer/container-menu-introspection-topic.md} §2.2 / §3。
+ * <p>契约：{@code docs/system-design/container-identity.md} §2.2。
  * 覆盖四类容器：箱子船、箱子矿车、漏斗矿车（{@link ContainerEntity}）与带箱驴骡
  * （{@link AbstractChestedHorse#hasChest()}）。</p>
  *

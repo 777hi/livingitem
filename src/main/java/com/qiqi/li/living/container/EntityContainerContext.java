@@ -31,8 +31,8 @@ import java.util.List;
  * <ol>
  *   <li><b>键只依赖 UUID</b>（不掺位置）：实体每 tick 移动，位置键会漂 ⇒ 熔炉进度被洗掉。
  *      位置每 tick 由 {@code positions} 快照提供，而 ctx <b>每 tick 新建</b>（与掉落物 ctx
- *      同范式）⇒ 快照即当前 tick，不存在陈旧问题。详见设计稿
- *       {@code docs/buffer/container-menu-introspection-topic.md} §3。</li>
+ *      同范式）⇒ 快照即当前 tick，不存在陈旧问题。详见
+ *       {@code docs/system-design/container-identity.md} §2.2。</li>
  *   <li><b>{@link #getBlockPos()} 返回 {@code null}</b>：语义上「实体容器不是方块容器」
  *       （同 {@link ItemEntityContainerContext} 的意图标识）。这同时防了一个真 bug——
  *       船恰好停在箱子上方时，{@code getBlockEntity(船位置)} 会拿到地形里的箱子 ⇒

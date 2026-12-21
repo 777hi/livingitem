@@ -25,7 +25,7 @@ import net.minecraft.world.entity.player.Player;
  * ⇒ 同一功能在不同形态下的行为<b>没人有完整视图</b>。典型后果：
  * 物品形态与实体容器（船/矿车）在多数功能里被静默跳过。</p>
  *
- * <p>普查与设计：[docs/buffer/container-anchor-design.md](../../../../../docs/buffer/container-anchor-design.md)</p>
+ * <p>设计口径见 {@code docs/system-design/container-overview.md} §4。</p>
  */
 public sealed interface ContainerAnchor {
 

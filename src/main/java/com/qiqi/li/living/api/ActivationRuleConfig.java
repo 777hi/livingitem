@@ -63,7 +63,7 @@ import net.minecraft.world.item.ItemStack;
  * 这是刻意的：本功能的目的就是「只封玩家自己动手活化」，若缺省是全部途径，
  * 配置者一行 deny 就会误禁掉<b>自己主动发放活物品的渠道</b>。见设计稿 Q-D1-5。</p>
  *
- * <p>设计稿见 {@code docs/buffer/activation-rule-design.md}；
+ * <p>规则说明见 {@code docs/guides/activation-rules.md}；
  * 模式照抄 {@code ContainerRuleConfig}（幂等 load / 显式 UTF-8 / malformed 跳过不崩）。</p>
  */
 public final class ActivationRuleConfig {

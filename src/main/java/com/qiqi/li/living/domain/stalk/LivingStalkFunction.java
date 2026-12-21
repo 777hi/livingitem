@@ -23,8 +23,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.tags.BlockTags;
 
 /**
- * 柱形作物生长领域（活甘蔗 / 活仙人掌）—— 按容器槽位布局结构化自繁，设计稿见
- * {@code docs/buffer/活植株设计稿.md} §0。
+ * 柱形作物生长领域（活甘蔗 / 活仙人掌）—— 按容器槽位布局结构化自繁，见
+ * {@code docs/tech/living-stalk-crop-tech.md}。
  *
  * <p>母体加向下连续同类构成柱身（≤3 格），列底格满足各自土壤/水源谓词后，按世界节拍与概率
  * 在正上方槽生成一份只带活化标记的干净母株。</p>

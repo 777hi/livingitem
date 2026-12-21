@@ -16,8 +16,8 @@ import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * 实体容器的白名单与菜单解析（2026-10-21）—— 设计稿
- * {@code docs/buffer/container-menu-introspection-topic.md} §2.2 / §3。
+ * 实体容器的白名单与菜单解析（2026-10-21）—— 契约见
+ * {@code docs/system-design/container-identity.md} §2.2 / {@code docs/system-design/container-boundary.md} I-C1。
  *
  * <h3>白名单（{@link #isContainerEntity}）</h3>
  * <ul>

@@ -11,7 +11,7 @@ import com.qiqi.li.living.interaction.InteractionHandler;
 /**
  * 活锄头右键活土 → 转换为耕地（物品转换型处理器）。
  *
- * <p>逻辑（docs/idea.md「获取方式」「交互处理器设计」）：
+ * <p>逻辑：
  *   - <b>锄头判定</b>：{@link Tillables#canTillWith} —— 光标能执行 HOE_TILL 且是活物品。
  *     原版锄头与声明了该能力的模组锄头一视同仁，不再枚举物品清单
  *   - <b>产物</b>：查 {@link Tillables#tilledResultOf} —— 泥土/草方块/土径 → 活耕地，

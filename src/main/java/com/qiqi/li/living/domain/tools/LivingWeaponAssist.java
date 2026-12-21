@@ -21,7 +21,7 @@ import javax.annotation.Nullable;
 
 /**
  * 活武器<b>辅助攻击</b> —— 玩家 / 实体宿主打中目标时，其背包里【无记忆】的活武器**一起出手**
- * （{@code docs/idea.md} §1.7）。
+ * （辅助攻击见 {@code docs/tech/living-weapon-tech.md}）。
  *
  * <h3>为什么必须干预原版的「无敌间隔」</h3>
  *

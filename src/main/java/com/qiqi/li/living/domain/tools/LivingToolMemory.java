@@ -21,7 +21,7 @@ import net.minecraft.world.phys.Vec3;
 /**
  * 活工具记忆 —— 玩家操作行为的录制结果（活工具系列的核心持久化数据）。
  *
- * <p>设计要点（详见 {@code docs/idea.md} §3.12 L 组）：
+ * <p>设计要点（详见 {@code docs/tech/living-tool-tech.md}）：
  * <ul>
  *   <li><b>三条独立记忆</b>：{@code dig}（挖掘记忆 = 左键操作）、{@code use}（交互记忆 = 右键操作）、
  *       {@code attack}（<b>攻击记忆</b> = 攻击生物，活武器专用）。
@@ -78,7 +78,7 @@ public record LivingToolMemory(
     }
 
     /**
-     * 一条<b>攻击</b>记忆（活武器专用 —— 见 {@code docs/idea.md} §1.5 的 R1 / R2）。
+     * 一条<b>攻击</b>记忆（活武器专用，见 {@code docs/tech/living-weapon-tech.md}）。
      *
      * <p>与 {@link RayMemory} 同构，但目标是<b>生物</b>而非方块。</p>
      *

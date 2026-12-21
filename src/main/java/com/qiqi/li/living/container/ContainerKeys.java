@@ -187,7 +187,7 @@ public final class ContainerKeys {
      * 解析实体容器的实体 UUID（{@code entity_<uuid>}）；非实体容器或形态异常返回 {@code null}。
      *
      * <p>第二个 UUID 解析点（第一个是 {@link #ownerOf} 玩家容器）。设计稿
-     * {@code docs/buffer/container-menu-introspection-topic.md} §2.2：实体容器键只依赖 UUID
+     * {@code docs/system-design/container-identity.md} §2.2：实体容器键只依赖 UUID
      * ⇒ 实体移动不漂移（位置每 tick 从 {@code ServerLevel#getEntity(UUID)} 反查）。</p>
      */
     public static UUID entityOf(String containerKey) {

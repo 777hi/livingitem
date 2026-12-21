@@ -73,7 +73,7 @@ public final class LivingToolReplay {
      * 故长度必须封顶 —— 防 NBT 被改，或模组放大 {@code blockInteractionRange}。</p>
      *
      * <p>取 32 是为了与渲染剔除、{@code LivingToolHostSync.RADIUS}、
-     * {@code LivingToolPlayerSync.RADIUS} 全部对齐（见 {@code docs/idea.md} §2.7）。</p>
+     * {@code LivingToolPlayerSync.RADIUS} 全部对齐。</p>
      */
     private static final double MAX_SCAN_LENGTH = 32.0;
 
@@ -366,7 +366,7 @@ public final class LivingToolReplay {
     }
 
     // ------------------------------------------------------------------
-    // 攻击记忆回放（活武器 —— 见 {@code docs/idea.md} §1）
+    // 攻击记忆回放（活武器）
     // ------------------------------------------------------------------
 
     /**

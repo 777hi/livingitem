@@ -10,6 +10,7 @@
 > 📄 被编排的文档：
 > [framework-evolution-plan](framework-evolution-plan.md) · [open-plan](open-plan.md) ·
 > [redstone-evolution-roadmap](redstone-evolution-roadmap.md) ·
+> [container-identity-layout-redesign](container-identity-layout-redesign.md)（容器身份 / 布局单一来源专题）·
 > [2026-10-29 整改计划](../archive/2026-10-29-全项目审查整改计划.md)（已归档，未闭环尾巴见本文阶段 1.3）·
 > [TODO.md](../TODO.md)
 

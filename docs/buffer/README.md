@@ -20,7 +20,6 @@
 | [2026-12-20-性能日志排查.md](2026-12-20-性能日志排查.md) | 探讨中 |
 | [architecture-evolution-roadmap.md](architecture-evolution-roadmap.md) | 未定案 |
 | [container-identity-layout-redesign.md](container-identity-layout-redesign.md) | 设计稿（未定案） |
-| [container-menu-introspection-topic.md](container-menu-introspection-topic.md) | 设计论证原稿（2026-11-07 复核） |
 | [container-tick-performance-governance.md](container-tick-performance-governance.md) | 探讨中 |
 | [framework-evolution-plan.md](framework-evolution-plan.md) | 提案（buffer） |
 | [gui-interaction-redesign.md](gui-interaction-redesign.md) | 设计稿（已定案未实施） |

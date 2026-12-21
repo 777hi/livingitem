@@ -234,7 +234,7 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
         return !generatedSources.isEmpty();
     }
 
-    // ── FluidSourceLedger（契约层，跨领域消费者 = 活海绵；设计稿 docs/buffer/活海绵.md §2.2）──
+    // ── FluidSourceLedger（契约层，跨领域消费者 = 活海绵；见 docs/tech/living-sponge-tech.md §2）──
 
     @Override
     public FluidType sourceAt(int slot) {

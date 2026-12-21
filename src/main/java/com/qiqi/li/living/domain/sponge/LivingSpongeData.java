@@ -14,7 +14,7 @@ import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 /**
- * 活海绵所存流体（设计稿 docs/buffer/活海绵.md §2.1）。
+ * 活海绵所存流体（见 {@code docs/tech/living-sponge-tech.md} §1）。
  *
  * <p>按「每枚」定点存：{@code mmB = 1/1000 mB}（均分守恒需要细于外部接口的量子，
  * 灯泡 mFE 同款机制）。同栈共享同一份组件，堆总量 = mmB × count；

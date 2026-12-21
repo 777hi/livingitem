@@ -16,8 +16,8 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 
 /**
- * 仙人掌尖刺领域 —— 活仙人掌上下左右四邻的非活物品整槽清空，设计稿见
- * {@code docs/buffer/活植株设计稿.md} §0.7。
+ * 仙人掌尖刺领域 —— 活仙人掌上下左右四邻的非活物品整槽清空，见
+ * {@code docs/tech/living-stalk-crop-tech.md}。
  *
  * <p>只清邻格、不生成、不搬运；活物品与空槽跳过。</p>
  */

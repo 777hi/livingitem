@@ -400,7 +400,7 @@ public class ContainerRedstoneData implements RedstoneSensor {
      * <p>⚠️ <b>本清单与 {@link #calculate} 内部的 {@code xxxSlots} 变量必须同步</b> ——
      * 新增红石元件时两处都要加。这是「硬编码清单」的固有代价；
      * 终点形态（元件自声明 {@code ProvidesContainerData}）会消灭它，
-     * 见 {@code docs/buffer/redstone-driver-consolidation-plan.md} §12.5 收益 4。</p>
+     * 见 {@code docs/tech/living-redstone-tech.md}。</p>
      */
     public static boolean hasRedstoneElements(TickContext tick) {
         return !tick.getFunctionSlots(LivingRedstoneTorchFunction.ID).isEmpty()

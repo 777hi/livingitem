@@ -31,7 +31,7 @@ import net.minecraft.world.level.Level;
  *       是否值得开启由配置者自己权衡。</li>
  * </ol>
  *
- * <p>设计稿见 {@code docs/buffer/activation-rule-design.md}。</p>
+ * <p>规则说明见 {@code docs/guides/activation-rules.md}。</p>
  */
 public final class LivingItemActivation {
 

@@ -301,8 +301,8 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── SaplingVanillaCaptureTest.java  # ⚠️ 源码无类注释
 │   │   │   └── SoilProbeTest.java  # 土壤探针的两种口径：干燥与水下。
 │   │   ├── sponge/
-│   │   │   ├── LivingSpongeAbsorbTest.java  # 活海绵吸收（第二段）——四邻直吸 + 逐源原子的行为契约 （设计稿 活海绵 §2.2 / §9.4 规则 1~5、8、10、11）。
-│   │   │   ├── LivingSpongeDataTest.java  # LivingSpongeData 的干/湿不变量与落盘 CODEC（设计稿 活海绵 §2.1）。
+│   │   │   ├── LivingSpongeAbsorbTest.java  # 活海绵吸收（第二段）——四邻直吸 + 逐源原子的行为契约 （见 living-sponge-tech §2 / §9.4 规则 1~5、8、10、11）。
+│   │   │   ├── LivingSpongeDataTest.java  # LivingSpongeData 的干/湿不变量与落盘 CODEC（见 living-sponge-tech §1）。
 │   │   │   ├── LivingSpongeTooltipTest.java  # 活海绵 tooltip 的「堆存量 / 堆容量」口径守卫（2026-11-06）。
 │   │   │   ├── SpongeContainerCapabilityTest.java  # 「海绵垫起的」容器级流体能力（⑭）—— 存在性判据 / 罐映射 / 跨堆抽灌 / 边沿精确失效 （设计稿 §2.3；§10.4 教训：能力非 null = 管道判储液的唯一依据）。
 │   │   │   └── SpongeFluidRoundTripTest.java  # 活海绵 ⇄ 模组流体世界的 守恒主战场 （设计稿 §8.3，规则 12 红线）： 充入 → 排出往返（部分充 / 部分排 / 溢出拒收 / 空排 / 异种拒绝 / 零负请求）， 每步断言 净迁移无凭空…
@@ -378,7 +378,7 @@ src/test/java/com/qiqi/li/
 │   └── util/
 │       ├── BroadcastDedupTest.java  # 定向广播去重表的跨维度合并不变量（2026-10-23 定，2026-10-26 抽成共享工具）。
 │       ├── FailureThrottleTest.java  # ⚠️ 源码无类注释
-│       ├── PerItemLedgerTest.java  # PerItemLedger 均分记账内核 —— 灯泡 / 海绵两域共享的算术契约 （设计稿 活海绵 §3.1；灯泡行为不变由 RoundTripConservationIT 全量回归守）。
+│       ├── PerItemLedgerTest.java  # PerItemLedger 均分记账内核 —— 灯泡 / 海绵两域共享的算术契约 （见 living-sponge-tech §3；灯泡行为不变由 RoundTripConservationIT 全量…
 │       └── PerLevelCacheTest.java  # PerLevelCache 的维度隔离契约：读写都只能按维度，永不出现全服单表语义。
 ├── network/
 │   ├── ContainerMenuInfoPacketTest.java  # ⚠️ 源码无类注释

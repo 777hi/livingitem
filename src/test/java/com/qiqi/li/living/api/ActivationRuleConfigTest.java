@@ -24,7 +24,7 @@ import net.minecraft.world.item.ItemStack;
 /**
  * 活化规则 JSON 的加载语义测试（D1 ②）。
  *
- * <p>依据 <code>docs/buffer/activation-rule-design.md</code> 与 open-plan.md §5 原则 4：
+ * <p>依据 <code>docs/guides/activation-rules.md</code> 与 open-plan §5 原则 4：
  * <b>JSON 的失败天生是静默的</b> —— 字段拼错 / ID 不存在全都表现为「什么都不发生」，
  * 所以加载语义必须钉死。覆盖：三层语义 / via 缺省 / activate-deactivate 独立 /
  * 先命中先赢 / 白名单模式 / 坏值跳过。

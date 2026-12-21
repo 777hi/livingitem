@@ -449,7 +449,7 @@
    守卫：`LivingItemContainerCommandTest` 覆盖冲突提示/一致时静默/未注册不建议；两项均做负向验证（删冲突分支、恢复旧建议 ⇒ 对应用例分别红）。
 
 4. ♻️ **「客户端列数探测」前提已错，已被设计稿取代**（2026-10-21 更正）——
-   见 [buffer/container-menu-introspection-topic.md](buffer/container-menu-introspection-topic.md) §1.1/1.2：
+   见 [buffer/container-identity-layout-redesign.md](buffer/container-identity-layout-redesign.md) 附录 A.3.1/A.3.2：
    `Slot.x/y` 是**服务端就有**的信息（`addSlot` 双端跑，写进 `Slot` 对象），
    两端各自构造同一套布局 ⇒ 坐标天然一致、不走网络。
    ⇒ 正确做法是「**服务端读自己的菜单**」，不需要客户端上报，信任问题从根上消失。

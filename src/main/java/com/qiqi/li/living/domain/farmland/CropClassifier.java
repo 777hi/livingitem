@@ -29,7 +29,7 @@ import net.neoforged.neoforge.common.Tags;
 /**
  * 活耕地作物分类器 —— 种植准入、类型判定、maxAge 读取的唯一定义点。
  *
- * <p>种植准入三层（白名单 + 标签 + 手动映射），详见 docs/idea.md。
+ * <p>种植准入三层（白名单 + 标签 + 手动映射），详见 {@code docs/tech/living-farmland-tech.md}。
  * 白名单只认 Block 类型：1.21.1 中 FlowerBlock/SaplingBlock/DeadBushBlock/TallGrassBlock
  * 全部继承 BushBlock，直接 {@code instanceof BushBlock} 会把花/树苗/草全判成作物，
  * 故第 2 层不用 BushBlock 兜底。模组作物依赖 c:seeds 标签（c:crops 混有仙人掌/

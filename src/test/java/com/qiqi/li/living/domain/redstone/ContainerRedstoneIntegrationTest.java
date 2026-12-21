@@ -28,8 +28,7 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
  * 但它**绕过了驱动链路** —— 而 2026-10-08 的「重算收归单点」重构改的恰恰是这一层：
  * 谁调 {@code calculate}（10 处 → 1 处）、什么时候<b>不</b>调（守卫）、自维持、prio 位置。</p>
  *
- * <p>本类把 {@code docs/buffer/redstone-driver-consolidation-plan.md} §7「代价与风险」
- * 表里的论断变成**可执行断言** —— 尤其「无关容器零开销」与「守卫不漏消费者」两条，
+ * <p>本类把驱动收归单点的代价与风险论断变成**可执行断言** —— 尤其「无关容器零开销」与「守卫不漏消费者」两条，
  * 它们此前只有论证、没有验证。</p>
  *
  * <p>容器约定：9 格 handler ⇒ 宽度推断 9 ⇒ 1×9 单行。

@@ -156,7 +156,7 @@ public class SableIntegration {
         // 艇底对齐目标 Y（A4，2026-10-28 恢复实施）。原「只升不降」是误诊回退：
         // 当时的失败症状（传送不了 / 飞艇变得很奇怪 / 方块破坏后复原）实为下方
         // lastNetworkedPose 压制杀死客户端位姿同步，并无「物理互穿 / 飞艇乱飞」
-        // 的实测证据（用户从未报过该现象），见 docs/buffer/code-doc-alignment.md A4。
+        // 的实测证据（用户从未报过该现象）。
         double newAirshipY = oldAirshipPos.y() + (destY - oldBounds.minY());
 
         Quaterniondc orientation = oldPose.orientation();

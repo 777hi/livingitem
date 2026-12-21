@@ -64,7 +64,7 @@ public final class LivingToolRecorder {
      * 录制射线长度上限（格）—— ⚠️ 与 {@code LivingToolReplay#MAX_SCAN_LENGTH} <b>必须一致</b>。
      *
      * <p>录制端就截断，避免录出"超长射线"（回放时逐格扫描是热路径，
-     * 且 {@code getBlockState} 会强制加载区块 —— 见 {@code docs/idea.md} §2.7）。
+     * 且 {@code getBlockState} 会强制加载区块）。
      * 正常玩法只有 ~4.5 格，本上限只用于防模组放大 {@code blockInteractionRange}。</p>
      */
     private static final double MAX_RAY_LENGTH = 32.0;
@@ -107,7 +107,7 @@ public final class LivingToolRecorder {
     /**
      * 判定是否为「活武器」—— 活物品 + 命中原版「<b>可附魔类别</b>」武器标签。
      *
-     * <p>⭐ <b>用官方标签，不用 {@code instanceof SwordItem}</b>（{@code docs/idea.md} §1.6）：
+     * <p>⭐ <b>用官方标签，不用 {@code instanceof SwordItem}</b>：
      * 这是 Mojang 自己的分类口径，模组武器通常也会正确归类 ⇒ <b>自动兼容</b>。
      * ⇒ <b>活石头不在任何武器标签里 ⇒ 不会被误判成武器</b> ✅</p>
      *
@@ -146,7 +146,7 @@ public final class LivingToolRecorder {
     // ------------------------------------------------------------------
 
     /* 曾经这段逻辑在三处各写一遍（渲染端 / 同步端 / 辅助端），加武器时必须同步改三处 ⇒ 极易漏。
-     * 现在收敛成下面两个方法，语义分工见 {@code docs/idea.md} §1.7 的表格。 */
+     * 现在收敛成下面两个方法，语义分工见各方法 javadoc。 */
 
     /**
      * 环成员：无记忆的（活工具 ∪ 活武器）—— 决定「<b>看不看得见</b>」。
@@ -351,7 +351,7 @@ public final class LivingToolRecorder {
     }
 
     // ------------------------------------------------------------------
-    // 攻击记忆（活武器 —— 见 {@code docs/idea.md} §1.5）
+    // 攻击记忆（活武器）
     // ------------------------------------------------------------------
 
     /**
@@ -360,7 +360,7 @@ public final class LivingToolRecorder {
      * <p>⭐ <b>不区分左右键</b>（{@code R4}）：不管玩家是左键挥还是右键放，
      * 只要「<b>这把活武器造成了伤害</b>」就录 —— 绕开了"这武器到底用哪只手"的判断。</p>
      *
-     * <p>⚠️ 三个坑（{@code docs/idea.md} §1.5）：</p>
+     * <p>⚠️ 三个坑：</p>
      * <ol>
      *   <li><b>远程武器</b>（弓）{@code directEntity} 是箭 ⇒ {@code getWeaponItem()} 返回 null
      *       —— <b>本期只做近战（剑类）</b>，不涉及；将来支持弓需 fallback 到取主手。</li>

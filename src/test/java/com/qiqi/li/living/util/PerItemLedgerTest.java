@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * {@link PerItemLedger} 均分记账内核 —— 灯泡 / 海绵两域共享的算术契约
- * （设计稿 docs/buffer/活海绵.md §3.1；灯泡行为不变由 RoundTripConservationIT 全量回归守）。
+ * （见 docs/tech/living-sponge-tech.md §3；灯泡行为不变由 RoundTripConservationIT 全量回归守）。
  */
 class PerItemLedgerTest {
 
