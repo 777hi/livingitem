@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -133,6 +134,84 @@ class CrossContainerTransferContainerLikeTest {
         ItemStack fromChest = chest.get(DataComponents.CONTAINER).getStackInSlot(0);
         assertTrue(fromChest.is(Items.APPLE), "进入箱子内部的是苹果");
         assertEquals(1, chest.getCount(), "箱子本体不被移动");
+    }
+
+    @Test
+    @DisplayName("源槽级预检：过滤拒绝的拉取源不创建访问器、不触碰邻居提取")
+    void pull_filteredOut_skipsBeforeNeighborAccess() {
+        ctx = new FakeContainerContext(27, 9).withBlockPos(ORIGIN);
+        ItemStack chest = livingChest();
+        ctx.set(3, chest);
+
+        Level level = mockSingleChestLevel();
+        AtomicInteger extractCalls = new AtomicInteger();
+        ItemStackHandler neighbor = new ItemStackHandler(1) {
+            @Override
+            public ItemStack extractItem(int slot, int amount, boolean simulate) {
+                extractCalls.incrementAndGet();
+                return super.extractItem(slot, amount, simulate);
+            }
+        };
+        neighbor.setStackInSlot(0, new ItemStack(Items.APPLE, 5));
+        stubNeighborBehind(level, neighbor);
+
+        FilterData blacklistApple = new FilterData(
+            List.of("minecraft:apple"), List.of(), List.of(), List.of(),
+            List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        ResolvedSlots resolved = ResolvedSlots.ofTransfer(-1, 3, Pos2D.UP, Pos2D.DOWN);
+        TransferOutcome pulled = CrossContainerTransfer.execute(ctx, resolved, level, blacklistApple,
+            5, 0, new TickContext(ctx));
+
+        assertFalse(pulled.movedAnything(), "过滤器拒绝苹果 ⇒ 不应发生拉取");
+        assertEquals(0, extractCalls.get(), "预检应在创建访问器 / 调用邻居 extractItem 之前短路");
+        assertEquals(5, neighbor.getStackInSlot(0).getCount(), "邻居源槽保持原样");
+        assertTrue(containerEmpty(chest), "活箱子未收到物品");
+    }
+
+    @Test
+    @DisplayName("源槽级预检：邻居间直传中过滤拒绝的源槽不触碰目标容器")
+    void betweenNeighbors_filteredOut_skipsTargetScan() {
+        ctx = new FakeContainerContext(27, 9).withBlockPos(ORIGIN);
+        Level level = mockSingleChestLevel();
+
+        AtomicInteger sourceExtracts = new AtomicInteger();
+        ItemStackHandler source = new ItemStackHandler(1) {
+            @Override
+            public ItemStack extractItem(int slot, int amount, boolean simulate) {
+                sourceExtracts.incrementAndGet();
+                return super.extractItem(slot, amount, simulate);
+            }
+        };
+        source.setStackInSlot(0, new ItemStack(Items.APPLE, 5));
+
+        AtomicInteger targetReads = new AtomicInteger();
+        ItemStackHandler target = new ItemStackHandler(1) {
+            @Override
+            public ItemStack getStackInSlot(int slot) {
+                targetReads.incrementAndGet();
+                return super.getStackInSlot(slot);
+            }
+        };
+
+        BlockPos east = ORIGIN.relative(Direction.EAST);
+        BlockPos west = ORIGIN.relative(Direction.WEST);
+        Mockito.<IItemHandler>when(level.getCapability(
+            eq(Capabilities.ItemHandler.BLOCK), eq(east), eq(Direction.WEST))).thenReturn(source);
+        Mockito.<IItemHandler>when(level.getCapability(
+            eq(Capabilities.ItemHandler.BLOCK), eq(west), eq(Direction.EAST))).thenReturn(target);
+
+        FilterData blacklistApple = new FilterData(
+            List.of("minecraft:apple"), List.of(), List.of(), List.of(),
+            List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        ResolvedSlots resolved = ResolvedSlots.ofTransfer(-1, -1, Pos2D.LEFT, Pos2D.RIGHT);
+        TransferOutcome outcome = CrossContainerTransfer.execute(ctx, resolved, level, blacklistApple,
+            5, 0, new TickContext(ctx));
+
+        assertFalse(outcome.movedAnything(), "源槽苹果被黑名单拒绝 ⇒ 不成交");
+        assertEquals(0, sourceExtracts.get(), "预检应跳过源访问器创建 / 提取");
+        assertEquals(0, targetReads.get(), "拒绝的源槽不应触发目标槽扫描");
+        assertEquals(5, source.getStackInSlot(0).getCount(), "源槽保持原样");
+        assertTrue(target.getStackInSlot(0).isEmpty(), "目标容器保持空");
     }
 
     @Test

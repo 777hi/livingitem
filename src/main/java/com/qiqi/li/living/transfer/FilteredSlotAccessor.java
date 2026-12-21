@@ -17,7 +17,7 @@ public class FilteredSlotAccessor implements SlotAccessor {
 
     public FilteredSlotAccessor(SlotAccessor delegate, FilterData filterData) {
         this.delegate = delegate;
-        this.filterData = filterData;
+        this.filterData = filterData != null && filterData.hasAnyRules() ? filterData : null;
     }
 
     @Override

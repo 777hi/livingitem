@@ -97,7 +97,7 @@ public final class SlotAccessorFactory {
         for (Provider provider : PROVIDERS) {
             SlotAccessor raw = provider.create(server, containerCtx, slot, filterData, transferredTargetSlots, snapshot);
             if (raw != null) {
-                return new FilteredSlotAccessor(raw, filterData);
+                return applyFilter(raw, filterData);
             }
         }
 
@@ -105,7 +105,7 @@ public final class SlotAccessorFactory {
         SlotAccessor fallback = defaultProvider(server, containerCtx, slot, filterData,
             transferredTargetSlots, snapshot);
         if (fallback != null) {
-            return new FilteredSlotAccessor(fallback, filterData);
+            return applyFilter(fallback, filterData);
         }
 
         LOGGER.warn("No SlotAccessor provider matched for slot {} in container {}", slot, containerCtx.getContainerKey());
@@ -119,6 +119,11 @@ public final class SlotAccessorFactory {
                                                   FilterData filterData,
                                                   Level level, BlockPos neighborPos) {
         SlotAccessor raw = new NeighborSlotAccessor(handler, slot, level, neighborPos);
+        return applyFilter(raw, filterData);
+    }
+
+    private static SlotAccessor applyFilter(SlotAccessor raw, FilterData filterData) {
+        if (filterData == null || !filterData.hasAnyRules()) return raw;
         return new FilteredSlotAccessor(raw, filterData);
     }
 

@@ -6,12 +6,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+
+import com.qiqi.li.living.transfer.FilterData;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -42,7 +43,11 @@ public final class ItemFilterComponent {
     }
 
     public static String getCompositeKey(ItemStack stack) {
-        return getItemId(stack) + "@" + stack.getComponents().hashCode();
+        return getCompositeKey(getItemId(stack), stack);
+    }
+
+    private static String getCompositeKey(String itemId, ItemStack stack) {
+        return itemId + "@" + stack.getComponents().hashCode();
     }
 
     public static Set<String> collectItemTags(ItemStack stack) {
@@ -52,85 +57,15 @@ public final class ItemFilterComponent {
         return tags;
     }
 
-    public static boolean allows(com.qiqi.li.living.transfer.FilterData filterData, ItemStack item) {
+    public static boolean allows(FilterData filterData, ItemStack item) {
         if (filterData == null || item.isEmpty()) return true;
-        if (filterData.equals(com.qiqi.li.living.transfer.FilterData.EMPTY)) return true;
-        return allowsByPriority(new FilterSets(filterData), item);
-    }
+        FilterData.Compiled fs = filterData.compiled();
+        if (!fs.hasAnyRules()) return true;
 
-    public static boolean allowsItemType(com.qiqi.li.living.transfer.FilterData filterData, String itemId) {
-        if (filterData == null) return true;
-        if (filterData.equals(com.qiqi.li.living.transfer.FilterData.EMPTY)) return true;
-        return allowsItemTypeByPriority(new FilterSets(filterData), itemId);
-    }
-
-    public static boolean hasFilterRules(com.qiqi.li.living.transfer.FilterData filterData) {
-        if (filterData == null) return false;
-        if (filterData.equals(com.qiqi.li.living.transfer.FilterData.EMPTY)) return false;
-        return new FilterSets(filterData).hasAnyRules();
-    }
-
-    public static void appendFilterTooltip(com.qiqi.li.living.transfer.FilterData filterData,
-                                            Consumer<Component> tooltipAdder) {
-        if (filterData == null || filterData.equals(com.qiqi.li.living.transfer.FilterData.EMPTY)) return;
-
-        FilterSets fs = new FilterSets(filterData);
-        Map<String, Integer> idSlots = listToSlotMap(filterData.blacklist(), filterData.blacklistSlots());
-        idSlots.putAll(listToSlotMap(filterData.whitelist(), filterData.whitelistSlots()));
-        Map<String, Integer> tagSlots = listToSlotMap(filterData.blTags(), filterData.blTagSlots());
-        tagSlots.putAll(listToSlotMap(filterData.wlTags(), filterData.wlTagSlots()));
-
-        boolean hasWhitelist = fs.hasWhitelistRules();
-        boolean hasBlacklist = !fs.blacklist.isEmpty() || !fs.blComposites.isEmpty() || !fs.blTags.isEmpty();
-
-        if (hasWhitelist) {
-            tooltipAdder.accept(Component.translatable("tooltip.livingitem.filter.whitelist"));
-            appendFilterEntries(tooltipAdder, fs.whitelist, fs.wlComposites, fs.wlTags, idSlots, tagSlots);
-        }
-
-        if (hasBlacklist) {
-            tooltipAdder.accept(Component.translatable("tooltip.livingitem.filter.blacklist"));
-            appendFilterEntries(tooltipAdder, fs.blacklist, fs.blComposites, fs.blTags, idSlots, tagSlots);
-        }
-    }
-
-    // ==================== 内部实现 ====================
-
-    private static class FilterSets {
-        final Set<String> blacklist;
-        final Set<String> whitelist;
-        final Set<String> blComposites;
-        final Set<String> wlComposites;
-        final Set<String> blTags;
-        final Set<String> wlTags;
-
-        FilterSets(com.qiqi.li.living.transfer.FilterData data) {
-            blacklist = new HashSet<>(data.blacklist());
-            whitelist = new HashSet<>(data.whitelist());
-            blComposites = new HashSet<>(data.blComposites());
-            wlComposites = new HashSet<>(data.wlComposites());
-            blTags = new HashSet<>(data.blTags());
-            wlTags = new HashSet<>(data.wlTags());
-        }
-
-        boolean hasWhitelistRules() {
-            return !whitelist.isEmpty() || !wlComposites.isEmpty() || !wlTags.isEmpty();
-        }
-
-        boolean hasAnyRules() {
-            return !blacklist.isEmpty() || hasWhitelistRules()
-                    || !blComposites.isEmpty() || !blTags.isEmpty();
-        }
-    }
-
-    private static boolean allowsByPriority(FilterSets fs, ItemStack item) {
         String itemId = getItemId(item);
-        String composite = getCompositeKey(item);
-
-        int wlPriority = calcMatchPriority(itemId, composite, item,
-                fs.whitelist, fs.wlComposites, fs.wlTags);
-        int blPriority = calcMatchPriority(itemId, composite, item,
-                fs.blacklist, fs.blComposites, fs.blTags);
+        String composite = fs.hasComposites() ? getCompositeKey(itemId, item) : null;
+        int wlPriority = calcMatchPriority(fs, true, itemId, composite, item);
+        int blPriority = calcMatchPriority(fs, false, itemId, composite, item);
 
         if (wlPriority > 0 && blPriority > 0) {
             return wlPriority > blPriority;
@@ -141,33 +76,69 @@ public final class ItemFilterComponent {
         return !fs.hasWhitelistRules();
     }
 
-    private static int calcMatchPriority(String itemId, String composite, ItemStack item,
-            Set<String> idSet, Set<String> compositeSet, Set<String> tagSet) {
-        if (compositeSet.contains(composite)) return PRIORITY_NBT;
+    public static boolean allowsItemType(FilterData filterData, String itemId) {
+        if (filterData == null) return true;
+        FilterData.Compiled fs = filterData.compiled();
+        if (!fs.hasAnyRules()) return true;
+        return allowsItemTypeByPriority(fs, itemId);
+    }
 
-        boolean hasNbtForId = hasNbtEntriesForId(compositeSet, itemId);
-        if (!hasNbtForId && idSet.contains(itemId)) return PRIORITY_ID;
+    public static boolean hasFilterRules(FilterData filterData) {
+        return filterData != null && filterData.hasAnyRules();
+    }
 
-        if (matchesAnyTag(item, tagSet)) return PRIORITY_TAG;
+    public static void appendFilterTooltip(FilterData filterData,
+                                            Consumer<Component> tooltipAdder) {
+        if (filterData == null) return;
+        FilterData.Compiled fs = filterData.compiled();
+        if (!fs.hasAnyRules()) return;
+
+        Map<String, Integer> idSlots = listToSlotMap(filterData.blacklist(), filterData.blacklistSlots());
+        idSlots.putAll(listToSlotMap(filterData.whitelist(), filterData.whitelistSlots()));
+        Map<String, Integer> tagSlots = listToSlotMap(filterData.blTags(), filterData.blTagSlots());
+        tagSlots.putAll(listToSlotMap(filterData.wlTags(), filterData.wlTagSlots()));
+
+        boolean hasWhitelist = fs.hasWhitelistRules();
+        boolean hasBlacklist = !fs.blacklist().isEmpty() || !fs.blComposites().isEmpty() || !fs.blTags().isEmpty();
+
+        if (hasWhitelist) {
+            tooltipAdder.accept(Component.translatable("tooltip.livingitem.filter.whitelist"));
+            appendFilterEntries(tooltipAdder, fs.whitelist(), fs.wlComposites(), fs.wlTags(),
+                idSlots, tagSlots, fs, true);
+        }
+
+        if (hasBlacklist) {
+            tooltipAdder.accept(Component.translatable("tooltip.livingitem.filter.blacklist"));
+            appendFilterEntries(tooltipAdder, fs.blacklist(), fs.blComposites(), fs.blTags(),
+                idSlots, tagSlots, fs, false);
+        }
+    }
+
+    // ==================== 内部实现 ====================
+
+    private static int calcMatchPriority(FilterData.Compiled fs, boolean whitelistSide,
+            String itemId, String composite, ItemStack item) {
+        if (composite != null && fs.composites(whitelistSide).contains(composite)) return PRIORITY_NBT;
+
+        boolean hasNbtForId = fs.hasNbtEntriesForId(whitelistSide, itemId);
+        if (!hasNbtForId && fs.ids(whitelistSide).contains(itemId)) return PRIORITY_ID;
+
+        if (fs.matchesAnyTag(whitelistSide, item)) return PRIORITY_TAG;
 
         return 0;
     }
 
-    private static boolean allowsItemTypeByPriority(FilterSets fs, String itemId) {
-        boolean wlHasNbtForId = hasNbtEntriesForId(fs.wlComposites, itemId);
-        boolean blHasNbtForId = hasNbtEntriesForId(fs.blComposites, itemId);
+    private static boolean allowsItemTypeByPriority(FilterData.Compiled fs, String itemId) {
+        boolean wlHasNbtForId = fs.hasNbtEntriesForId(true, itemId);
+        boolean blHasNbtForId = fs.hasNbtEntriesForId(false, itemId);
 
         int wlPriority = 0;
-        if (!wlHasNbtForId && fs.whitelist.contains(itemId)) wlPriority = PRIORITY_ID;
-        if (wlPriority == 0) {
-            wlPriority = calcTagPriorityForItemId(itemId, fs.wlTags);
-        }
+        if (!wlHasNbtForId && fs.whitelist().contains(itemId)) wlPriority = PRIORITY_ID;
+        if (wlPriority == 0 && fs.matchesAnyTagForItemId(true, itemId)) wlPriority = PRIORITY_TAG;
 
         int blPriority = 0;
-        if (!blHasNbtForId && fs.blacklist.contains(itemId)) blPriority = PRIORITY_ID;
-        if (blPriority == 0) {
-            blPriority = calcTagPriorityForItemId(itemId, fs.blTags);
-        }
+        if (!blHasNbtForId && fs.blacklist().contains(itemId)) blPriority = PRIORITY_ID;
+        if (blPriority == 0 && fs.matchesAnyTagForItemId(false, itemId)) blPriority = PRIORITY_TAG;
 
         if (wlPriority > 0 && blPriority > 0) return wlPriority > blPriority;
         if (wlPriority > 0) return true;
@@ -176,47 +147,14 @@ public final class ItemFilterComponent {
         return !fs.hasWhitelistRules();
     }
 
-    private static boolean hasNbtEntriesForId(Set<String> composites, String itemId) {
-        String prefix = itemId + "@";
-        for (String c : composites) {
-            if (c.startsWith(prefix)) return true;
-        }
-        return false;
-    }
-
-    private static boolean matchesAnyTag(ItemStack item, Set<String> tagStrings) {
-        if (tagStrings.isEmpty()) return false;
-        Holder<Item> holder = BuiltInRegistries.ITEM.wrapAsHolder(item.getItem());
-        for (String tagStr : tagStrings) {
-            TagKey<Item> tagKey = TagKey.create(
-                    BuiltInRegistries.ITEM.key(), ResourceLocation.parse(tagStr));
-            if (holder.is(tagKey)) return true;
-        }
-        return false;
-    }
-
-    private static int calcTagPriorityForItemId(String itemId, Set<String> tagSet) {
-        if (tagSet.isEmpty()) return 0;
-        try {
-            ResourceLocation rl = ResourceLocation.parse(itemId);
-            Item item = BuiltInRegistries.ITEM.get(rl);
-            Holder<Item> holder = BuiltInRegistries.ITEM.wrapAsHolder(item);
-            for (String tagStr : tagSet) {
-                TagKey<Item> tagKey = TagKey.create(
-                        BuiltInRegistries.ITEM.key(), ResourceLocation.parse(tagStr));
-                if (holder.is(tagKey)) return PRIORITY_TAG;
-            }
-        } catch (Exception ignored) {}
-        return 0;
-    }
-
     private static String getItemId(ItemStack stack) {
         return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
     }
 
     private static void appendFilterEntries(Consumer<Component> tooltipAdder,
             Set<String> idSet, Set<String> compositeSet, Set<String> tagSet,
-            Map<String, Integer> idSlots, Map<String, Integer> tagSlots) {
+            Map<String, Integer> idSlots, Map<String, Integer> tagSlots,
+            FilterData.Compiled fs, boolean whitelistSide) {
         for (String composite : compositeSet) {
             int at = composite.indexOf('@');
             String itemId = at > 0 ? composite.substring(0, at) : composite;
@@ -229,7 +167,7 @@ public final class ItemFilterComponent {
             tooltipAdder.accept(line.withStyle(net.minecraft.ChatFormatting.GRAY));
         }
         for (String itemId : idSet) {
-            if (hasNbtEntriesForId(compositeSet, itemId)) continue;
+            if (fs.hasNbtEntriesForId(whitelistSide, itemId)) continue;
             Integer slot = idSlots.get(itemId);
             MutableComponent line = Component.literal("  - ").append(getItemDisplayName(itemId));
             if (slot != null && slot >= 0) {

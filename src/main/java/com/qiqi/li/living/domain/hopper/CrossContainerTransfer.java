@@ -22,6 +22,7 @@ import com.qiqi.li.living.model.Pos2D;
 import com.qiqi.li.living.util.DoubleChestPositions;
 import com.qiqi.li.living.model.ResolvedSlots;
 import com.qiqi.li.living.transfer.FilterData;
+import com.qiqi.li.living.transfer.internal.ItemFilterComponent;
 import com.qiqi.li.living.domain.hopper.TransferOutcome.Reason;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -202,6 +203,7 @@ public final class CrossContainerTransfer {
             ItemStack stack = neighborHandler.getStackInSlot(i);
             if (stack.isEmpty() || LivingItemManager.isLivingItem(stack)) continue;
             if (container != null && !container.canTakeItem(container, i, stack)) continue;
+            if (filter != null && !ItemFilterComponent.allows(filter, stack)) continue;
             SlotAccessor source = SlotAccessorFactory.createForNeighbor(neighborHandler, i, filter, level, neighborPos);
             int moved = SlotAccessor.transferAmount(source, target, amount);
             if (moved > 0) return moved;
@@ -381,6 +383,8 @@ public final class CrossContainerTransfer {
             ItemStack sourceStack = sourceHandler.getStackInSlot(i);
             if (sourceStack.isEmpty() || LivingItemManager.isLivingItem(sourceStack)) continue;
             if (sourceContainer != null && !sourceContainer.canTakeItem(sourceContainer, i, sourceStack)) continue;
+            // 源槽级预检：过滤结果只取决于源物品，拒绝时无需创建访问器或遍历目标槽。
+            if (filterData != null && !ItemFilterComponent.allows(filterData, sourceStack)) continue;
 
             SlotAccessor source = SlotAccessorFactory.createForNeighbor(sourceHandler, i, filterData, level, sourceNeighborPos);
             TransferOutcome outcome = tryPushToNeighbor(targetHandler, targetNeighborPos, level, source, amount, sourceStack);

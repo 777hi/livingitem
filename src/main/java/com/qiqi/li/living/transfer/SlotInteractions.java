@@ -8,6 +8,7 @@ import javax.annotation.Nullable;
 
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.transfer.internal.ItemFilterComponent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
@@ -176,6 +177,7 @@ public final class SlotInteractions {
             ItemStack cargo = neighborHandler.getStackInSlot(i);
             if (cargo.isEmpty() || !canInteract(cargo, target)) continue;
             if (container != null && !container.canTakeItem(container, i, cargo)) continue;
+            if (filter != null && !ItemFilterComponent.allows(filter, cargo)) continue;
             SlotAccessor source = SlotAccessorFactory.createForNeighbor(neighborHandler, i, filter, level, neighborPos);
             if (tryInteract(source, cargo, target, level, origin)) return true;
         }
