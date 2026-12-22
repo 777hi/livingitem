@@ -239,7 +239,7 @@ final class BulbBank {
             // ≫ Long.MAX（9.22e18）→ 商变负数/乱值 → 本轮几乎分不出去 → leftover = accept
             // → 零头回收的 while 每轮只扣 count mFE，退化成 ~10 亿轮全槽扫描
             // （实测 27 槽 × 64 盏 + 外部请求 50 万 FE ⇒ 7.8e6 次 getStackInSlot
-            // ≈ 1.17s/tick，与 spark 的 1094ms 慢 tick 吻合）。详见 PowerMath#mulDivFloor。
+            // ≈ 1.17s/tick，与实测 1094ms 慢 tick 记录吻合）。详见 PowerMath#mulDivFloor。
             long share = PowerMath.mulDivFloor(accept, remaining[i], totalRemaining);
             int count = stack.getCount();
             // 均分与记账走共享内核（PerItemLedger，2026-11-01 自本处抽出供 power/sponge 两域同源）

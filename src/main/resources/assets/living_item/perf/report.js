@@ -75,6 +75,20 @@
     } else {
       $('rangeInfo').textContent = '暂无窗口数据';
     }
+    const ctx = report.captureContext;
+    const ctxEl = $('captureContext');
+    if (ctx && ctxEl) {
+      const flags = ctx.flags || {};
+      const flagText = [
+        ['perf.detail', flags.perfDetail],
+        ['discovery', flags.debugDiscovery],
+        ['stress', flags.debugStress],
+        ['sensing', flags.debugSensing]
+      ].map(([name, on]) => name + (on ? '=开' : '=关')).join(' · ');
+      ctxEl.textContent = '采集上下文：已结算 ' + fmtInt(ctx.settledWindows || 0) + ' 窗 · 进行中 '
+        + fmtInt(ctx.inProgressWindows || 0) + ' 窗 · 开关 ' + flagText;
+      ctxEl.title = '诊断开关取导出报告时进程上的 JVM 系统属性；只有开启对应开关才会产生明细日志。';
+    }
   }
 
   function renderPicker() {
@@ -561,6 +575,102 @@
     detailEl.innerHTML = renderDomainDetail(s, domains, ticks);
   }
 
+  const BLOCK_SCAN_CHILDREN = ['dispatch', 'idle_probe', 'scan', 'func_tick', 'container_data', 'stress', 'flush_slots'];
+  const BLOCK_SCAN_TOP = ['maintain', 'traverse', 'chunk_loop', 'capability', 'container_total'];
+  const BLOCK_SCAN_LABELS = {
+    maintain: '缓存维护 / 重扫',
+    traverse: '区块集合 / 定位 / 移除',
+    chunk_loop: '区块内 BE 遍历 / 过滤',
+    capability: '能力查询（getCapability）',
+    container_total: '方块容器处理合计',
+    dispatch: '上下文构建 / 去重',
+    idle_probe: '静息探测 / 早退',
+    scan: '前置 + 分组扫描',
+    func_tick: '功能 tick',
+    container_data: '容器级数据 tick',
+    stress: '写回钩子',
+    flush_slots: '脏槽刷新'
+  };
+
+  function renderBlockScanBreakdown(s) {
+    const el = $('blockScanPhases');
+    const note = $('blockScanNote');
+    if (!el) return;
+    if (!Array.isArray(s.blockScanPhases)) {
+      el.innerHTML = '<div class="empty-note">旧版报告不包含 blockScan 拆解数据，请用新版本重新导出</div>';
+      if (note) note.textContent = '';
+      return;
+    }
+    if (!s.blockScanPhases.length) {
+      el.innerHTML = '<div class="empty-note">本窗口没有 blockScan 拆解记录（可能未启用方块容器扫描）</div>';
+      if (note) note.textContent = '';
+      return;
+    }
+    const ticks = Math.max(1, Number(s.ticks) || 0);
+    const byName = {};
+    s.blockScanPhases.forEach((p) => { byName[p.name] = p; });
+    const tickPhase = (s.tickPhases || []).find((p) => p.name === 'blockScan');
+    const tickPhaseAvg = tickPhase ? Number(tickPhase.avgNanos || 0) : 0;
+    const topSum = BLOCK_SCAN_TOP.reduce((sum, name) => {
+      const p = byName[name];
+      return sum + (p ? Number(p.totalNanos || 0) : 0);
+    }, 0);
+    const totalNanos = Math.max(tickPhaseAvg > 0 ? tickPhaseAvg * ticks : 0, topSum);
+    const blockAvg = totalNanos / ticks;
+    const container = byName.container_total;
+    const childSum = BLOCK_SCAN_CHILDREN.reduce((sum, name) => {
+      const p = byName[name];
+      return sum + (p ? Number(p.totalNanos || 0) : 0);
+    }, 0);
+    const containerOther = container ? Math.max(0, Number(container.totalNanos || 0) - childSum) : 0;
+    const topResidual = Math.max(0, totalNanos - topSum);
+    const rows = [];
+    function addRaw(name) {
+      const p = byName[name];
+      if (!p) return;
+      rows.push({
+        label: BLOCK_SCAN_LABELS[name] || name,
+        key: name,
+        child: BLOCK_SCAN_CHILDREN.indexOf(name) >= 0,
+        totalNanos: Number(p.totalNanos || 0),
+        calls: Number(p.calls || 0),
+        maxNanos: Number(p.maxNanos || 0)
+      });
+    }
+    ['maintain', 'traverse', 'chunk_loop', 'capability', 'container_total'].forEach(addRaw);
+    if (container) {
+      BLOCK_SCAN_CHILDREN.forEach(addRaw);
+      if (containerOther > 0) {
+        rows.push({ label: '容器其余（未归类）', child: true, totalNanos: containerOther, calls: null, maxNanos: null });
+      }
+    }
+    if (topResidual > 0) {
+      rows.push({ label: '外层其余（未归类）', child: false, totalNanos: topResidual, calls: null, maxNanos: null });
+    }
+    const maxPerTick = Math.max(1, blockAvg);
+    el.innerHTML = rows.map((r) => {
+      const perTick = r.totalNanos / ticks;
+      const share = totalNanos > 0 ? r.totalNanos * 100 / totalNanos : 0;
+      const width = Math.min(100, Math.max(perTick > 0 ? 1.5 : 0, perTick / maxPerTick * 100));
+      const subParts = ['窗口合计 ' + fmtNanos(r.totalNanos)];
+      if (r.calls !== null) subParts.push('调用 ' + fmtInt(r.calls) + ' 次');
+      if (r.maxNanos !== null) subParts.push('单次最大 ' + fmtNanos(r.maxNanos));
+      const tip = (r.key ? r.key + '：' : '') + r.label + '，每拍 ' + fmtNanos(perTick)
+        + '，占 blockScan ' + fmtPercent(share) + '，窗口合计 ' + fmtNanos(r.totalNanos);
+      return '<div class="bar-row" title="' + esc(tip) + '">'
+        + '<div class="bar-label' + (r.child ? ' child' : '') + '">' + esc(r.label) + '</div>'
+        + '<div class="bar-track"><div class="bar-fill" style="width:' + width.toFixed(1)
+        + '%;background:' + (r.child ? 'var(--teal)' : 'var(--accent)') + '"></div></div>'
+        + '<div class="bar-value">' + esc(fmtNanos(perTick)) + ' / 拍 · ' + esc(fmtPercent(share))
+        + '<small>' + esc(subParts.join(' · ')) + '</small></div>'
+        + '</div>';
+    }).join('');
+    if (note) {
+      note.textContent = '本窗口 blockScan 平均 ' + fmtNanos(blockAvg) + ' / 拍；条目宽度与百分比按 blockScan 每拍均摊计算；'
+        + '缩进项是 processContainerAt 内部的拆分（其余 = 父项减去已列子项）。';
+    }
+  }
+
   function renderDetails() {
     const s = snapshots[selected];
     if (!s) return;
@@ -590,6 +700,8 @@
       color: 'var(--teal)',
       emptyText: '本窗口没有容器处理记录'
     });
+
+    renderBlockScanBreakdown(s);
 
     const timingColumns = [
       { label: '功能 ID', render: (r) => r.name, title: true },

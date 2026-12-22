@@ -19,6 +19,7 @@
     <div class="hero-meta">
       <div id="generatedAt" class="meta-line"></div>
       <div id="rangeInfo" class="meta-line"></div>
+      <div id="captureContext" class="meta-line"></div>
       <div class="hero-actions">
         <button id="copyJson" type="button">复制 JSON</button>
         <button id="downloadJson" type="button">下载 JSON</button>
@@ -165,6 +166,15 @@
           <div id="containerPhases" class="bars"></div>
         </article>
 
+        <article class="panel span-2">
+          <div class="panel-head">
+            <h3>blockScan 拆解（每拍平均）</h3>
+            <span class="hint">世界方块容器扫描；缩进项为容器处理合计的内部拆分，占比相对 blockScan</span>
+          </div>
+          <div id="blockScanPhases" class="bars"></div>
+          <p class="chart-note" id="blockScanNote"></p>
+        </article>
+
         <article class="panel">
           <div class="panel-head">
             <h3>功能耗时排行</h3>
@@ -221,7 +231,7 @@
         <ol>
           <li><strong>先看概览卡片：</strong>服务端每拍耗时是否超过 20ms、本模组占了多少、容器处理有没有超过 5ms 的单次调用。</li>
           <li><strong>再看趋势：</strong>偶发尖刺看 P99 / 最大耗时；持续升高看平均耗时和容器调用量。</li>
-          <li><strong>最后点窗口看明细：</strong>先看“领域性能”定位哪个领域开销最高（同时留意“公共 / 未归属”占了多少），再点领域行展开成员功能；最慢容器给出具体缓存键；传输原因看活漏斗卡在哪里。</li>
+          <li><strong>最后点窗口看明细：</strong>先看“领域性能”定位哪个领域开销最高（同时留意“公共 / 未归属”占了多少），再点领域行展开成员功能；<code>blockScan</code> 很重时看“blockScan 拆解”定位是维护、能力查询、遍历还是容器内部哪一步；最慢容器给出具体缓存键；传输原因看活漏斗卡在哪里。</li>
           <li>数据来自本模组每 60 秒结算一次的窗口，最多保留最近 1 小时。需要完整分节日志时加 <code>-Dlivingitem.perf.detail=true</code>；单次 ≥50ms 的慢容器仍会即时打 WARN。</li>
         </ol>
       </details>

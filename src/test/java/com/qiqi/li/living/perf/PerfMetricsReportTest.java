@@ -289,6 +289,38 @@ class PerfMetricsReportTest {
     }
 
     @Test
+    void blockScanPhasesAreSnapshottedAndReset() {
+        PerfMetrics.recordServerTick(1_000_000L, 0L);
+        PerfMetrics.recordServerTick(1_000_000L, 0L);
+        PerfMetrics.recordBlockScanPhase("maintain", 100_000L);
+        PerfMetrics.recordBlockScanPhase("maintain", 300_000L);
+        PerfMetrics.recordBlockScanPhase("capability", 500_000L);
+        PerfMetrics.recordBlockScanPhase("container_total", 2_000_000L);
+        PerfMetrics.recordBlockScanPhase("container_total", 4_000_000L);
+        PerfMetrics.recordBlockScanPhase("func_tick", -1L);
+
+        PerfSnapshot s = PerfMetrics.snapshotCurrentWindow();
+        assertEquals(4, s.blockScanPhases().size());
+        PerfSnapshot.TimingEntry container = s.blockScanPhases().get(0);
+        assertEquals("container_total", container.name());
+        assertEquals(2, container.calls());
+        assertEquals(3_000_000L, container.avgNanos());
+        assertEquals(4_000_000L, container.maxNanos());
+        assertEquals(6_000_000L, container.totalNanos());
+        assertEquals("capability", s.blockScanPhases().get(1).name());
+        assertEquals("maintain", s.blockScanPhases().get(2).name());
+        assertEquals(2, s.blockScanPhases().get(2).calls());
+        assertEquals(200_000L, s.blockScanPhases().get(2).avgNanos());
+        assertEquals(300_000L, s.blockScanPhases().get(2).maxNanos());
+        assertEquals(400_000L, s.blockScanPhases().get(2).totalNanos());
+        assertEquals("func_tick", s.blockScanPhases().get(3).name());
+        assertEquals(0L, s.blockScanPhases().get(3).totalNanos());
+
+        PerfMetrics.resetForTest();
+        assertTrue(PerfMetrics.snapshotCurrentWindow().blockScanPhases().isEmpty());
+    }
+
+    @Test
     void printReportStoresHistoryAndKeepsItAfterWindowReset() {
         PerfMetrics.recordServerTick(1_000_000L, 10_000_000L);
         PerfMetrics.recordTick("dim|stone(1)", 2_000_000L);

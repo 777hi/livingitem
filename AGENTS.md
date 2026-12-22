@@ -155,6 +155,7 @@ python tools/doc_check.py             # 文档一致性：路径 / 测试全绿�
 | 写测试 / 跑全量 / mock `Level` | [unit-testing.md](docs/guides/unit-testing.md) |
 | **查某子系统的待定计划 / 还欠什么** | [TODO.md](docs/TODO.md)（全项目唯一需求池） |
 | **改容器层 / 排查容器 bug** | [container-overview.md](docs/system-design/container-overview.md)（七问：先定位属于哪一问） |
+| **性能卡顿 / 日志采样排查** | [performance-triage.md](docs/guides/performance-triage.md)（采集包 → 报告分诊 → 结论归档）；日志写作约定见 [logging.md](docs/guides/logging.md) |
 | **给第三方写扩展 / 查对外契约** | [api-contract.md](docs/system-design/api-contract.md) |
 | **查全项目通用纪律**（违反即 bug） | [living-item-invariants.md](docs/system-design/living-item-invariants.md) |
 | 红电系统总体设计 | [红电系统.md](docs/system-design/红电系统.md) |

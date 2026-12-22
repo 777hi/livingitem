@@ -564,7 +564,7 @@ BE 全在 `LevelChunk.pendingBlockEntities` —— 批量晋升只发生在 `Chu
 >
 > 现状：`processLevelContainers` 每 tick 对每个 BE 调 `getCapability`，走这条路径；
 > 已实测的 Create 传送带有 `isLoaded(controller)` 守卫，未加载时直接 return，不会触发。
-> **暂未加额外防护** —— 排查触发条件：spark 火焰图里 `getChunkCacheMiss` / `chunkLoad`
+> **暂未加额外防护** —— 排查触发条件：外部采样火焰图里 `getChunkCacheMiss` / `chunkLoad`
 > 占比异常高时再回来查（注意 `PerfMetrics` 覆盖不到 provider 内部，见 §10.3）。
 
 **内部结构**：
@@ -681,7 +681,7 @@ tick N:
 | 3 | 邻居区块被**永久钉住**（票据每 tick 续期 ⇒ 超出视距仍加载）+ 连带内存、定期保存（存档体积 / 磁盘 IO）、重进存档变慢 | 容器所在区块加载期间 |
 | 4 | **语义漂移**：活物品在"已加载但不 tick"的区块里继续工作（原版 BE 只在 ≤31 跑） | 持续 |
 | 5 | **逐圈外扩**（见上） | 未实测 |
-| 6 | 诊断困难：`PerfMetrics` 看不到 provider 内部（§10.3），要用 spark 看 `getChunkCacheMiss` / `chunkLoad` | — |
+| 6 | 诊断困难：`PerfMetrics` 看不到 provider 内部（§10.3），需要额外采样看 `getChunkCacheMiss` / `chunkLoad` | — |
 | 7 | **传染**：强制加载是同步的 ⇒ 被加载区块的 `ChunkEvent.Load` 在我们调用栈里被 post ⇒ 其他模组的 Load 处理器此刻运行在"主线程正阻塞在 `managedBlock` 内"的状态，若它们也做世界交互就会撞同一个死锁 | 每次强制加载 |
 
 > 第 7 条不是本模组独有（任何同步加载都会这样），但**我们等于主动制造了这个窗口**。
@@ -2093,11 +2093,11 @@ TransferTargetPolicies.java
 PerfMetrics.java 收集模组运行时的性能数据，每 60 秒自动打印一次报告（报告在 `LivingItem.onServerTick` 末尾落盘，
 窗口时长按实际经过时间显示；无容器可 tick 时也会出）。默认只打两行摘要：`[Tick]` 总账 + `[PerfSummary]` 紧凑摘要；
 完整分节明细加 `-Dlivingitem.perf.detail=true` 才输出（全部原有行保持原格式）。它是**日志侧的粗粒度性能仪表盘**，
-用于在不接 spark 时定位「慢在哪一拍 / 哪一类容器 / 哪个功能」，细粒度调用树仍由 spark 等采样器回答（覆盖盲区见 §10.3）。
+用于定位「慢在哪一拍 / 哪一类容器 / 哪个功能」；更细的调用树不在本模组日志覆盖范围内（覆盖盲区见 §10.3）。
 
 **读数顺序**：先看两行摘要（`[Tick]` 看本模组总耗时与占比；`[PerfSummary]` 看阶段每拍成本、领域 top3、
 传输吞吐、最慢容器 top1、容器发现窗口计数）→ 需要拆分时加 `-Dlivingitem.perf.detail=true` 重跑一窗：
-`[TickPhases]` 看时间花在哪个顶层阶段 → `[SlowContainers]` 看最慢的容器 →
+`[TickPhases]` 看时间花在哪个顶层阶段 → `blockScan` 重时看 `[BlockScanPhases]` / 网页“blockScan 拆解”定位维护 / 遍历 / 能力查询 / 容器内部哪一步 → `[SlowContainers]` 看最慢的容器 →
 `[Domains]` / `[FunctionTime]` / `[ContainerDataTime]` 看哪个领域 / 功能吃时间 → `[Phases]` 看单容器内部阶段 →
 `[Cache]` / `[Snapshot]` / `[IdleSuffix]` 看缓存与静息快路径是否生效。
 
@@ -2115,6 +2115,7 @@ PerfMetrics.java 收集模组运行时的性能数据，每 60 秒自动打印�
 | `[ContainerDataTime]` | 每种 `HasContainerData` 功能的容器级数据 `tickContainerData()`（阶段 3）`calls` / `avg` / `max` / `total` |
 | `[Domains]` | 按领域聚合的单行明细：`id`、`calls=(func=功能调用数,data=容器级调用数)`、`avg`、`max`、`total`、`slots`（窗口槽位次），按 `total` 降序、`id` 并列定序。领域目录集中在 `perf/PerfDomainCatalog`（22 个 `living/domain/<id>` 领域 + `other`，`living_flint_and_steel` 归 `tnt`）；不新增玩法接口，未知 / 第三方功能 ID 归 `other`。聚合只在快照时读 `functionTimings` / `containerDataTimings` / `livingItemCounts`，热路径无新埋点；`sapling` phase、`enderFlush`、`explosion`、`hostFlush`、玩家背包扫描与工具事件 / Mixin 等**不在**当前领域归因范围（Phase 2 再按报告占比决定是否纳入） |
 | `[Phases]` | `processContext` 内部阶段（`scan` / `func_tick` / `container_data` / `stress` / `flush_slots`）单次 `avg` / `max` / `calls` |
+| `[BlockScanPhases]` | 仅世界方块容器扫描路径的子阶段窗口 `calls` / `avg` / `max` / `total`（与含玩家 / 实体容器的 `[Phases]` 分开）：`maintain`（缓存维护 / 重扫）、`traverse`（区块集合获取 + 区块定位 / 移除，残差）、`chunk_loop`（区块内 BE 拷贝 / 战利品过滤 / 循环，残差）、`capability`（`getCapability`）、`container_total`（`processContainerAt` 合计）、`dispatch`（上下文构建 / 去重）、`idle_probe`（静息探测 / 早退，`trySkipSettledContext`）、`scan`（前置 + 分组扫描，已扣除 `idle_probe`）、`func_tick` / `container_data` / `stress`（写回钩子）/ `flush_slots`。主动扫描下 `blockScan ≈ maintain + traverse + chunk_loop + capability + container_total`；`container_total` 的子项是内部拆分，差值为“容器其余 / 外层其余”。按需模式只记录能力查询与容器处理部分 |
 | `[Cache]` | `currentSize` = 各维度容器区块缓存合计（每 tick 在 `onServerTick` 更新）；`selfCleanRemoves` = 窗口内自清理移除次数 |
 | `[Snapshot]` | 容器快照 `rebuilds` / `hits` 与 `hitRate` |
 | `[Transfer]` | 活漏斗传输成功/失败次数；批次循环吞吐 `moved` / `batches` / `avgBatch`（件/次调用，60 秒累计）、`maxBatches`（单轮最大批数）、`capTruncatedRounds`（被 `MAX_BATCHES_PER_ROUND` 截断的轮数） |
@@ -2137,15 +2138,17 @@ netStress / rpm / suCapacity / beType 变化时打一条 DEBUG（逐次明细加
 一个当前进行中窗口交给 `PerfReportExporter`，在 `logs/living_item/perf/livingitem-perf-YYYYMMDD-HHmmss.html`
 写出**单文件自包含报告**（模板资源 `assets/living_item/perf/report.html|css|js`，CSS / JS / JSON 全部内嵌，
 无网络请求）。页面面向玩家：中文标签、概览卡片、趋势图（整服 vs 本模组、本模组 P99/Max、容器调用量、传输量、
-容器发现）、窗口切换（点时间按钮或图表）、“领域性能”面板（已归属 / 公共未归属摘要 + 占本模组每拍的堆叠占比条 +
+容器发现）、“blockScan 拆解（每拍平均）”面板（`blockScan` 的维护 / 遍历 / 能力查询 / `processContainerAt` 及其内部阶段按每拍均摊与占比展示，缩进子项显示容器内部拆分与“其余”）、窗口切换（点时间按钮或图表）、“领域性能”面板（已归属 / 公共未归属摘要 + 占本模组每拍的堆叠占比条 +
 领域表，点击领域行展开成员功能细分）、功能耗时排行、容器级数据耗时、最慢容器 Top20、传输原因分布、
-活物品槽位次分布（按功能 ID 显示窗口槽位次与平均槽位/拍）与其他读数；页内同时嵌入完整 JSON（含 `domainCatalog` 与每快照 `domainTimings`），支持复制 / 下载给脚本或 AI。
+活物品槽位次分布（按功能 ID 显示窗口槽位次与平均槽位/拍）与其他读数；页内同时嵌入完整 JSON（含 `domainCatalog`、`captureContext` 与每快照 `domainTimings` / `blockScanPhases`），支持复制 / 下载给脚本或 AI。
+根 JSON 的 `captureContext` 记录导出时的已结算 / 进行中窗口数与诊断开关（`perfDetail` / `debugDiscovery` / `debugStress` / `debugSensing`），页面头部同步显示，便于判断这份报告是否开了专项开关。
 领域表的“公共 / 未归属”= 本模组每拍均摊耗时 − 已归属领域每拍均摊耗时，用于避免把领域占比误当成模组全部开销
 （扫描 / 快照 / 玩家背包 / 发现队列等公共路径不计入任何领域；已归属领域每拍均摊若超过 `oursAvg`，
 页面的“公共 / 未归属”显示为 0、已归属占比裁剪到 100%）。对于没有领域字段的旧报告，页面显示“旧版报告不包含该字段”。快照只保留 top-N 容器与全部
 功能条目，避免 1 小时历史把大量 `cacheKey` 塞进内存；采集 / 日志 / 网页读同一窗口数据，网页**不解析日志**。
 聊天栏回显的绝对路径可点击：集成服挂 `ClickEvent.Action.OPEN_FILE` 直接交系统关联程序打开；专用服因
 NeoForge 序列化过滤 `OPEN_FILE`，降级为 `COPY_TO_CLIPBOARD`（点击复制服务器本机路径）。
+完整排查流程（采集包 → 报告分诊 → 结论归档）见 [guides/performance-triage.md](../guides/performance-triage.md)。
 
 ### 10.2 性能优化策略汇总
 
@@ -2173,14 +2176,18 @@ NeoForge 序列化过滤 `OPEN_FILE`，降级为 `COPY_TO_CLIPBOARD`（点击复
   **完全不在本模组处理器内** ⇒ 不在 `ours*` 计时区间内。
 - 因此 `[Tick] oursShare~` 只是「本模组处理器窗口平均耗时 / 服务端窗口平均 MSPT」的近似占比
   （两者同为窗口口径，但分母含全部第三方 tick 工作，且不含外部 mod 直调我们能力接口的耗时）；
-  「PerfMetrics 说 living_item 只占 3%」与「spark 说某方法占 98.79%」**不矛盾**，
+  「PerfMetrics 说 living_item 只占 3%」与「外部采样器说某方法占 98.79%」**不矛盾**，
   是覆盖盲区 —— 曾据此误判「卡顿与本模组无关」。
-  **交叉验证必须看 spark 节点的绝对毫秒数，不能只看百分比。**
+  **交叉验证必须看采样节点的绝对毫秒数，不能只看百分比。**
 - 用户的场景描述（「只有传输电力才卡」）比任何采样百分比都值钱 —— **先问场景，再读火焰图**。
 - 领域性能表只聚合「功能 tick + 容器级数据 tick」，不是模组总耗时的完整分解：`living_hopper` 等热点能被定位，
   但公共扫描、缓存快照、玩家背包 / 宿主同步、`sapling` / `enderFlush` / `explosion` / `hostFlush` 顶层阶段与工具事件
   不计入领域条目，统一落在报告的“公共 / 未归属”里（Phase 2 再按需补入口）。领域占比异常时先核对“公共 / 未归属”占比，
   不要以为领域相加就覆盖了整个模组。
+- `blockScan` 拆解（`[BlockScanPhases]` / 网页面板）只统计世界方块容器扫描：主动扫描包含维护、区块遍历、能力查询与容器处理；
+  按需模式（`performance.scan_block_containers=false`）没有 `maintain` / `traverse` / `chunk_loop`，只记录能力查询与容器处理，
+  其余落在“外层其余”；`blockScan` 顶账还含扫描分支外层循环等未细分开销，子项之和略小于顶账属正常。容器内部子项只覆盖
+  `processContainerAt` 路径，早期返回 / 去重 / 异常隔离等未归类的时间由“容器其余”承接。
 
 
 ## 11. Tooltip 渲染机制（客户端）

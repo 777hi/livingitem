@@ -692,13 +692,14 @@ public class ContainerLivingItemHandler {
      * 关闭隔离，让异常直接暴露。</p>
      */
     public static void processIsolated(TickableContainerContext context, Level level) {
-        processIsolated(context, level, false);
+        processIsolated(context, level, false, false);
     }
 
-    private static WorkResult processIsolated(TickableContainerContext context, Level level, boolean observeWork) {
-        if (!ISOLATION_ENABLED) return processContext(context, level, observeWork);
+    private static WorkResult processIsolated(TickableContainerContext context, Level level,
+                                              boolean observeWork, boolean trackBlockScan) {
+        if (!ISOLATION_ENABLED) return processContext(context, level, observeWork, trackBlockScan);
         try {
-            return processContext(context, level, observeWork);
+            return processContext(context, level, observeWork, trackBlockScan);
         } catch (RuntimeException e) {
             FailureThrottle.report(contextKey(context), e);
             return WorkResult.FAILED;
@@ -737,7 +738,7 @@ public class ContainerLivingItemHandler {
      * @param level 世界
      */
     public static void processContext(TickableContainerContext context, Level level) {
-        processContext(context, level, false);
+        processContext(context, level, false, false);
     }
 
     enum WorkResult {
@@ -755,17 +756,19 @@ public class ContainerLivingItemHandler {
         FAILED
     }
 
-    private static WorkResult processContext(TickableContainerContext context, Level level, boolean observeWork) {
+    private static WorkResult processContext(TickableContainerContext context, Level level,
+                                             boolean observeWork, boolean trackBlockScan) {
         Set<TickableContainerContext> active = ACTIVE_CONTEXTS.get();
         if (!active.add(context)) return WorkResult.UNCONFIRMED;
         try {
-            return processContextOnce(context, level, observeWork);
+            return processContextOnce(context, level, observeWork, trackBlockScan);
         } finally {
             active.remove(context);
         }
     }
 
-    private static WorkResult processContextOnce(TickableContainerContext context, Level level, boolean observeWork) {
+    private static WorkResult processContextOnce(TickableContainerContext context, Level level,
+                                                 boolean observeWork, boolean trackBlockScan) {
         long startNanos = System.nanoTime();
         String cacheKey = context.getCacheKey();
         ContainerEntry tickEntry = entry(context, cacheKey);
@@ -781,7 +784,11 @@ public class ContainerLivingItemHandler {
         String monitorKey = context.getContainerKey();
         com.qiqi.li.living.debug.ContainerMonitor.beforeProcess(monitorKey, context);
         if (discardInvalidatedScan(tickEntry, monitorKey)) return WorkResult.UNCONFIRMED;
-        if (trySkipSettledContext(context, tickEntry, cacheKey, monitorKey, startNanos)) {
+        long probeStartNanos = System.nanoTime();
+        boolean skippedSettled = trySkipSettledContext(context, tickEntry, cacheKey, monitorKey, startNanos);
+        long probeElapsedNanos = System.nanoTime() - probeStartNanos;
+        if (trackBlockScan) PerfMetrics.recordBlockScanPhase("idle_probe", probeElapsedNanos);
+        if (skippedSettled) {
             return isInvalidated(tickEntry) ? WorkResult.UNCONFIRMED : WorkResult.SETTLED;
         }
 
@@ -811,6 +818,12 @@ public class ContainerLivingItemHandler {
             grouped.computeIfAbsent(f, k -> new ArrayList<>());
         }
 
+        if (trackBlockScan) {
+            // 前置阶段包含静息探测；单独拆到 idle_probe，避免与探测重复计数。
+            // 在 grouped.isEmpty 早退之前记，空容器的扫描成本也纳入 blockScan 拆解。
+            PerfMetrics.recordBlockScanPhase("scan",
+                Math.max(0L, System.nanoTime() - startNanos - probeElapsedNanos));
+        }
         boolean hasWork = hasLivingItems || continuousWork;
         if (grouped.isEmpty()) return hasWork ? WorkResult.WORKING : WorkResult.SETTLED;
 
@@ -831,20 +844,20 @@ public class ContainerLivingItemHandler {
             if (tick.isRuntimeCacheInvalidated()) return WorkResult.UNCONFIRMED;
 
             long funcTickEndNanos = System.nanoTime();
-            PerfMetrics.recordPhase("func_tick", funcTickEndNanos - scanEndNanos);
+            recordContainerPhase("func_tick", funcTickEndNanos - scanEndNanos, trackBlockScan);
 
             // 阶段 3：容器级数据（按优先级排序）
             runContainerDataTicks(grouped, context, tick);
             if (tick.isRuntimeCacheInvalidated()) return WorkResult.UNCONFIRMED;
 
             long containerDataEndNanos = System.nanoTime();
-            PerfMetrics.recordPhase("container_data", containerDataEndNanos - funcTickEndNanos);
+            recordContainerPhase("container_data", containerDataEndNanos - funcTickEndNanos, trackBlockScan);
 
             // 阶段 4：各领域注册的写回钩子
             ContainerTickHooks.fireWriteback(context, tick);
 
             stressEndNanos = System.nanoTime();
-            PerfMetrics.recordPhase("stress", stressEndNanos - containerDataEndNanos);
+            recordContainerPhase("stress", stressEndNanos - containerDataEndNanos, trackBlockScan);
         } catch (RuntimeException | Error e) {
             failure = e;
             throw e;
@@ -869,7 +882,7 @@ public class ContainerLivingItemHandler {
         if (tick.isRuntimeCacheInvalidated()) return WorkResult.UNCONFIRMED;
 
         long flushSlotsEndNanos = System.nanoTime();
-        PerfMetrics.recordPhase("flush_slots", flushSlotsEndNanos - stressEndNanos);
+        recordContainerPhase("flush_slots", flushSlotsEndNanos - stressEndNanos, trackBlockScan);
 
         boolean recheck = false;
         if (observeWork && !hasWork) {
@@ -889,6 +902,12 @@ public class ContainerLivingItemHandler {
         if (isInvalidated(tickEntry)) return WorkResult.UNCONFIRMED;
         if (recheck) return WorkResult.RECHECK;
         return hasWork ? WorkResult.WORKING : WorkResult.SETTLED;
+    }
+
+    /** 同时记入全局容器阶段与 blockScan 专用阶段；后者只在方块容器扫描路径传入 true。 */
+    private static void recordContainerPhase(String phase, long elapsedNanos, boolean trackBlockScan) {
+        PerfMetrics.recordPhase(phase, elapsedNanos);
+        if (trackBlockScan) PerfMetrics.recordBlockScanPhase(phase, elapsedNanos);
     }
 
     /** 单次容器处理慢于阈值的即时告警（只抓一次性尖刺；重复同容器由 FailureThrottle 按 key 抑制）。 */
@@ -1125,32 +1144,58 @@ public class ContainerLivingItemHandler {
     public static boolean processContainerAt(Level level, BlockPos pos, IItemHandler handler,
                                               IdentityHashMap<IItemHandler, Boolean> processedHandlers,
                                               Set<String> processedKeys) {
-        TickableContainerContext context = contextForDispatch(level, pos, handler, processedHandlers, processedKeys);
-        if (context == null) return false;
-        processIsolated(context, level);
-        return true;
+        long totalStartNanos = System.nanoTime();
+        try {
+            TickableContainerContext context;
+            long dispatchStartNanos = System.nanoTime();
+            try {
+                context = contextForDispatch(level, pos, handler, processedHandlers, processedKeys);
+            } finally {
+                PerfMetrics.recordBlockScanPhase("dispatch", System.nanoTime() - dispatchStartNanos);
+            }
+            if (context == null) return false;
+            processIsolated(context, level, false, true);
+            return true;
+        } finally {
+            PerfMetrics.recordBlockScanPhase("container_total", System.nanoTime() - totalStartNanos);
+        }
     }
 
     static WorkResult processRegisteredAt(Level level, BlockPos pos, List<BlockEntity> hosts,
                                           IdentityHashMap<IItemHandler, Boolean> processedHandlers,
                                           Set<String> processedKeys) {
+        long capStartNanos = System.nanoTime();
         IItemHandler handler;
         try {
             handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
         } catch (RuntimeException e) {
+            PerfMetrics.recordBlockScanPhase("capability", System.nanoTime() - capStartNanos);
             FailureThrottle.report("on_demand|" + pos.toShortString(), e);
             return WorkResult.FAILED;
         }
+        PerfMetrics.recordBlockScanPhase("capability", System.nanoTime() - capStartNanos);
         if (handler == null) return WorkResult.UNAVAILABLE;
-        TickableContainerContext context = contextForDispatch(level, pos, handler, processedHandlers, processedKeys);
-        // 传入了非空 handler ⇒ 这里的 null 只可能是同拍去重 / 战利品未开 / 上下文未成立。
-        if (context == null) return WorkResult.UNCONFIRMED;
-        var actualHosts = context.getDataHosts();
-        if (actualHosts.size() != hosts.size()) return WorkResult.UNCONFIRMED;
-        for (int i = 0; i < hosts.size(); i++) {
-            if (actualHosts.get(i) != hosts.get(i)) return WorkResult.UNCONFIRMED;
+
+        long containerStartNanos = System.nanoTime();
+        TickableContainerContext context;
+        long dispatchStartNanos = System.nanoTime();
+        try {
+            context = contextForDispatch(level, pos, handler, processedHandlers, processedKeys);
+        } finally {
+            PerfMetrics.recordBlockScanPhase("dispatch", System.nanoTime() - dispatchStartNanos);
         }
-        return processIsolated(context, level, true);
+        try {
+            // 传入了非空 handler ⇒ 这里的 null 只可能是同拍去重 / 战利品未开 / 上下文未成立。
+            if (context == null) return WorkResult.UNCONFIRMED;
+            var actualHosts = context.getDataHosts();
+            if (actualHosts.size() != hosts.size()) return WorkResult.UNCONFIRMED;
+            for (int i = 0; i < hosts.size(); i++) {
+                if (actualHosts.get(i) != hosts.get(i)) return WorkResult.UNCONFIRMED;
+            }
+            return processIsolated(context, level, true, true);
+        } finally {
+            PerfMetrics.recordBlockScanPhase("container_total", System.nanoTime() - containerStartNanos);
+        }
     }
 
     private static TickableContainerContext contextForDispatch(Level level, BlockPos pos, IItemHandler handler,

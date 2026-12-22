@@ -35,6 +35,7 @@ public record PerfSnapshot(
     List<CountEntry> livingItems,
     List<PhaseEntry> tickPhases,
     List<PhaseEntry> containerPhases,
+    List<TimingEntry> blockScanPhases,
     List<TimingEntry> functionTimings,
     List<TimingEntry> containerDataTimings,
     List<DomainTimingEntry> domainTimings,
@@ -47,6 +48,7 @@ public record PerfSnapshot(
         livingItems = List.copyOf(livingItems);
         tickPhases = List.copyOf(tickPhases);
         containerPhases = List.copyOf(containerPhases);
+        blockScanPhases = List.copyOf(blockScanPhases);
         functionTimings = List.copyOf(functionTimings);
         containerDataTimings = List.copyOf(containerDataTimings);
         domainTimings = List.copyOf(domainTimings);

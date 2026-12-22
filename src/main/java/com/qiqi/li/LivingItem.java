@@ -649,6 +649,7 @@ public class LivingItem {
     }
 
     private void processLevelContainers(ServerLevel level) {
+        long methodStartNanos = System.nanoTime();
         var cache = ContainerChunkCache.getInstance();
 
         // 每 tick 维护：消费上一 tick 累积的重扫请求（刚放置的容器 / 新加载区块），
@@ -656,7 +657,10 @@ public class LivingItem {
         // ⚠️ 必须在下面的早退之前 —— 清理不能依赖本维度是否有可处理区块。
         // ⚠️ 这里（ServerTickEvent.Pre）也是唯一允许做能力查询的重扫入口 ——
         // 区块加载事件里绝不能扫，见 ContainerChunkCache.onChunkLoad 的红线说明。
+        long maintainStartNanos = System.nanoTime();
         cache.maintain(level);
+        long maintainNanos = System.nanoTime() - maintainStartNanos;
+        PerfMetrics.recordBlockScanPhase("maintain", maintainNanos);
 
         // ⚠️ getProcessableChunks（而非原始缓存）会过滤掉"已加载但不 tick"的最外一圈（33 圈）：
         // 各活物品逻辑会读相邻一格的方块（红石 getSignal / 活漏斗邻居容器 / 大箱子另一半 /
@@ -664,12 +668,17 @@ public class LivingItem {
         // ticking 区块则**可证明安全**（ChunkMap.prepareTickingChunk 保证其 3×3 邻域已是 FULL）。
         // 详见 ContainerChunkCache.getProcessableChunks 的说明。
         var chunkSet = cache.getProcessableChunks(level);
-        if (chunkSet.isEmpty()) return;
+        if (chunkSet.isEmpty()) {
+            PerfMetrics.recordBlockScanPhase("traverse",
+                System.nanoTime() - methodStartNanos - maintainNanos);
+            return;
+        }
 
         var toRemove = new java.util.ArrayList<ChunkPos>();
 
         long startNanos = System.nanoTime();
         int processedCount = 0;
+        long chunkContainersNanos = 0;
 
         for (var chunkPos : chunkSet) {
             var chunk = level.getChunkSource().getChunkNow(chunkPos.x, chunkPos.z);
@@ -679,8 +688,10 @@ public class LivingItem {
                 continue;
             }
 
+            long chunkStartNanos = System.nanoTime();
             int chunkProcessed = processChunkContainers(
                 level, chunk, reusableHandlerMap, reusableKeySet);
+            chunkContainersNanos += System.nanoTime() - chunkStartNanos;
             if (chunkProcessed < 0) {
                 // 区块内已查不到任何容器能力 ⇒ 清出发现缓存；踢后由 ticket 回升 / 加载事件再入队重扫。
                 toRemove.add(chunkPos);
@@ -702,6 +713,9 @@ public class LivingItem {
             ModLog.PERF.debug("processLevelContainers dim={} chunks={} containers={} elapsed={}ms removed={}",
                 level.dimension(), chunkSet.size(), processedCount, elapsedMs, toRemove.size());
         }
+
+        PerfMetrics.recordBlockScanPhase("traverse",
+            System.nanoTime() - methodStartNanos - maintainNanos - chunkContainersNanos);
     }
 
     /**
@@ -718,8 +732,11 @@ public class LivingItem {
     static int processChunkContainers(ServerLevel level, LevelChunk chunk,
                                       IdentityHashMap<IItemHandler, Boolean> reusableHandlerMap,
                                       Set<String> reusableKeySet) {
+        long methodStartNanos = System.nanoTime();
         boolean hasContainer = false;
         int processed = 0;
+        long capabilityNanos = 0;
+        long containerNanos = 0;
 
         for (var be : new ArrayList<>(chunk.getBlockEntities().values())) {
             var pos = be.getBlockPos();
@@ -730,13 +747,26 @@ public class LivingItem {
                     continue;
                 }
 
-                IItemHandler handler = level.getCapability(
-                    Capabilities.ItemHandler.BLOCK, pos, null);
+                long capStartNanos = System.nanoTime();
+                IItemHandler handler;
+                try {
+                    handler = level.getCapability(
+                        Capabilities.ItemHandler.BLOCK, pos, null);
+                } finally {
+                    long capElapsed = System.nanoTime() - capStartNanos;
+                    capabilityNanos += capElapsed;
+                    PerfMetrics.recordBlockScanPhase("capability", capElapsed);
+                }
                 if (handler == null) continue;
 
                 hasContainer = true;
-                ContainerLivingItemHandler.processContainerAt(
-                    level, pos, handler, reusableHandlerMap, reusableKeySet);
+                long containerStartNanos = System.nanoTime();
+                try {
+                    ContainerLivingItemHandler.processContainerAt(
+                        level, pos, handler, reusableHandlerMap, reusableKeySet);
+                } finally {
+                    containerNanos += System.nanoTime() - containerStartNanos;
+                }
                 processed++;
             } catch (RuntimeException e) {
                 // 能力查询 / 上下文构建失败时无法判断它是不是容器 —— 保留区块，避免误踢
@@ -746,6 +776,8 @@ public class LivingItem {
             }
         }
 
+        long chunkLoopNanos = System.nanoTime() - methodStartNanos - capabilityNanos - containerNanos;
+        PerfMetrics.recordBlockScanPhase("chunk_loop", chunkLoopNanos);
         return hasContainer ? processed : -1;
     }
 

@@ -31,6 +31,8 @@ class PerfReportExporterTest {
         PerfMetrics.recordServerTick(2_000_000L, 20_000_000L);
         PerfMetrics.recordTick("</script><b>x</b>", 3_000_000L);
         PerfMetrics.recordFunctionTime("living_hopper", 1_000_000L);
+        PerfMetrics.recordBlockScanPhase("container_total", 4_000_000L);
+        PerfMetrics.recordBlockScanPhase("func_tick", 1_000_000L);
         PerfMetrics.recordTransferRound(true, 8, 1, false);
 
         PerfSnapshot snapshot = PerfMetrics.snapshotCurrentWindow();
@@ -51,12 +53,41 @@ class PerfReportExporterTest {
         assertEquals("hopper", domain.get("id").getAsString());
         assertEquals("活漏斗", domain.get("label").getAsString());
         assertEquals(1_000_000L, domain.get("totalNanos").getAsLong());
+        JsonArray blockPhases = snap.getAsJsonArray("blockScanPhases");
+        assertEquals(2, blockPhases.size());
+        JsonObject containerPhase = blockPhases.get(0).getAsJsonObject();
+        assertEquals("container_total", containerPhase.get("name").getAsString());
+        assertEquals(4_000_000L, containerPhase.get("totalNanos").getAsLong());
+        assertEquals("func_tick", blockPhases.get(1).getAsJsonObject().get("name").getAsString());
         JsonArray catalog = root.getAsJsonArray("domainCatalog");
         assertEquals(23, catalog.size());
         assertEquals("backpack", catalog.get(0).getAsJsonObject().get("id").getAsString());
         assertEquals("other", catalog.get(22).getAsJsonObject().get("id").getAsString());
+        JsonObject context = root.getAsJsonObject("captureContext");
+        assertEquals(0, context.get("settledWindows").getAsInt());
+        assertEquals(1, context.get("inProgressWindows").getAsInt());
+        JsonObject flags = context.getAsJsonObject("flags");
+        assertTrue(flags.has("perfDetail"));
+        assertTrue(flags.has("debugDiscovery"));
+        assertTrue(flags.has("debugStress"));
+        assertTrue(flags.has("debugSensing"));
         assertEquals("</script><b>x</b>",
             snap.getAsJsonArray("slowContainers").get(0).getAsJsonObject().get("name").getAsString());
+    }
+
+    @Test
+    void captureContextReflectsDiagnosticSystemProperties() {
+        String previous = System.getProperty("livingitem.perf.detail");
+        try {
+            System.setProperty("livingitem.perf.detail", "true");
+            String json = PerfReportExporter.renderJson(List.of(), 42L);
+            JsonObject flags = JsonParser.parseString(json).getAsJsonObject()
+                .getAsJsonObject("captureContext").getAsJsonObject("flags");
+            assertEquals(true, flags.get("perfDetail").getAsBoolean());
+        } finally {
+            if (previous == null) System.clearProperty("livingitem.perf.detail");
+            else System.setProperty("livingitem.perf.detail", previous);
+        }
     }
 
     @Test
@@ -69,6 +100,11 @@ class PerfReportExporterTest {
         assertTrue(html.contains("活物品性能报告"));
         assertTrue(html.contains("id=\"chartLoad\""));
         assertTrue(html.contains("id=\"domainTable\""));
+        assertTrue(html.contains("id=\"captureContext\""));
+        assertTrue(html.contains("id=\"blockScanPhases\""));
+        assertTrue(html.contains("blockScan 拆解"));
+        assertTrue(html.contains("\"blockScanPhases\""));
+        assertTrue(html.contains("\"captureContext\""));
         assertTrue(html.contains("活物品槽位次分布"));
         assertTrue(html.contains("槽位次"));
         assertTrue(html.contains("\"generatedAtMs\":42"));

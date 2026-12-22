@@ -320,6 +320,17 @@ body {
   font-size: 12px;
 }
 
+.bar-label.child {
+  padding-left: 16px;
+  color: #475569;
+  font-size: 11.5px;
+}
+
+.bar-label.child::before {
+  content: "└ ";
+  color: #94a3b8;
+}
+
 .bar-track {
   height: 9px;
   background: #eef2f8;

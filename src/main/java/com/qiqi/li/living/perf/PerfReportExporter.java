@@ -64,6 +64,7 @@ public final class PerfReportExporter {
         JsonObject root = new JsonObject();
         root.addProperty("generatedAtMs", generatedAtMs);
         root.addProperty("historyLimit", PerfMetrics.HISTORY_LIMIT);
+        root.add("captureContext", captureContextJson(snapshots));
         JsonArray catalog = new JsonArray();
         for (PerfDomainCatalog.Domain domain : PerfDomainCatalog.all()) {
             JsonObject d = new JsonObject();
@@ -87,6 +88,24 @@ public final class PerfReportExporter {
             .replace("&", "\\u0026")
             .replace("\u2028", "\\u2028")
             .replace("\u2029", "\\u2029");
+    }
+
+    /** 导出时的采集上下文：已结算 / 进行中窗口数，以及当前 JVM 上的诊断开关。 */
+    private static JsonObject captureContextJson(List<PerfSnapshot> snapshots) {
+        JsonObject ctx = new JsonObject();
+        int inProgress = 0;
+        for (PerfSnapshot snapshot : snapshots) {
+            if (snapshot.partial()) inProgress++;
+        }
+        ctx.addProperty("settledWindows", snapshots.size() - inProgress);
+        ctx.addProperty("inProgressWindows", inProgress);
+        JsonObject flags = new JsonObject();
+        flags.addProperty("perfDetail", Boolean.getBoolean("livingitem.perf.detail"));
+        flags.addProperty("debugDiscovery", Boolean.getBoolean("livingitem.debug.discovery"));
+        flags.addProperty("debugStress", Boolean.getBoolean("livingitem.debug.stress"));
+        flags.addProperty("debugSensing", Boolean.getBoolean("livingitem.debug.sensing"));
+        ctx.add("flags", flags);
+        return ctx;
     }
 
     private static JsonObject toJson(PerfSnapshot s) {
@@ -118,6 +137,7 @@ public final class PerfReportExporter {
         o.add("livingItems", countsJson(s.livingItems()));
         o.add("tickPhases", phasesJson(s.tickPhases()));
         o.add("containerPhases", phasesJson(s.containerPhases()));
+        o.add("blockScanPhases", timingsJson(s.blockScanPhases()));
         o.add("functionTimings", timingsJson(s.functionTimings()));
         o.add("containerDataTimings", timingsJson(s.containerDataTimings()));
         o.add("domainTimings", domainTimingsJson(s.domainTimings()));

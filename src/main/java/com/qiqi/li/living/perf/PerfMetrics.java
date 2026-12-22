@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
 
 /**
- * 性能监控指标 —— 收集、记录、分析模组运行时的性能数据（日志侧性能仪表盘，配合 spark 等采样器使用）。
+ * 性能监控指标 —— 收集、记录、分析模组运行时的性能数据（日志侧性能仪表盘）。
  *
  * <h3>监控子系统</h3>
  * <ul>
@@ -118,6 +118,8 @@ public class PerfMetrics {
     private static final Map<String, TimingStat> containerTimings = new ConcurrentHashMap<>();
     private static final Map<String, TimingStat> functionTimings = new ConcurrentHashMap<>();
     private static final Map<String, TimingStat> containerDataTimings = new ConcurrentHashMap<>();
+    /** blockScan 专用子阶段（只统计世界方块容器扫描路径；与全局 phaseStats 分开）。 */
+    private static final Map<String, TimingStat> blockScanTimings = new ConcurrentHashMap<>();
 
     /** 同 key 在窗口内的累计读数；仅服务端线程写入，printReport 在同一线程读取。 */
     private static final class TimingStat {
@@ -298,6 +300,18 @@ public class PerfMetrics {
         stats.maxNanos.accumulateAndGet(elapsedNanos, Math::max);
     }
 
+    /**
+     * 记一次 blockScan 子阶段耗时（只统计世界方块容器扫描路径，不混入玩家 / 实体容器）。
+     * 阶段名：{@code maintain} / {@code traverse} / {@code chunk_loop} / {@code capability} /
+     * {@code container_total} / {@code dispatch} / {@code idle_probe} / {@code scan} /
+     * {@code func_tick} / {@code container_data} / {@code stress} / {@code flush_slots}。
+     */
+    public static void recordBlockScanPhase(String phase, long elapsedNanos) {
+        if (phase == null) return;
+        long clamped = Math.max(0L, elapsedNanos);
+        blockScanTimings.computeIfAbsent(phase, TimingStat::new).add(clamped);
+    }
+
     // ══════════════════════════════════════════════
     // 服务端 tick 总账 / 顶层阶段 / 按容器 / 按功能
     // ══════════════════════════════════════════════
@@ -472,6 +486,7 @@ public class PerfMetrics {
             snapshotCounts(livingItemCounts),
             snapshotPhases(tickPhases, tickDenominator),
             snapshotPhases(phaseStats, 0),
+            snapshotTimings(blockScanTimings, Integer.MAX_VALUE),
             snapshotTimings(functionTimings, Integer.MAX_VALUE),
             snapshotTimings(containerDataTimings, Integer.MAX_VALUE),
             aggregateDomainTimings(),
@@ -754,6 +769,8 @@ public class PerfMetrics {
             });
             ModLog.PERF.info(sb.toString());
         }
+        String blockScan = formatTimingSummary("[BlockScanPhases]", blockScanTimings);
+        if (blockScan != null) ModLog.PERF.info(blockScan);
     }
 
     private static final int SLOW_CONTAINER_LIMIT = 5;
@@ -993,6 +1010,7 @@ public class PerfMetrics {
         containerTimings.clear();
         functionTimings.clear();
         containerDataTimings.clear();
+        blockScanTimings.clear();
         for (int i = 0; i < P99_BUFFER_SIZE; i++) {
             p99Buffer.set(i, -1);
             tickP99Buffer.set(i, -1);
