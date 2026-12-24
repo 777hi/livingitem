@@ -21,6 +21,7 @@ import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.api.HasDirection;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.TickContext;
 import com.qiqi.li.living.transfer.SlotResolver;
 import com.qiqi.li.living.model.DirectionSymbols;
@@ -89,11 +90,11 @@ public class LivingFurnaceFunction implements LivingItemFunction, HasDirection {
                 directionChanged = true;
             }
             int containerSize = context.getSize();
-            int containerWidth = context.getWidth();
+            Grid grid = Grid.of(containerSize, context.getWidth());
 
-            int inputSlot = SlotResolver.resolve(slot, dir.getDirection("input"), containerSize, containerWidth);
-            int fuelSlot = SlotResolver.resolve(slot, dir.getDirection("fuel"), containerSize, containerWidth);
-            int outputSlot = SlotResolver.resolve(slot, dir.getDirection("output"), containerSize, containerWidth);
+            int inputSlot = SlotResolver.resolve(slot, dir.getDirection("input"), grid);
+            int fuelSlot = SlotResolver.resolve(slot, dir.getDirection("fuel"), grid);
+            int outputSlot = SlotResolver.resolve(slot, dir.getDirection("output"), grid);
 
             data = tickTransform(context, data, inputSlot, level);
 

@@ -1217,7 +1217,7 @@ GUI右(RIGHT) → 世界西(WEST)   → 旋转后
 大箱子（双箱合并）在世界里占 **N（=2）个方块**，跨容器传输的本质问题是：
 **把 GUI 的 4 个方向映射到世界的外部面**。
 
-1. **检测大箱子**：经 `DoubleChestPositions.find` → `DoubleChestResolvers` 注册口解析两半（原版兜底判 `ChestBlock.TYPE`，第三方双箱走 compat resolver）
+1. **检测大箱子**：经 `DoubleChestPositions.shape` → `DoubleChestResolvers` 注册口拿到 `MultiblockShape`（位置规范序 `[LEFT, RIGHT]` + 真实槽段归属；原版兜底判 `ChestBlock.TYPE`，第三方双箱走 compat resolver）
 2. **获取合并容器**：`ChestBlock.getContainer()` 获取双箱合并后的完整容器
 
 **GUI 4 方向 → 世界 6 面**：两个半箱共 8 个侧面，贴合的 2 个是内部面，剩 **6 个外部面**。
@@ -1236,19 +1236,15 @@ GUI右(RIGHT) → 世界西(WEST)   → 旋转后
 
 新实现 `getBasePosCandidates()` 返回**按优先级排序的候选基准块列表**：
 
-1. **首选** = 发起传输的槽位所属的那块：`hostSlot / (containerSize / 块数)`；
-2. 其余块按位置顺序作**备选**；
+1. **首选** = 发起传输的槽位**实际所属的块**：`MultiblockShape.partOfSlot(hostSlot)`（按真实合并槽段序：原版 / 精妙双箱槽 `0..N−1` 属 RIGHT、`N..2N−1` 属 LEFT，与位置规范序 `[LEFT, RIGHT]` 相反）；
+2. 其余块按位置规范序作**备选**；
 3. 调用方**逐个尝试** —— 该面无容器（或该面是内部贴合面）就退到下一个面。
 
 ⇒ "上/下"因此能覆盖两个面（功能更丰富），"左/右"仍由内部防护挡掉指向另一半的那侧。
-三方块 / 四块容器由 `containerSize / 块数` 天然通用。
 
-**为什么这里不必为「槽位段 ↔ 位置顺序」做内容探测**：该顺序由各模组 `IItemHandler`
-的合并方式决定（未必等于 vanilla `ChestBlock.getContainer` 的顺序）。有了**备选面兜底**，
-假设反了最多影响优先级，功能仍然成立。对比 §10.25 的容器内路径 —— 那条路没有备选可用，
-所以必须靠体系一致性探针。
+**为什么这样定**：合并槽段序由各模组 `IItemHandler` 的合并方式决定（原版 `ChestBlock.getContainer` = `CompoundContainer(FIRST=RIGHT, SECOND=LEFT)`；精妙双箱同样主半在前）。2026-12-24 用真实两半存储（两半各放标记物）+ `ChestBlock.getContainer` 实测证明：槽 `0..26` 读 RIGHT、`27..53` 读 LEFT，旧实现「位置列表下标 / 均分」实际把首选算反了（`DoubleChestSlotOwnershipTest` 守卫）。现在不再猜序，槽位归属由解析口的 `MultiblockShape` 给出；候选面兜底仍保留（首选面无容器时试备选）。
 
-> 📄 通用教训（**跨容器面候选不做结构假设**）已收编进
+> 📄 通用教训（**跨容器面选取按真实槽位归属**）已收编进
 > [container-identity.md](../system-design/container-identity.md) §4。
 
 **内部传输防护**：`getNeighborHandler()` 中 `chestPositions.contains(neighborPos)` →

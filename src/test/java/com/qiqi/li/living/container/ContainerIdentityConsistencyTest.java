@@ -300,13 +300,57 @@ class ContainerIdentityConsistencyTest {
         place(leftPos, left, leftState, merged);
         place(rightPos, right, rightState, merged);
 
-        CompoundContainer compound = new CompoundContainer(left, right);
+        // 真实合并序：RIGHT 是 FIRST（ChestBlock.getBlockType）⇒ CompoundContainer(right, left)
+        CompoundContainer compound = new CompoundContainer(right, left);
         TickableContainerContext tick = ContainerLivingItemHandler.resolveContextAt(level, rightPos, null);
         TickableContainerContext menu = ContainerContexts.resolve(player, new Slot(compound, 0, 0, 0));
 
         assertSidesAgree("原版双箱", tick, menu);
         assertEquals(List.of(leftPos, rightPos), tick.getAssociatedBlockPositions());
+        assertEquals(rightPos, tick.getMultiblockShape().partOfSlot(0));
+        assertEquals(leftPos, tick.getMultiblockShape().partOfSlot(27));
         assertEquals(9, tick.getWidth());
+    }
+
+    @Test
+    @DisplayName("原版双箱 · 菜单直接持有半箱 BE：展开为同一合并上下文（不再单半键）")
+    void vanillaDoubleChest_menuHoldsHalfBe_sidesAgree() {
+        BlockPos rightPos = new BlockPos(6, 64, 5);
+        BlockState rightState = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.TYPE, ChestType.RIGHT);
+        BlockPos leftPos = rightPos.relative(ChestBlock.getConnectedDirection(rightState));
+        BlockState leftState = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.TYPE, ChestType.LEFT);
+        ChestBlockEntity left = new ChestBlockEntity(leftPos, leftState);
+        ChestBlockEntity right = new ChestBlockEntity(rightPos, rightState);
+        IItemHandler merged = new ItemStackHandler(54);
+        place(leftPos, left, leftState, merged);
+        place(rightPos, right, rightState, merged);
+
+        TickableContainerContext tick = ContainerLivingItemHandler.resolveContextAt(level, rightPos, merged);
+        TickableContainerContext menu = ContainerContexts.resolve(player, new Slot(left, 0, 0, 0));
+
+        assertSidesAgree("原版双箱·菜单持半箱 BE", tick, menu);
+        assertEquals(List.of(leftPos, rightPos), menu.getAssociatedBlockPositions());
+        assertEquals(rightPos, menu.getMultiblockShape().partOfSlot(0));
+    }
+
+    @Test
+    @DisplayName("双箱缺一半 BE：世界证据不全时两侧都返回 null（不拼半套上下文）")
+    void vanillaDoubleChest_missingHalfBe_rejected() {
+        BlockPos rightPos = new BlockPos(7, 64, 5);
+        BlockState rightState = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.TYPE, ChestType.RIGHT);
+        BlockPos leftPos = rightPos.relative(ChestBlock.getConnectedDirection(rightState));
+        BlockState leftState = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.TYPE, ChestType.LEFT);
+        ChestBlockEntity left = new ChestBlockEntity(leftPos, leftState);
+        ChestBlockEntity right = new ChestBlockEntity(rightPos, rightState);
+        IItemHandler merged = new ItemStackHandler(54);
+        place(leftPos, left, leftState, merged);
+        // 右半只有方块状态与能力面、没有 BE（模拟半箱 BE 丢失 / 未就绪）
+        right.setLevel(level);
+        blockStates.put(rightPos, rightState);
+        when(level.getCapability(Capabilities.ItemHandler.BLOCK, rightPos, null)).thenReturn(merged);
+
+        assertNull(ContainerLivingItemHandler.resolveContextAt(level, rightPos, merged));
+        assertNull(ContainerContexts.resolve(player, new Slot(new CompoundContainer(right, left), 0, 0, 0)));
     }
 
     // ── 精妙存储 ──────────────────────────────────────────────────
@@ -371,6 +415,8 @@ class ContainerIdentityConsistencyTest {
         assertSidesAgree("精妙双箱·存储槽", tick, ContainerContexts.resolve(player, menu.getSlot(0)));
         assertSidesAgree("精妙双箱·非存储槽", tick, ContainerContexts.resolve(player, extra));
         assertEquals(List.of(chest.leftPos, chest.rightPos), tick.getAssociatedBlockPositions());
+        assertEquals(chest.rightPos, tick.getMultiblockShape().partOfSlot(0));
+        assertEquals(chest.leftPos, tick.getMultiblockShape().partOfSlot(54));
         assertEquals(new ContainerLayout(12, ContainerLayout.Source.LIVE), tick.getLayout());
     }
 

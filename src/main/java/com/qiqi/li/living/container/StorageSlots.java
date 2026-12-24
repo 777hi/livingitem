@@ -50,7 +50,7 @@ public final class StorageSlots {
      */
     public static int upper(ContainerContext ctx, int slot) {
         int above = ctx.isValidSlot(slot)
-            ? ContainerContext.resolveNeighbor(slot, ContainerContext.E_UP, ctx.getSize(), ctx.getWidth())
+            ? ctx.grid().neighbor(slot, ContainerContext.E_UP)
             : -1;
         return above >= 0 && isStorage(ctx, above) ? above : -1;
     }

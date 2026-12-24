@@ -22,6 +22,7 @@ import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.api.HasContainerData;
 import com.qiqi.li.living.api.HasDirection;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.TickContext;
 import com.qiqi.li.living.api.RedstoneSensor;
 import com.qiqi.li.living.runtime.ContainerRuntimeCache;
@@ -293,6 +294,7 @@ public class LivingWaxedCopperFunction implements LivingItemFunction, HasContain
             ContainerPowerData powerData, RedstoneSensor sensor,
             ContainerContext ctx, int size, int containerWidth, long now) {
 
+        Grid grid = Grid.of(size, containerWidth);
         boolean[] visited = new boolean[size];
         int[] queue = new int[size];
         int head = 0, tail = 0;
@@ -354,7 +356,7 @@ public class LivingWaxedCopperFunction implements LivingItemFunction, HasContain
 
             // 遍历四方向找同氧化等级的铜块邻居
             for (int dir = 0; dir < RedstoneSensor.DIRECTIONS; dir++) {
-                int neighbor = CopperNetworkTopology.traversableNeighbor(ctx, size, containerWidth, current, dir, oxidation);
+                int neighbor = CopperNetworkTopology.traversableNeighbor(ctx, grid, current, dir, oxidation);
                 if (neighbor < 0) continue;
                 if (visited[neighbor]) continue;
                 visited[neighbor] = true;

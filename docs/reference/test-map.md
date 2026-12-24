@@ -146,9 +146,11 @@ src/test/java/com/qiqi/li/
 │   │   ├── ContainerUuidsTest.java  # ContainerUuids 的守卫（2026-10-22，活背包地基）。
 │   │   ├── ContainerViewersTest.java  # 「谁正在看这个容器」的 唯一 判定入口的守卫（2026-10-23）。
 │   │   ├── DoubleChestResolversTest.java  # 双箱解析注册口编排回归：首非空胜出、空解析器被跳过、清空后回落兜底。
+│   │   ├── DoubleChestSlotOwnershipTest.java  # P0：用真实半箱存储证明双箱槽位归属。
 │   │   ├── EnderChestContextTest.java  # 末影箱锚点口径（2026-12-20 用户改口径：末影箱里的所有活物品取玩家所在位置， 取代 2026-10-27「存放处、无锚点」的 D-container-18）。
 │   │   ├── EntityContainerProviderTest.java  # 我方 Provider、范围写与混合槽契约；不模拟第三方实体行为。
 │   │   ├── EntityContainersTest.java  # 实体容器（船 / 矿车 / 带箱驴骡）的上下文与菜单解析守卫（2026-10-21）。
+│   │   ├── GridTest.java  # Grid 值类型：行列 / 格子 / 邻居 / 边界的等价与缺口语义。
 │   │   ├── ItemFormContainerContextTest.java  # 物品形态容器的两块地基（2026-10-22，活背包）： ItemFormContainers（来源注册口）与 ItemFormContainerContext（ctx 的 SavedData 覆写）…
 │   │   ├── ItemFormLiveViewsTest.java  # 物品形态容器的「活视图」登记表（2026-10-28）。
 │   │   ├── ItemFormSlotSyncTest.java  # 物品形态容器（活背包）的槽位直发通道（2026-10-31，活水车转向不刷新的根因修复）。
@@ -171,6 +173,7 @@ src/test/java/com/qiqi/li/
 │   │   │   └── BattleMathTest.java  # ⚠️ 源码无类注释
 │   │   ├── beacon/
 │   │   │   ├── BeaconBaseBlocksTest.java  # 底座判定的可测部分：isBase 真值表 + 非方块 / 空栈拒绝。
+│   │   │   ├── BeaconBeamPositionTest.java  # 信标光束起点按槽位真实归属（com.qiqi.li.living.container.MultiblockShape）取部件， 不再按位置列表下标 / 均分（原版双箱槽 0..26 = RIGHT、2…
 │   │   │   ├── BeaconChestHostDimensionTest.java  # BeaconChestHost 的 跨维度隔离 回归（2026-11 审查修复）。
 │   │   │   ├── BeaconChestHostTest.java  # BeaconChestHost 测试 —— 2026-10-18 「同容器多枚信标每枚一条光束」的回归守卫。
 │   │   │   ├── BeaconColumnSlotsTest.java  # 下方 9 列槽位解析（纯槽位数学）测试 —— 与 BeaconPyramidTest（柱高判定）互补。

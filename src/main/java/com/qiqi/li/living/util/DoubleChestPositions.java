@@ -3,6 +3,7 @@ package com.qiqi.li.living.util;
 import java.util.List;
 
 import com.qiqi.li.living.container.DoubleChestResolvers;
+import com.qiqi.li.living.container.MultiblockShape;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -26,5 +27,12 @@ public final class DoubleChestPositions {
      */
     public static List<BlockPos> find(Level level, BlockPos pos) {
         return DoubleChestResolvers.findHalves(level, pos);
+    }
+
+    /**
+     * 槽位归属（规范位置序 + 真实合并槽段序）；单箱 / 未知返回 {@link MultiblockShape#EMPTY}。
+     */
+    public static MultiblockShape shape(Level level, BlockPos pos, int containerSize) {
+        return DoubleChestResolvers.shape(level, pos, containerSize);
     }
 }

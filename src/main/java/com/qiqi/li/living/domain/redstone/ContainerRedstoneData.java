@@ -22,6 +22,7 @@ import com.qiqi.li.living.container.ContainerContext;
 import com.qiqi.li.living.container.ContainerDataKey;
 import com.qiqi.li.living.container.ContainerLivingItemHandler;
 import com.qiqi.li.living.container.ContainerSnapshot;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.TickContext;
 import com.qiqi.li.living.model.GridDirections;
 import com.qiqi.li.living.model.Pos2D;
@@ -175,6 +176,7 @@ public class ContainerRedstoneData implements RedstoneSensor {
 
     private void prepareObservers(Set<Integer> observerSlots, ContainerContext context,
             TickContext tick, int size, int width, Set<Integer> busyAtTickStart) {
+        Grid grid = Grid.of(size, width);
         observerRuntime.keySet().removeIf(slot -> !observerSlots.contains(slot));
         for (int slot : observerSlots) {
             if (slot < 0 || slot >= size) continue;
@@ -185,7 +187,7 @@ public class ContainerRedstoneData implements RedstoneSensor {
             }
             Pos2D direction = LivingObserverData.of(stack).direction();
             int targetDir = edgeIndex(direction.opposite());
-            int targetSlot = ContainerContext.resolveNeighbor(slot, targetDir, size, width);
+            int targetSlot = grid.neighbor(slot, targetDir);
             ObserverRuntime current = observerRuntime.get(slot);
 
             if (current != null && current.phase() != ObserverPhase.IDLE) {
@@ -266,8 +268,7 @@ public class ContainerRedstoneData implements RedstoneSensor {
     @Override
     public int sensedSignal(int slot, int dir) {
         if (edgeGrid == null) return 0;
-        int neighbor = ContainerContext.resolveNeighbor(
-            slot, dir, edgeGrid.width * edgeGrid.height, edgeGrid.width);
+        int neighbor = edgeGrid.grid.neighbor(slot, dir);
         if (neighbor < 0) return 0;
         return edgeGrid.get(neighbor, oppositeDir(dir));
     }
@@ -276,8 +277,7 @@ public class ContainerRedstoneData implements RedstoneSensor {
     @Override
     public int prevSensedSignal(int slot, int dir) {
         if (prevEdgeGrid == null) return 0;
-        int neighbor = ContainerContext.resolveNeighbor(
-            slot, dir, prevEdgeGrid.width * prevEdgeGrid.height, prevEdgeGrid.width);
+        int neighbor = prevEdgeGrid.grid.neighbor(slot, dir);
         if (neighbor < 0) return 0;
         return prevEdgeGrid.get(neighbor, oppositeDir(dir));
     }
@@ -291,8 +291,7 @@ public class ContainerRedstoneData implements RedstoneSensor {
     /** 测试专用：写入某槽某方向接收到的当前 tick 入边信号 */
     public void setIncomingEdgeForTest(int slot, int dir, int value) {
         ensureTestGrid();
-        int neighbor = ContainerContext.resolveNeighbor(
-            slot, dir, edgeGrid.width * edgeGrid.height, edgeGrid.width);
+        int neighbor = edgeGrid.grid.neighbor(slot, dir);
         if (neighbor < 0) return;
         edgeGrid.set(neighbor, oppositeDir(dir), value);
     }
@@ -300,8 +299,7 @@ public class ContainerRedstoneData implements RedstoneSensor {
     /** 测试专用：写入某槽某方向接收到的上一 tick 入边信号（用于制造上升沿 delta>0） */
     public void setPrevIncomingEdgeForTest(int slot, int dir, int value) {
         ensureTestGrid();
-        int neighbor = ContainerContext.resolveNeighbor(
-            slot, dir, prevEdgeGrid.width * prevEdgeGrid.height, prevEdgeGrid.width);
+        int neighbor = prevEdgeGrid.grid.neighbor(slot, dir);
         if (neighbor < 0) return;
         prevEdgeGrid.set(neighbor, oppositeDir(dir), value);
     }
@@ -681,11 +679,13 @@ public class ContainerRedstoneData implements RedstoneSensor {
         final int width;
         final int height;
         final int[] edges;
+        final Grid grid;
 
         EdgeGrid(int width, int height) {
             this.width = width;
             this.height = height;
             this.edges = new int[width * height * 4];
+            this.grid = Grid.of(width * height, width);
         }
 
         int get(int slot, int dir) {

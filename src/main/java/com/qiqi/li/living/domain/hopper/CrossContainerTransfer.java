@@ -5,6 +5,7 @@ import java.util.List;
 
 import com.qiqi.li.living.container.ContainerContext;
 import com.qiqi.li.living.container.ContainerContexts;
+import com.qiqi.li.living.container.MultiblockShape;
 import com.qiqi.li.living.container.TickContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -92,13 +93,14 @@ public final class CrossContainerTransfer {
         Direction blockFacing = GridDirections.getBlockFacing(blockState);
         if (blockFacing == null) return TransferOutcome.failed(Reason.NO_FACING);
 
-        List<BlockPos> chestPositions = DoubleChestPositions.find(level, containerPos);
+        MultiblockShape shape = DoubleChestPositions.shape(level, containerPos, containerSize);
+        List<BlockPos> chestPositions = shape.parts();
 
         // 大箱子（及任意多方块容器）：GUI 的一个方向可能对应**多个**世界外部面
-        // （见 §6.4「GUI 4 方向 → 世界 6 面」），按 hostSlot 所在的那块定首选，其余作备选，
+        // （见 §6.4「GUI 4 方向 → 世界 6 面」），按 hostSlot 实际所属的那块定首选，其余作备选，
         // 逐个尝试 —— 首选失败（该面无容器 / 该面是内部贴合面）就退到下一个面。
-        List<BlockPos> sourceBases = getBasePosCandidates(containerPos, hostSlot, chestPositions, containerSize);
-        List<BlockPos> targetBases = getBasePosCandidates(containerPos, hostSlot, chestPositions, containerSize);
+        List<BlockPos> sourceBases = getBasePosCandidates(containerPos, hostSlot, shape);
+        List<BlockPos> targetBases = getBasePosCandidates(containerPos, hostSlot, shape);
 
         if (sourceOutOfBounds && !targetOutOfBounds) {
             TransferOutcome last = TransferOutcome.failed(Reason.NO_NEIGHBOR);
@@ -163,9 +165,9 @@ public final class CrossContainerTransfer {
         Direction targetWorldDir = GridDirections.gridToWorld(targetOffset, blockFacing);
         if (targetWorldDir == null) return 0;
 
-        List<BlockPos> chestPositions = DoubleChestPositions.find(level, containerPos);
-        List<BlockPos> bases = getBasePosCandidates(containerPos, hostSlot, chestPositions,
-            containerCtx.getSize());
+        MultiblockShape shape = DoubleChestPositions.shape(level, containerPos, containerCtx.getSize());
+        List<BlockPos> chestPositions = shape.parts();
+        List<BlockPos> bases = getBasePosCandidates(containerPos, hostSlot, shape);
         ItemStack cargo = bodySource.simulateExtract(amount);
         if (cargo.isEmpty()) return 0;
 
@@ -410,38 +412,28 @@ public final class CrossContainerTransfer {
      * 每个块各有一个面；沿连接轴（GUI 左/右）只有一端是外部，另一端是内部贴合面
      * （由 {@link #getNeighborHandler} 挡掉）。所以不能像单方块容器那样只定一个基准块。</p>
      *
-     * <p><b>排序规则</b>：发起传输的槽位属于哪一块，那块就是首选，其余按位置顺序作备选。
-     * 调用方逐个尝试，某面无容器（或是内部面）就退到下一个面 —— 大箱子因此能同时
-     * 覆盖「上下各两个面」，功能更丰富。</p>
-     *
-     * <p><b>附带收益</b>：本方法依赖「槽位段 ↔ 位置顺序」按 {@code containerSize / 块数}
-     * 均分的假设，而该顺序由各模组的 IItemHandler 合并方式决定（未必等于
-     * vanilla {@code ChestBlock.getContainer} 的顺序）。有了备选面兜底，
-     * 假设反了最多是优先级不同，功能仍然成立 —— 无需再为顺序做内容探测。</p>
+     * <p><b>排序规则</b>：主机槽位（{@code hostSlot}）实际属于哪个部件，那个部件就是首选，
+     * 其余作备选（按规范位置序）。槽位 → 部件走 {@link MultiblockShape#partOfSlot(int)}，
+     * 不假设「位置序 = 槽段序」或按块数均分。调用方逐个尝试，某面无容器（或是内部面）
+     * 就退到下一个面 —— 大箱子因此能同时覆盖「上下各两个面」。</p>
      */
     // 包级可见：CrossContainerTransferFaceSelectionTest 直接驱动（多方块容器的面候选排序），
     // 与 tryPushToNeighbor 同一惯例 —— 纯逻辑无需 mock Level 即可钉住。
-    static List<BlockPos> getBasePosCandidates(BlockPos defaultPos, int hostSlot,
-                                               List<BlockPos> chestPositions, int containerSize) {
-        if (chestPositions.isEmpty()) {
+    static List<BlockPos> getBasePosCandidates(BlockPos defaultPos, int hostSlot, MultiblockShape shape) {
+        List<BlockPos> parts = shape.parts();
+        if (parts.isEmpty()) {
             return List.of(defaultPos);
         }
-        if (chestPositions.size() == 1) {
-            return List.of(chestPositions.get(0));
+        if (parts.size() == 1) {
+            return List.of(parts.get(0));
         }
 
-        int perBlock = containerSize / chestPositions.size();
-        if (perBlock <= 0) {
-            return List.of(chestPositions.get(0));
-        }
-
-        int primary = Math.min(Math.max(hostSlot / perBlock, 0), chestPositions.size() - 1);
-
-        List<BlockPos> result = new ArrayList<>(chestPositions.size());
-        result.add(chestPositions.get(primary));
-        for (int i = 0; i < chestPositions.size(); i++) {
-            if (i != primary) {
-                result.add(chestPositions.get(i));
+        BlockPos primary = shape.partOfSlot(hostSlot);
+        List<BlockPos> result = new ArrayList<>(parts.size());
+        result.add(primary);
+        for (BlockPos part : parts) {
+            if (!part.equals(primary)) {
+                result.add(part);
             }
         }
         return result;

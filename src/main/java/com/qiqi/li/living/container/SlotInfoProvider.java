@@ -136,6 +136,14 @@ public interface SlotInfoProvider extends LivingContainer {
      */
     int getWidth();
 
+    /**
+     * 当前容器的槽位网格几何（{@code size = getSize(), columns = getWidth()}）。
+     * 热循环里应取一次复用，不要每槽构造。
+     */
+    default Grid grid() {
+        return Grid.of(getSize(), getWidth());
+    }
+
     /** 未声明来源的实现仍保留其列数，但不得被 UI 当作已核验来源。 */
     default ContainerLayout getLayout() {
         return new ContainerLayout(getWidth(), ContainerLayout.Source.UNKNOWN);

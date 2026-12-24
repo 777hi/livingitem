@@ -28,7 +28,6 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
@@ -99,7 +98,7 @@ public final class ContainerContexts {
 
         if (container instanceof BlockEntity be) {
             if (be.getLevel() == null) return null;
-            return beContext(level, List.of(be.getBlockPos()), List.of(be));
+            return BlockContainers.resolveAt(level, be.getBlockPos(), null);
         }
 
         if (container instanceof CompoundContainer) {
@@ -146,15 +145,10 @@ public final class ContainerContexts {
         // ⚠️ 只在前面都不命中时才走：玩家背包槽位已在分支 ① 提前返回，
         //    所以背包 GUI 下方的玩家物品栏区仍解析为玩家背包，不会被误并进方块容器。
         List<BlockPos> resolved = MenuSlotOwners.resolve(player.containerMenu, slot, level);
-        if (!resolved.isEmpty()) {
-            // 菜单位置只给单点；落在双箱半位时必须展开成规范两半，
-            // 否则非存储槽会建出单半键，与 tick 侧合并上下文不同源。
-            List<BlockPos> positions = expandDoubleChestHalves(level, resolved);
-            List<BlockEntity> resolvedBes = new ArrayList<>();
-            for (BlockPos pos : positions) {
-                if (level.getBlockEntity(pos) instanceof BlockEntity be) resolvedBes.add(be);
-            }
-            if (!resolvedBes.isEmpty()) return beContext(level, positions, resolvedBes);
+        if (!resolved.isEmpty() && level.getBlockEntity(resolved.get(0)) != null) {
+            // 位置只作锚点；是否为双箱 / 规范部件由世界证据（shape）统一判定，菜单侧不再自行展开。
+            TickableContainerContext block = BlockContainers.resolveAt(level, resolved.get(0), null);
+            if (block != null) return block;
         }
 
         // 旧来源保留末端 Handle 消费路径；没有宿主证据，不借查看者的位置。
@@ -219,50 +213,29 @@ public final class ContainerContexts {
         return new DemandMenuHost(ordered);
     }
 
-    private static List<BlockPos> expandDoubleChestHalves(Level level, List<BlockPos> resolved) {
-        List<BlockPos> out = new ArrayList<>();
-        for (BlockPos pos : resolved) {
-            List<BlockPos> halves = DoubleChestPositions.find(level, pos);
-            if (halves.isEmpty()) {
-                if (!out.contains(pos)) out.add(pos);
-            } else {
-                for (BlockPos half : halves) {
-                    if (!out.contains(half)) out.add(half);
-                }
-            }
-        }
-        return out;
-    }
-
-    private static TickableContainerContext beContext(Level level, List<BlockPos> positions,
-                                                      List<BlockEntity> blockEntities) {
-        for (BlockEntity be : blockEntities) {
-            if (be instanceof RandomizableContainerBlockEntity rc && rc.getLootTable() != null) return null;
-        }
-        IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, positions.get(0), null);
-        if (handler == null) return null;
-        return new SimpleContainerContext(handler, null, new ArrayList<>(positions),
-            new ArrayList<>(blockEntities), level);
-    }
-
     /**
      * 大箱子：反射取 {@code CompoundContainer} 的两半（container1 / container2），
-     * 顺序用 {@link DoubleChestPositions#find} 规范化（LEFT 在前，与 tick 构建的容器键一致）。
+     * 经世界形状核对（两半都必须是规范部件）→ 能力面取合并 handler（槽空间与容器一致）
+     * → 走统一装配。任何一项对不上都不拼半套上下文。
      */
     private static TickableContainerContext compoundContext(Level level, Container container) {
         BlockEntity[] halves = reflectHalves(container);
         if (halves == null) return null;
 
-        List<BlockPos> doubleChestPos = DoubleChestPositions.find(level, halves[0].getBlockPos());
-        if (doubleChestPos.isEmpty()) return null;
-
-        List<BlockEntity> blockEntities = new ArrayList<>();
-        for (BlockPos pos : doubleChestPos) {
-            BlockEntity be = level.getBlockEntity(pos);
-            if (be == null) return null;
-            blockEntities.add(be);
+        int containerSize = container.getContainerSize();
+        MultiblockShape shape = DoubleChestPositions.shape(level, halves[0].getBlockPos(), containerSize);
+        if (shape.isEmpty()) return null;
+        List<BlockPos> positions = shape.parts();
+        if (positions.size() != 2
+                || !positions.contains(halves[0].getBlockPos())
+                || !positions.contains(halves[1].getBlockPos())) {
+            return null;
         }
-        return beContext(level, doubleChestPos, blockEntities);
+
+        IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, positions.get(0), null);
+        if (handler == null || handler.getSlots() != containerSize) return null;
+        if (!isSameSlotSpace(container, handler, 0)) return null;
+        return BlockContainers.assemble(level, positions, handler);
     }
 
     /** 反射取 {@code CompoundContainer} 的两个 {@code Container} 半箱字段（结果按类缓存）。 */

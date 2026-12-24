@@ -69,10 +69,12 @@
 `resolve` 的分支（镜像 `ContainerLivingItemHandler.processContainerAt` 的构建规则）：
 
 - **玩家背包**：`slot.container == player.getInventory()`
-- **单 BE 容器**：`slot.container instanceof BlockEntity`
-- **大箱子**：`CompoundContainer` → 反射掏两半 → `DoubleChestPositions.find` 规范化为 LEFT 在前 →
-  与 tick 构建同源
-- **模组容器（无 BE 可达）**：**先走 `MenuSlotOwners.resolve` 拿位置**，再按位置建上下文
+- **方块容器（统一装配）**：`BlockEntity` / `CompoundContainer` / 模组容器位置回落都汇到 `BlockContainers`
+  （`resolveAt(level, pos, handler)`；`CompoundContainer` 另先核对反射两半与形状、handler 槽空间），
+  由世界证据（`MultiblockShape`）统一给出规范部件与 BEs，不再各自拼上下文
+- **大箱子**：`CompoundContainer` → 反射掏两半 → 世界形状核对（两半都必须是规范部件、缺一半 BE 不拼半套）
+  → 能力面 handler 槽数与 `isSameSlotSpace` 核对 → 与 tick 构建同源
+- **模组容器（无 BE 可达）**：**先走 `MenuSlotOwners.resolve` 拿位置**，再交给同一方块装配
   （2026-10-19 补；此前只认 `Container` 实例 ⇒ 精妙背包背包槽汲/倒静默无效）
 - **实体容器**：GUI 槽直指实体（马 / 驴等）⇒ `ContainerContexts.resolve` **直达实体**构建、
   不绕位置；实体分支在「菜单位置」分支**之前**（`ContainerContexts.java:110`）。已知限制见 §5
@@ -109,9 +111,9 @@
 
 双箱两半位置查找不硬编码原版 `ChestBlock`：核心只定义注册口，联动模块注册自己的解析器，原版箱子由内置兜底。
 
-- **Resolver 两方法**：`halves(level, pos)` 返回有序两半（LEFT 在前），非双箱空列表；`otherHalf(broken)` 返回被破坏半箱的存活另一半，单箱 / 非双箱 `null`。
+- **Resolver 三方法**：`halves(level, pos)` 返回有序两半（LEFT 在前），非双箱空列表；`otherHalf(broken)` 返回被破坏半箱的存活另一半，单箱 / 非双箱 `null`；`shape(level, pos, containerSize)` 返回 `MultiblockShape`（位置规范序 + **真实合并槽段归属**；默认按 `halves` 序均分，知道真实合并槽序的实现覆写——原版 / 精妙双箱都是主半（RIGHT）在前：槽 `0..N−1` 属 RIGHT、`N..2N−1` 属 LEFT，与位置规范序 `[LEFT, RIGHT]` 相反）。
 - **胜出口径**：按注册顺序问，首个非空胜出；全空回落内置 `VanillaChestResolver`（判 `ChestBlock.TYPE`，SINGLE 返回空）。
-- **复用点统一走该口**：扫描合并、跨箱传输候选邻居面、viewer 位置集合、拆半附件清理；`DoubleChestPositions.find` / `ContainerDrops.otherChestHalf` 是薄委托。
+- **复用点统一走该口**：扫描合并、跨箱传输候选邻居面、**槽位归属**（`DoubleChestPositions.shape` / `ContainerContext#getMultiblockShape`）、viewer 位置集合、拆半附件清理；`DoubleChestPositions.find` / `ContainerDrops.otherChestHalf` 是薄委托。
 - **分层约束**：核心不引用第三方类型；第三方双箱（如精妙存储拼合大箱）由 compat 层注册 resolver，BE 按类名判定。测试夹具 `clearForTest()`。
 
 ### 2.2 实体宿主：身份是 UUID，菜单解析天然结构化
@@ -132,6 +134,19 @@
 ⚠️ **驴 / 骡的菜单类是共用的**（`HorseInventoryMenu` 同时服务马、驴、骡）⇒ 解析器必须再过一道
 `hasChest()` 白名单，否则**普通马**也会被当容器。这道白名单在 `EntityContainers`（不在菜单类上）。
 
+### 2.3 槽位网格值类型（`Grid`，2026-12-24）
+
+`container/Grid.java` 是**行列 / 格子 / 邻居 / 边界 / 末行缺口**的唯一算法。`Grid.of(size, columns)`
+（`columns ≥ 1`）给出 `cellOf` / `slotAt` / `offset` / `neighbor` / `fillNeighbors` / `getNeighbors`；
+越界、末行缺口与非法槽统一返回 `-1` 或跳过（`fillNeighbors` 只写入有效邻居），`SlotInfoProvider#grid()`
+提供按当前容器缓用的实例。
+
+- 领域层（酿造 / 熔炉 / 漏斗 / 耕地 / 植株 / 海绵 / 传送门 / 活塞 / 信标 / 水车应力 / 流体 / 红石 / 铜网络 / 女仆灵魂板）
+  的行列计算已全部改为消费 `Grid`，热循环内先建一次复用；
+- 旧静态入口 `ContainerContext.resolveNeighbor / getNeighbors / fillNeighbors` 与 `SlotResolver.resolve(..., size, width)`
+  保留为薄委托（委托 `Grid`），不再持有独立算法 —— 新代码直接用 `Grid`；
+- 本阶段只做算法值类型化，**不改变列宽来源与「未知布局」口径**（P4 处理）。
+
 ---
 
 ## 3. 消费者清单（8 + 客户端 1）
@@ -143,7 +158,9 @@
 | 3 | `FluidFlowServerSync.java` `isViewingContainer` | 查看者匹配（流体渲染）| ✅ **位置口径** → `ContainerContexts.isViewingPositions` |
 | 4 | `LivingBucketInteractSupport.java` `compoundContext` | 汲/倒反查活流体数据 | ✅ 改薄委托 → `ContainerContexts.resolve` |
 | 5 | `SimpleContainerContext.java` `slotBelongsToPositions` | 容器归属匹配（槽位同步）| ✅ **位置口径**（私有，不再经 `ContainerContexts` —— `ownsContainer` 已随实例口径一并删除）|
-| 6 | `CrossContainerTransfer.java` `getBasePosCandidates` | 跨容器面选取（基准块候选）| 不迁移（非重复项，属传输面选取；通用教训见 §4）|
+| 6 | `CrossContainerTransfer.java` `getBasePosCandidates` | 跨容器面选取（基准块候选）| ✅ 走 `MultiblockShape.partOfSlot`（槽位实际所属块）；不再用位置下标 / 均分 |
+| 6b | `BlockContainers.java`（2026-12-24） | 方块容器统一装配（tick 反查 / 菜单 BE / `CompoundContainer` / 槽位解析器位置回落）| ✅ 世界形状 + 能力面 handler + 规范 BEs 同一入口；证据不足返回 null |
+| 6c | `Grid.java`（2026-12-24） | 槽位网格几何（行列 / 邻居 / 边界）| ✅ 唯一算法；领域层已迁入，`ContainerContext.resolveNeighbor` / `SlotResolver` 旧签名保留为薄委托 |
 | 7 | `SimpleContainerContext.java` `isSameSlotSpaceAsHandler` | 槽位体系一致性仲裁 | ✅ 改薄委托 → `ContainerContexts.isSameSlotSpace` |
 | 8 | `LivingItem.runtimeContainerPositions` | 运行时**容器键 → 位置**反查（tooltip / 流体渲染发包）| ✅ 支持 `entity_<uuid>`（每 tick 从 `ServerLevel#getEntity` 实时反查 ⇒ 实体移动也跟得上）|
 | C | `GuiInteractionHelper.java` + `AbstractContainerScreenMixin.java` | 客户端槽位 → 容器（创造模式 `SlotWrapper`）| ✅ 改薄委托 → `ClientSlotResolve.resolveContainerSlot`（`client/util/`）|
@@ -165,12 +182,10 @@
    （① 槽位数一致挡住「单体 vs 合并」；② 单槽交叉校验挡住「槽位数相同但合并顺序相反」），不过则回退 handler。
 2. **模拟与真实写入必须同源**：§10.25 的温床正是「模拟走 `Container`、真实走 handler」。
    `handler.insertItem(slot, …, true)` 内部本就转调容器的 `canPlaceItem`/`isItemValid`，语义不丢。
-3. **跨容器面选取不做结构假设**（hopper §6.4）：合并顺序由各模组 `IItemHandler` 决定，
-   `getBasePosCandidates()` 返回**按优先级排序的候选基准块**，调用方逐个尝试 ——
-   猜错只影响优先级，功能仍成立。三方块 / 四块由 `containerSize / 块数` 天然通用。
+3. **跨容器面选取按真实槽位归属**（hopper §6.4 / 2026-12-24 修）：合并槽序由各模组 `IItemHandler` 决定，**原版与精妙双箱都是主半（RIGHT）在前**——槽 `0..N−1` 属 RIGHT、`N..2N−1` 属 LEFT，而 `DoubleChestPositions.find` 的位置规范序是 `[LEFT, RIGHT]`。首选块问 `MultiblockShape.partOfSlot(hostSlot)`（`DoubleChestResolvers.Resolver.shape` 按各自真实合并规则给出；`DoubleChestSlotOwnershipTest` 用真实 `ChestBlock.getContainer` + 两半标记物钉住），调用方再逐个尝试其余块。**不得**把位置列表下标或 `slot / perBlock` 当槽段下标。
 4. **大箱子槽位天然对齐**：大箱的 `IItemHandler` 与菜单 `CompoundContainer` 都经
    `ChestBlock.combine → DoubleBlockCombiner` 生成，拼接顺序由 `ChestBlock.TYPE`（LEFT/RIGHT）归一化 ⇒
-   槽位索引天然一致，同步不会左右对调。
+   槽位索引天然一致，同步不会左右对调。注意其槽段序（RIGHT 在前）与位置规范序（LEFT 在前）不是同一顺序。
 
 ---
 

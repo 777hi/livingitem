@@ -11,13 +11,14 @@ import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.config.GameplayConfig;
 import com.qiqi.li.living.container.ContainerAnchor;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.LidOpeners;
+import com.qiqi.li.living.container.MultiblockShape;
 import com.qiqi.li.living.container.TickContext;
 import com.qiqi.li.living.model.Pos2D;
 import com.qiqi.li.living.runtime.ContainerRuntimeCache;
 import com.qiqi.li.living.runtime.LivingItemClientCache;
 import com.qiqi.li.living.runtime.RuntimeSegments;
-import com.qiqi.li.living.transfer.SlotResolver;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -128,10 +129,8 @@ public class BeaconFunction implements LivingItemFunction {
                             //    属新增 API，见设计稿 §6-4 与 TODO 6.2 的已知局限）。
                             lidPositions = List.of(hostBlockPos);
                         }
-                        // 光束起点 = 信标所在半箱（大箱按槽位落在前半/后半）
-                        BlockPos beamPos = lidPositions.size() > 1
-                            ? lidPositions.get((int) ((long) slot * lidPositions.size() / context.getSize()))
-                            : hostBlockPos;
+                        // 光束起点 = 信标实际所在半箱（槽段归属按真实合并序，不按位置列表下标）
+                        BlockPos beamPos = resolveBeamPosition(context, slot, hostBlockPos);
                         // 信标同列向上的容器玻璃色（客户端不开 GUI 读不到容器内容 ⇒ 随包下发）
                         List<Integer> glassColors = BeaconGlassColor.scanColumn(
                             slot, context.getSize(), context.getWidth(), context::getItem);
@@ -202,6 +201,17 @@ public class BeaconFunction implements LivingItemFunction {
             anchor = context.getHostAnchor();
         }
         return anchor;
+    }
+
+    /**
+     * 光束起点 = 信标所在部件。多方块槽位归属走 {@link ContainerContext#getMultiblockShape()}
+     * （按真实合并槽段序）；无形状（单方块 / 物品形态只有宿主一格）⇒ {@code hostBlockPos}。
+     */
+    // 包级可见：供单测钉槽段归属（BeaconBeamPositionTest）。
+    static BlockPos resolveBeamPosition(ContainerContext context, int slot, BlockPos hostBlockPos) {
+        MultiblockShape shape = context.getMultiblockShape();
+        if (shape == null || shape.isEmpty()) return hostBlockPos;
+        return shape.partOfSlot(slot);
     }
 
     // 包级可见：供单测验「实体宿主取点」（BeaconHostDispatchTest）。
@@ -300,10 +310,10 @@ public class BeaconFunction implements LivingItemFunction {
      * <p>Slot 索引口径 9 列网格（背包 hotbar 第 0 行、主区 1~3 行）。</p>
      */
     static int[] resolveColumnSlots(int slot, int size, int width) {
+        Grid grid = Grid.of(size, width);
         int[] targets = new int[BeaconPyramid.COLUMNS];
         for (int offset = -BeaconPyramid.CENTER; offset <= BeaconPyramid.CENTER; offset++) {
-            targets[offset + BeaconPyramid.CENTER] =
-                SlotResolver.resolve(slot, new Pos2D(offset, 1), size, width);
+            targets[offset + BeaconPyramid.CENTER] = grid.offset(slot, offset, 1);
         }
         return targets;
     }

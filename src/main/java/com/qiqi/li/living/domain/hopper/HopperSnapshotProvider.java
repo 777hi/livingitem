@@ -3,6 +3,7 @@ import com.qiqi.li.living.domain.hopper.LivingHopperData;
 
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.MutableSnapshot;
 import com.qiqi.li.living.container.SnapshotProvider;
 import com.qiqi.li.living.container.TickContext;
@@ -20,6 +21,7 @@ public class HopperSnapshotProvider implements SnapshotProvider {
 
     @Override
     public void contribute(ContainerContext ctx, TickContext tick, int containerSize, int width, MutableSnapshot builder) {
+        Grid grid = Grid.of(containerSize, width);
         for (int slot = 0; slot < containerSize; slot++) {
             ItemStack stack = ctx.getItem(slot);
             if (stack.isEmpty()) continue;
@@ -29,8 +31,8 @@ public class HopperSnapshotProvider implements SnapshotProvider {
             if (data == null) continue;
 
             var dir = data.direction();
-            builder.sourceOf[slot] = SlotResolver.resolve(slot, dir.sourceOffset(), containerSize, width);
-            builder.targetOf[slot] = SlotResolver.resolve(slot, dir.targetOffset(), containerSize, width);
+            builder.sourceOf[slot] = SlotResolver.resolve(slot, dir.sourceOffset(), grid);
+            builder.targetOf[slot] = SlotResolver.resolve(slot, dir.targetOffset(), grid);
         }
 
         builder.filterOf = HopperFilterBuilder.buildAll(ctx, containerSize, builder.sourceOf, builder.targetOf);

@@ -5,6 +5,7 @@ import java.util.List;
 
 import com.mojang.logging.LogUtils;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.MoveResult;
 import com.qiqi.li.living.container.UndoToken;
 import com.qiqi.li.living.model.Pos2D;
@@ -77,9 +78,10 @@ public final class PistonActions {
         if (edge < 0 || !ctx.isValidSlot(hostSlot) || ctx.getWidth() < 1) {
             return new Result(Status.BLOCKED, null);
         }
-        int target = ContainerContext.resolveNeighbor(hostSlot, edge, ctx.getSize(), ctx.getWidth());
+        Grid grid = Grid.of(ctx.getSize(), ctx.getWidth());
+        int target = grid.neighbor(hostSlot, edge);
         if (target < 0) return new Result(Status.BLOCKED, null);
-        int source = ContainerContext.resolveNeighbor(target, edge, ctx.getSize(), ctx.getWidth());
+        int source = grid.neighbor(target, edge);
         if (source < 0) return new Result(Status.BLOCKED, null);
         MoveResult move = ctx.moveStack(source, target);
         return move instanceof MoveResult.Success ? new Result(Status.SUCCESS, null) : failure(move);

@@ -27,6 +27,7 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.TickContext;
 import com.qiqi.li.living.util.FailureThrottle;
 import org.slf4j.Logger;
@@ -100,16 +101,15 @@ public class LivingFarmlandFunction implements LivingItemFunction {
     @Override
     public void tick(List<SlotEntry> entries, ContainerContext context, TickContext tick, Level level) {
         if (!(level instanceof ServerLevel serverLevel)) return;
-        int size = context.getSize();
-        int width = context.getWidth();
+        Grid grid = Grid.of(context.getSize(), context.getWidth());
         long now = level.getGameTime();
 
         // 湿润传播（原版式）：水源相邻=源 4 级，沿相邻活耕地每跳 -1（4→3→2→1，≥1 即湿润）
-        int[] moisture = computeMoisture(context, tick, size, width, entries);
+        int[] moisture = computeMoisture(context, tick, grid, entries);
 
         for (SlotEntry entry : entries) {
             processFarmland(entry.slotIndex(), entry.stack(), context, tick, serverLevel,
-                size, width, now, moisture[entry.slotIndex()]);
+                grid, now, moisture[entry.slotIndex()]);
         }
     }
 
@@ -120,9 +120,9 @@ public class LivingFarmlandFunction implements LivingItemFunction {
      * <p>经 FluidPresence 查询源格与流动格，每 tick 重算、不持久化。
      * 流体数据由活流体 prio 0 先行计算，不依赖活水桶在场。</p>
      */
-    private int[] computeMoisture(ContainerContext ctx, TickContext tick, int size, int width,
+    private int[] computeMoisture(ContainerContext ctx, TickContext tick, Grid grid,
                                   List<SlotEntry> entries) {
-        int[] levels = new int[size];
+        int[] levels = new int[grid.size()];
         var fluid = tick.getFluidPresence();
         if (fluid == null || fluid.isEmpty()) return levels;
 
@@ -131,7 +131,7 @@ public class LivingFarmlandFunction implements LivingItemFunction {
         for (SlotEntry e : entries) {
             int slot = e.slotIndex();
             for (int dir : DIRS) {
-                int neighbor = ContainerContext.resolveNeighbor(slot, dir, size, width);
+                int neighbor = grid.neighbor(slot, dir);
                 if (neighbor >= 0 && fluid.hasFluidAt(neighbor)) {
                     if (levels[slot] < MAX_MOISTURE_LEVEL) {
                         levels[slot] = MAX_MOISTURE_LEVEL;
@@ -147,7 +147,7 @@ public class LivingFarmlandFunction implements LivingItemFunction {
             int next = levels[s] - 1;
             if (next <= 0) continue;
             for (int dir : DIRS) {
-                int neighbor = ContainerContext.resolveNeighbor(s, dir, size, width);
+                int neighbor = grid.neighbor(s, dir);
                 if (neighbor < 0 || levels[neighbor] >= next) continue;
                 ItemStack stack = ctx.getItem(neighbor);
                 if (!stack.is(Items.FARMLAND) || !LivingItemManager.isLivingItem(stack)) continue;
@@ -163,7 +163,7 @@ public class LivingFarmlandFunction implements LivingItemFunction {
     };
 
     private void processFarmland(int slot, ItemStack farmland, ContainerContext ctx, TickContext tick,
-                                 ServerLevel level, int size, int width, long now, int moistureLevel) {
+                                 ServerLevel level, Grid grid, long now, int moistureLevel) {
         // 【湿润标志】level ≥ 1 即湿润，翻转才写 + 主动同步（ignored 组件需手动推）。
         // 未种植耕地也更新——湿润是耕地属性与种植无关。
         boolean moist = moistureLevel >= 1;
@@ -187,7 +187,7 @@ public class LivingFarmlandFunction implements LivingItemFunction {
             updatePlant(ctx, slot, farmland, plant);
         }
 
-        int growthSlot = ContainerContext.resolveNeighbor(slot, ContainerContext.E_UP, size, width);
+        int growthSlot = grid.neighbor(slot, ContainerContext.E_UP);
         boolean isMature = plant.isMature();
 
         // 【输出阶段】不限速：有冻结的待输出内容就每 tick 往生长槽推（放得下就出）。

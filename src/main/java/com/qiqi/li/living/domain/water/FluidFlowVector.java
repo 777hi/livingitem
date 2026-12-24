@@ -1,6 +1,7 @@
 package com.qiqi.li.living.domain.water;
 
 import java.util.function.IntUnaryOperator;
+import com.qiqi.li.living.container.Grid;
 
 /**
  * 流体方向 —— <b>全项目唯一的方向来源</b>（2026-10-31 从 {@link ContainerFluidData} 抽出）。
@@ -34,7 +35,12 @@ public final class FluidFlowVector {
      * @param levelOf 邻格 level 查询：<b>无水 / 非同流体 / 越界一律返回 -1</b>（不参与力场）
      */
     public static int direction(int slot, int width, int containerSize, IntUnaryOperator levelOf) {
-        int[] dirs = candidates(slot, width, containerSize, levelOf);
+        return direction(slot, Grid.of(containerSize, width), levelOf);
+    }
+
+    /** 复用网格的版本（热循环用，避免每槽构造）。 */
+    public static int direction(int slot, Grid grid, IntUnaryOperator levelOf) {
+        int[] dirs = candidates(slot, grid, levelOf);
         return dirs.length == 0 ? FLOW_NONE : dirs[0];
     }
 
@@ -52,22 +58,32 @@ public final class FluidFlowVector {
      * @return 候选方向（0/1/2 个，按优先级）；空 = 力场平衡或无本格
      */
     public static int[] candidates(int slot, int width, int containerSize, IntUnaryOperator levelOf) {
+        return candidates(slot, Grid.of(containerSize, width), levelOf);
+    }
+
+    /** 复用网格的版本（热循环用）。 */
+    public static int[] candidates(int slot, Grid grid, IntUnaryOperator levelOf) {
         int my = levelOf.applyAsInt(slot);
         if (my < 0) return NO_DIRECTIONS;
 
+        int width = grid.columns();
+        int size = grid.size();
         int fx = 0, fy = 0;
-        int col = slot % width;
+        int col = grid.columnOf(slot);
+        int row = grid.rowOf(slot);
         if (col > 0) {
-            int nb = levelOf.applyAsInt(slot - 1);
+            int nb = levelOf.applyAsInt(grid.slotAt(row, col - 1));
             if (nb >= 0) fx -= nb - my;          // 左邻 level 更大（水位更低）⇒ 指向左
         }
         if (col < width - 1) {
-            int nb = levelOf.applyAsInt(slot + 1);
+            int nb = levelOf.applyAsInt(grid.slotAt(row, col + 1));
             if (nb >= 0) fx += nb - my;
         }
-        int above = levelOf.applyAsInt(slot - width);
+        int aboveSlot = grid.slotAt(row - 1, col);
+        int above = aboveSlot >= 0 ? levelOf.applyAsInt(aboveSlot) : -1;
         if (above >= 0) fy -= above - my;
-        int below = levelOf.applyAsInt(slot + width);
+        int belowSlot = grid.slotAt(row + 1, col);
+        int below = belowSlot >= 0 ? levelOf.applyAsInt(belowSlot) : -1;
         if (below >= 0) fy += below - my;
 
         if (fx == 0 && fy == 0) return NO_DIRECTIONS;
@@ -82,7 +98,7 @@ public final class FluidFlowVector {
             horizontalFirst = Math.abs(fx) > Math.abs(fy);
         } else {
             // 45° 平局：宽容器横向（主道沿行），竖容器与正方形纵向（兜底取上下）
-            int rows = Math.max(1, (containerSize + width - 1) / width);
+            int rows = Math.max(1, grid.rows());
             horizontalFirst = width > rows;
         }
         return horizontalFirst
@@ -96,6 +112,19 @@ public final class FluidFlowVector {
      */
     public static int step(int slot, int dir, int width) {
         int col = slot % width;
+        return switch (dir) {
+            case FLOW_RIGHT -> col < width - 1 ? slot + 1 : -1;
+            case FLOW_LEFT -> col > 0 ? slot - 1 : -1;
+            case FLOW_DOWN -> slot + width;
+            case FLOW_UP -> slot - width;
+            default -> -1;
+        };
+    }
+
+    /** 复用网格的版本：左右跨行用网格列边界判定；上下不在此校验（调用方按容器尺寸兜底）。 */
+    public static int step(int slot, int dir, Grid grid) {
+        int width = grid.columns();
+        int col = grid.columnOf(slot);
         return switch (dir) {
             case FLOW_RIGHT -> col < width - 1 ? slot + 1 : -1;
             case FLOW_LEFT -> col > 0 ? slot - 1 : -1;

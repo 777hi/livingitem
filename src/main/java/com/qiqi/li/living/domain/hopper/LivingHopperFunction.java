@@ -15,6 +15,7 @@ import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.api.RouteRegistrar;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.TickContext;
 import com.qiqi.li.living.transfer.SlotResolver;
 import com.qiqi.li.living.perf.PerfMetrics;
@@ -108,9 +109,10 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
             DirectionTransferData dir = data.direction();
             int containerSize = context.getSize();
             int containerWidth = context.getWidth();
+            Grid grid = Grid.of(containerSize, containerWidth);
 
-            int sourceSlot = SlotResolver.resolve(slot, dir.sourceOffset(), containerSize, containerWidth);
-            int targetSlot = SlotResolver.resolve(slot, dir.targetOffset(), containerSize, containerWidth);
+            int sourceSlot = SlotResolver.resolve(slot, dir.sourceOffset(), grid);
+            int targetSlot = SlotResolver.resolve(slot, dir.targetOffset(), grid);
 
             TransferData transfer = data.transfer();
             if (transfer.isOnCooldown()) {
@@ -308,17 +310,18 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
         tooltipAdder.accept(Component.translatable("tooltip.livingitem.hopper.advanced.container.title")
             .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
 
+        Grid grid = Grid.of(slotInfo.containerSize(), slotInfo.containerWidth());
         tooltipAdder.accept(Component.translatable(
             "tooltip.livingitem.hopper.advanced.container.size",
             slotInfo.containerSize(), slotInfo.containerWidth(),
-            slotInfo.containerSize() / slotInfo.containerWidth())
+            grid.rows())
             .withStyle(net.minecraft.ChatFormatting.GRAY));
 
         tooltipAdder.accept(Component.translatable(
             "tooltip.livingitem.hopper.advanced.container.host",
             slotInfo.hostSlot(),
-            slotInfo.hostSlot() / slotInfo.containerWidth(),
-            slotInfo.hostSlot() % slotInfo.containerWidth())
+            grid.rowOf(slotInfo.hostSlot()),
+            grid.columnOf(slotInfo.hostSlot()))
             .withStyle(net.minecraft.ChatFormatting.GRAY));
 
         String srcSymbol = dir.sourceOffset().getSymbol();
@@ -333,8 +336,8 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
             tooltipAdder.accept(Component.translatable(
                 "tooltip.livingitem.hopper.advanced.slot.in_container",
                 srcSymbol, slotInfo.sourceSlot(),
-                slotInfo.sourceSlot() / slotInfo.containerWidth(),
-                slotInfo.sourceSlot() % slotInfo.containerWidth())
+                grid.rowOf(slotInfo.sourceSlot()),
+                grid.columnOf(slotInfo.sourceSlot()))
                 .withStyle(net.minecraft.ChatFormatting.GRAY));
         }
 
@@ -347,8 +350,8 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
             tooltipAdder.accept(Component.translatable(
                 "tooltip.livingitem.hopper.advanced.slot.in_container",
                 tgtSymbol, slotInfo.targetSlot(),
-                slotInfo.targetSlot() / slotInfo.containerWidth(),
-                slotInfo.targetSlot() % slotInfo.containerWidth())
+                grid.rowOf(slotInfo.targetSlot()),
+                grid.columnOf(slotInfo.targetSlot()))
                 .withStyle(net.minecraft.ChatFormatting.GRAY));
         }
     }

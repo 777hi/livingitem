@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
+import com.qiqi.li.living.util.DoubleChestPositions;
 import com.qiqi.li.living.util.FailureThrottle;
 
 /**
@@ -47,6 +48,7 @@ public class SimpleContainerContext implements TickableContainerContext {
 
     private TickContext currentTickContext;
     private ContainerLayout lastLayout;
+    private MultiblockShape multiblockShape;
 
     @Override
     public void setTickContext(TickContext tick) {
@@ -218,6 +220,24 @@ public class SimpleContainerContext implements TickableContainerContext {
     @Override
     public final int getWidth() {
         return getLayout().columns();
+    }
+
+    /**
+     * 多方块槽位归属：关联位置 ≥2 且能解析出形状时按真实合并规则建；
+     * 其余（单方块 / 玩家 / 物品形态 / 无 level）返回 {@link MultiblockShape#EMPTY}。
+     * 上下文每 tick 重建，首次查询后即 memo。
+     */
+    @Override
+    public MultiblockShape getMultiblockShape() {
+        MultiblockShape shape = multiblockShape;
+        if (shape != null) return shape;
+        Level level = getLevel();
+        if (associatedBlockPositions.size() < 2 || level == null) {
+            return multiblockShape = MultiblockShape.EMPTY;
+        }
+        shape = DoubleChestPositions.shape(level, associatedBlockPositions.get(0), getSize());
+        multiblockShape = shape.isEmpty() ? MultiblockShape.EMPTY : shape;
+        return multiblockShape;
     }
 
     @Override

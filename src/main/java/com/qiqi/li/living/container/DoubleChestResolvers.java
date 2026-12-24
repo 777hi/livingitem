@@ -32,6 +32,17 @@ public final class DoubleChestResolvers {
          */
         @Nullable
         BlockPos otherHalf(BlockEntity broken);
+
+        /**
+         * 该容器的槽位归属（槽段序 → 部件）；非双箱返回 {@link MultiblockShape#EMPTY}。
+         *
+         * <p>默认按 {@link #halves} 顺序均分（旧假设）；知道真实合并槽序的解析器必须覆写
+         * （原版 / 精妙双箱都是主半在前，与位置规范序相反）。</p>
+         */
+        default MultiblockShape shape(Level level, BlockPos pos, int containerSize) {
+            List<BlockPos> parts = halves(level, pos);
+            return parts.isEmpty() ? MultiblockShape.EMPTY : MultiblockShape.evenSplit(parts, containerSize);
+        }
     }
 
     private static final List<Resolver> RESOLVERS = new CopyOnWriteArrayList<>();
@@ -65,6 +76,16 @@ public final class DoubleChestResolvers {
         return VANILLA.otherHalf(broken);
     }
 
+    /** 找槽位归属；按注册顺序问，首个非空胜出，全空回落原版兜底。 */
+    public static MultiblockShape shape(Level level, BlockPos pos, int containerSize) {
+        if (level == null || pos == null || containerSize <= 0) return MultiblockShape.EMPTY;
+        for (Resolver resolver : RESOLVERS) {
+            MultiblockShape shape = resolver.shape(level, pos, containerSize);
+            if (!shape.isEmpty()) return shape;
+        }
+        return VANILLA.shape(level, pos, containerSize);
+    }
+
     /** 测试用：清空注册；生产代码不该调。 */
     public static void clearForTest() {
         RESOLVERS.clear();
@@ -93,6 +114,15 @@ public final class DoubleChestResolvers {
             if (state.getValue(ChestBlock.TYPE) == ChestType.SINGLE) return null;
             Direction connected = ChestBlock.getConnectedDirection(state);
             return broken.getBlockPos().relative(connected);
+        }
+
+        @Override
+        public MultiblockShape shape(Level level, BlockPos pos, int containerSize) {
+            List<BlockPos> parts = halves(level, pos);
+            if (parts.size() != 2) return MultiblockShape.EMPTY;
+            // 原版 getBlockType 把 RIGHT 判为 FIRST ⇒ 合并 handler = CompoundContainer(RIGHT, LEFT)，
+            // 槽段序与 halves 的位置规范序 [LEFT, RIGHT] 相反。
+            return MultiblockShape.evenSplit(parts, containerSize, 1, 0);
         }
     }
 }

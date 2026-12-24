@@ -6,6 +6,7 @@ import java.util.function.Consumer;
 import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.TickContext;
 
 import net.minecraft.network.chat.Component;
@@ -46,11 +47,10 @@ public class LivingPrickFunction implements LivingItemFunction {
 
     @Override
     public void tick(List<SlotEntry> entries, ContainerContext ctx, TickContext tick, Level level) {
-        int size = ctx.getSize();
-        int width = ctx.getWidth();
+        Grid grid = Grid.of(ctx.getSize(), ctx.getWidth());
         int[] neighbors = new int[4];
         for (SlotEntry entry : entries) {
-            int count = ContainerContext.fillNeighbors(neighbors, entry.slotIndex(), size, width);
+            int count = grid.fillNeighbors(neighbors, entry.slotIndex());
             for (int i = 0; i < count; i++) {
                 int neighbor = neighbors[i];
                 ItemStack stack = ctx.getItem(neighbor);

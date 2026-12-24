@@ -5,6 +5,7 @@ import java.util.List;
 import javax.annotation.Nullable;
 
 import com.qiqi.li.living.container.DoubleChestResolvers;
+import com.qiqi.li.living.container.MultiblockShape;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -54,6 +55,17 @@ public final class SophisticatedChestResolver implements DoubleChestResolvers.Re
         Level level = broken.getLevel();
         BlockEntity other = level == null ? null : level.getBlockEntity(otherPos);
         return isSsChest(other) && pos.equals(SophisticatedStorageAdapter.chestMainPos(other)) ? otherPos : null;
+    }
+
+    /**
+     * 精妙双箱的合并存储以主半（RIGHT）为基座：主半槽在前、副半从槽数偏移起
+     * （{@code ChestBlockEntity#getMainPos} 认 RIGHT，{@code moveStacksToMain} 写到 offset）。
+     */
+    @Override
+    public MultiblockShape shape(Level level, BlockPos pos, int containerSize) {
+        List<BlockPos> parts = halves(level, pos);
+        if (parts.size() != 2) return MultiblockShape.EMPTY;
+        return MultiblockShape.evenSplit(parts, containerSize, 1, 0);
     }
 
     private static boolean isSsChest(@Nullable BlockEntity be) {

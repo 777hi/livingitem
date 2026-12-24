@@ -7,6 +7,7 @@ import net.minecraft.world.item.ItemStack;
 
 import com.qiqi.li.living.api.RedstoneSensor;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.model.Pos2D;
 import com.qiqi.li.living.util.WaxedCopperFamily;
 
@@ -59,13 +60,15 @@ final class CopperNetworkTopology {
      */
     static int traversableNeighbor(ContainerContext ctx, int size, int width,
             int current, int dir, int oxidation) {
-        int row = current / width;
-        int col = current % width;
-        int nr = row + DIR_ROW[dir];
-        int nc = col + DIR_COL[dir];
-        if (nr < 0 || nc < 0 || nc >= width) return -1;
-        int neighbor = nr * width + nc;
-        if (neighbor < 0 || neighbor >= size) return -1;
+        return traversableNeighbor(ctx, Grid.of(size, width), current, dir, oxidation);
+    }
+
+    /** 复用已建网格的版本（BFS 热循环用）。 */
+    static int traversableNeighbor(ContainerContext ctx, Grid grid,
+            int current, int dir, int oxidation) {
+        int neighbor = grid.slotAt(grid.rowOf(current) + DIR_ROW[dir],
+            grid.columnOf(current) + DIR_COL[dir]);
+        if (neighbor < 0) return -1;
         ItemStack ns = ctx.getItem(neighbor);
         if (ns.isEmpty()) return -1;
         if (!WaxedCopperFamily.isWaxedCopperBlock(ns.getItem())) return -1;
@@ -82,6 +85,7 @@ final class CopperNetworkTopology {
             ContainerContext ctx, int size, int width) {
         int[] arr = cache.get(oxidation);
         if (arr == null) {
+            Grid grid = Grid.of(size, width);
             arr = new int[size];
             Arrays.fill(arr, -1);
             int[] comp = new int[size];
@@ -97,7 +101,7 @@ final class CopperNetworkTopology {
                 while (h < t) {
                     int cur = q[h++];
                     for (int dir = 0; dir < RedstoneSensor.DIRECTIONS; dir++) {
-                        int nb = traversableNeighbor(ctx, size, width, cur, dir, oxidation);
+                        int nb = traversableNeighbor(ctx, grid, cur, dir, oxidation);
                         if (nb < 0 || arr[nb] != -1) continue;
                         arr[nb] = s; comp[cn++] = nb; q[t++] = nb;
                     }

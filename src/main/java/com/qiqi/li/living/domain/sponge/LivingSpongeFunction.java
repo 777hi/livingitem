@@ -7,6 +7,7 @@ import com.qiqi.li.living.api.FluidSourceLedger;
 import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.TickContext;
 
 import net.minecraft.core.component.DataComponentType;
@@ -85,9 +86,10 @@ public class LivingSpongeFunction implements LivingItemFunction {
         int size = container.getSize();
         int width = container.getWidth();
         if (size <= 0 || width <= 0) return;
+        Grid grid = Grid.of(size, width);
 
         for (SlotEntry entry : entries) {
-            absorbAround(entry, ledger, size, width);
+            absorbAround(entry, ledger, grid);
         }
     }
 
@@ -97,14 +99,14 @@ public class LivingSpongeFunction implements LivingItemFunction {
      * 组件的必然）；每个可吸源先过快满判据，装不下一个完整源即本拍停（每个源增量相同，
      * 后面必然同样装不下）；删源账本即时（规则 10），同拍后处理的海绵不再看见。
      */
-    private void absorbAround(SlotEntry entry, FluidSourceLedger ledger, int size, int width) {
+    private void absorbAround(SlotEntry entry, FluidSourceLedger ledger, Grid grid) {
         ItemStack stack = entry.stack();
         LivingSpongeData data = LivingSpongeData.of(stack);
         // 快满判据的均分份额：floor(源量 / count)（规则 4/11；count ≤ 64 ⇒ 恒 > 0）
         long share = SOURCE_MM_B / stack.getCount();
 
         for (int dir : ABSORB_DIRS) {
-            int neighbor = ContainerContext.resolveNeighbor(entry.slotIndex(), dir, size, width);
+            int neighbor = grid.neighbor(entry.slotIndex(), dir);
             if (neighbor < 0) continue;
             FluidType sourceFluid = ledger.sourceAt(neighbor);
             if (sourceFluid == null) continue;                        // 非派生源：该格跳过

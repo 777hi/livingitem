@@ -6,6 +6,7 @@ import com.qiqi.li.living.api.FluidPresence;
 import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.StorageSlots;
 import com.qiqi.li.living.container.TickContext;
 
@@ -81,14 +82,13 @@ public class LivingStalkFunction implements LivingItemFunction {
     public void tick(List<SlotEntry> entries, ContainerContext ctx, TickContext tick, Level level) {
         if (!(level instanceof ServerLevel serverLevel)) return;
         FluidPresence fluid = tick.getFluidPresence();
-        int size = ctx.getSize();
-        int width = ctx.getWidth();
+        Grid grid = Grid.of(ctx.getSize(), ctx.getWidth());
         long now = level.getGameTime();
 
         for (SlotEntry entry : entries) {
             ItemStack stack = entry.stack();
             if (isStalkItem(stack)) {
-                grow(entry, ctx, fluid, size, width, now, serverLevel);
+                grow(entry, ctx, fluid, grid, now, serverLevel);
             } else {
                 refreshBase(ctx, entry);
             }
@@ -109,12 +109,12 @@ public class LivingStalkFunction implements LivingItemFunction {
     }
 
     private void grow(SlotEntry entry, ContainerContext ctx, FluidPresence fluid,
-                      int size, int width, long now, ServerLevel level) {
+                      Grid grid, long now, ServerLevel level) {
         ItemStack stack = entry.stack();
         int slot = entry.slotIndex();
 
         // 结构态与生成动作解耦：每 tick 把布局结论写进组件，供图标 / 基底预览读取。
-        StalkLayout layout = evaluateLayout(ctx, stack, slot, fluid, size, width);
+        StalkLayout layout = evaluateLayout(ctx, stack, slot, fluid, grid);
         StalkComponents.setStructured(stack, layout.structured());
         if (!layout.canGrow()) return;
 
@@ -140,11 +140,11 @@ public class LivingStalkFunction implements LivingItemFunction {
      * 其中柱高 < 3 的才可继续向上长。满柱顶端仍算结构态，只是不再生长。
      */
     private StalkLayout evaluateLayout(ContainerContext ctx, ItemStack stack, int slot,
-                                       FluidPresence fluid, int size, int width) {
+                                       FluidPresence fluid, Grid grid) {
         int columnHeight = 1;
         int cursor = slot;
         while (columnHeight <= MAX_STALK_RUN) {
-            int below = ContainerContext.resolveNeighbor(cursor, ContainerContext.E_DOWN, size, width);
+            int below = grid.neighbor(cursor, ContainerContext.E_DOWN);
             if (below < 0) break;
             if (!ItemStack.isSameItem(ctx.getItem(below), stack)) break;
             columnHeight++;
@@ -152,9 +152,9 @@ public class LivingStalkFunction implements LivingItemFunction {
         }
         if (columnHeight > MAX_STALK_RUN) return new StalkLayout(false, false);
 
-        int baseSlot = ContainerContext.resolveNeighbor(cursor, ContainerContext.E_DOWN, size, width);
+        int baseSlot = grid.neighbor(cursor, ContainerContext.E_DOWN);
         boolean structured = baseSlot >= 0
-            && qualifiesBase(ctx.getItem(baseSlot), stack, fluid, baseSlot, size, width);
+            && qualifiesBase(ctx.getItem(baseSlot), stack, fluid, baseSlot, grid);
         return new StalkLayout(structured, structured && columnHeight < MAX_STALK_RUN);
     }
 
@@ -163,7 +163,7 @@ public class LivingStalkFunction implements LivingItemFunction {
      * （{@code #sand}）；甘蔗需活土/活沙（{@code #dirt}/{@code #sand}）且四邻存在可润湿流体。
      */
     private boolean qualifiesBase(ItemStack base, ItemStack stack, FluidPresence fluid,
-                                  int baseSlot, int size, int width) {
+                                  int baseSlot, Grid grid) {
         if (!LivingItemManager.isLivingItem(base)) return false;
         if (!(base.getItem() instanceof BlockItem blockItem)) return false;
         // 基底份数须托得住母体柱身：堆叠数不足则结构不成立。
@@ -179,7 +179,7 @@ public class LivingStalkFunction implements LivingItemFunction {
         if (!(dirt || sand)) return false;
 
         for (int dir : DIRS) {
-            int neighbor = ContainerContext.resolveNeighbor(baseSlot, dir, size, width);
+            int neighbor = grid.neighbor(baseSlot, dir);
             if (neighbor >= 0 && fluid != null && fluid.canHydrateAt(neighbor)) {
                 return true;
             }

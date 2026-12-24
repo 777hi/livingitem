@@ -7,8 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.IntFunction;
 
-import com.qiqi.li.living.model.Pos2D;
-import com.qiqi.li.living.transfer.SlotResolver;
+import com.qiqi.li.living.container.Grid;
 
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
@@ -114,9 +113,10 @@ public final class BeaconGlassColor {
      */
     public static List<Integer> scanColumn(int slot, int size, int width,
                                            IntFunction<ItemStack> getter) {
+        Grid grid = Grid.of(size, width);
         List<Integer> colors = new ArrayList<>(4);
-        for (int row = 1; row <= size / width + 1; row++) {
-            int target = SlotResolver.resolve(slot, new Pos2D(0, -row), size, width);
+        for (int delta = 1; delta <= grid.rowOf(slot); delta++) {
+            int target = grid.offset(slot, 0, -delta);
             if (target < 0) {
                 break;
             }

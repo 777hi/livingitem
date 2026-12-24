@@ -18,6 +18,7 @@ import com.qiqi.li.living.api.FluidSourceLedger;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.components.LivingComponents;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.ContainerDataKey;
 import com.qiqi.li.living.container.MovePolicy;
 import com.qiqi.li.living.container.MoveResult;
@@ -421,6 +422,7 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
         record Reaction(int slot, ItemStack product, boolean wasSource) {}
         List<Reaction> reactions = new ArrayList<>();
         int[] buf = new int[4];   // 2026-10-07：本相位复用缓冲（每容器每拍 1 次分配，而非每格 1 次）
+        Grid grid = Grid.of(ctx.getSize(), ctx.getWidth());
 
         for (var e : flows.entrySet()) {
             FlowEntry fe = e.getValue();
@@ -430,7 +432,7 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
             // 异种流体邻居 ⇒ 问本格行为「前沿反应」；null = 共存不反应
             // ⚠️ 源格走 frontierSourceReaction（黑曜石），流动格走 frontierReaction（圆石）
             ItemStack product = null;
-            int nbCount = ContainerContext.fillNeighbors(buf, slot, ctx.getSize(), ctx.getWidth());
+            int nbCount = grid.fillNeighbors(buf, slot);
             for (int i = 0; i < nbCount; i++) {
                 FlowEntry neighbor = flows.get(buf[i]);
                 if (neighbor == null || neighbor.fluid() == fluid) continue;
@@ -616,6 +618,7 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
         Level level = ctx.getLevel();
         Set<FluidType> advanced = new LinkedHashSet<>();
         int[] buf = new int[4];   // 2026-10-07：本相位复用缓冲（每容器每拍 1 次分配，而非每格 1 次）
+        Grid grid = Grid.of(containerSize, width);
         // 按流体分组非源目标格
         Map<FluidType, List<Integer>> byFluid = new LinkedHashMap<>();
         for (var e : targets.entrySet()) {
@@ -651,7 +654,7 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
                 FlowEntry target = targets.get(slot);
                 int bestFeeder = Integer.MAX_VALUE;
                 int feederSlot = -1;
-                int nbCount = ContainerContext.fillNeighbors(buf, slot, containerSize, width);
+                int nbCount = grid.fillNeighbors(buf, slot);
                 for (int i = 0; i < nbCount; i++) {
                     FlowEntry neighbor = flows.get(buf[i]);
                     if (neighbor == null || neighbor.fluid() != fluid) continue;
@@ -687,6 +690,7 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
      */
     private void promoteInActualLayer(Set<FluidType> advanced, int containerSize, int width) {
         int[] buf = new int[4];   // 2026-10-07：本相位复用缓冲（晋升会嵌套调用邻源计数，故单独持有）
+        Grid grid = Grid.of(containerSize, width);
         for (FluidType fluid : advanced) {
             FluidFlowBehavior behavior = FluidFlowBehaviors.of(fluid);
             List<Integer> candidates = new ArrayList<>();
@@ -694,7 +698,7 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
                 FlowEntry fe = e.getValue();
                 if (fe.isSource || fe.fluid() != fluid) continue;
                 if (behavior.shouldPromote(e.getKey(),
-                        countSourceNeighbors(flows, e.getKey(), containerSize, width, fluid, buf))) {
+                        countSourceNeighbors(flows, e.getKey(), grid, fluid, buf))) {
                     candidates.add(e.getKey());
                 }
             }
@@ -763,6 +767,7 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
         Map<Integer, FlowEntry> newFlows = new LinkedHashMap<>();
         Map<Integer, Integer> bestArrival = new HashMap<>();
         int[] buf = new int[4];   // 2026-10-07：本相位复用缓冲（每容器每拍 1 次分配，而非每格 1 次）
+        Grid grid = Grid.of(containerSize, width);
         PriorityQueue<SpreadNode> queue = new PriorityQueue<>(
             Comparator.comparingInt(SpreadNode::arrival).thenComparingInt(SpreadNode::slot));
 
@@ -799,7 +804,7 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
             if (!behavior.canFlow() || node.level() >= behavior.maxLevel()) continue;
             int cost = perCellCost(behavior, node.fluid(), ctx.getLevel());
 
-            int nbCount = ContainerContext.fillNeighbors(buf, node.slot(), containerSize, width);
+            int nbCount = grid.fillNeighbors(buf, node.slot());
             for (int k = 0; k < nbCount; k++) {
                 int neighbor = buf[k];
                 // 源格永不被蔓延抢占（源只能由反应湮灭 / 汲走 / 挤没）—— 否则快流体会把源圈走
@@ -840,10 +845,10 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
      * <p>🔴 2026-10-07 收尾审查修复：此前<b>不判流体</b> ⇒ 岩浆源会被算进水的邻源数 ⇒
      * 一格流动水夹在两个岩浆源之间会<b>错误晋升成水源</b>。</p>
      */
-    private static int countSourceNeighbors(Map<Integer, FlowEntry> flows, int slot, int containerSize,
-                                            int width, FluidType fluid, int[] buf) {
+    private static int countSourceNeighbors(Map<Integer, FlowEntry> flows, int slot, Grid grid,
+                                                                                        FluidType fluid, int[] buf) {
         int count = 0;
-        int nbCount = ContainerContext.fillNeighbors(buf, slot, containerSize, width);
+        int nbCount = grid.fillNeighbors(buf, slot);
         for (int i = 0; i < nbCount; i++) {
             FlowEntry fe = flows.get(buf[i]);
             if (fe != null && fe.isSource && fe.fluid() == fluid) count++;
@@ -886,6 +891,7 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
      * —— 它是插入历史，会让同拍「谁先占格」随「被挡过 / 晚长出」漂移。</p>
      */
     private void pushFluidItems(ContainerContext ctx, int containerSize, int width, FluidType fluid) {
+        Grid grid = Grid.of(containerSize, width);
         List<Map.Entry<Integer, FlowEntry>> sorted = new ArrayList<>();
         for (var entry : flows.entrySet()) {
             if (entry.getValue().fluid() == fluid) sorted.add(entry);
@@ -906,14 +912,14 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
             ItemStack item = ctx.getItem(slot);
             if (item.isEmpty() || LivingItemManager.isLivingItem(item)) continue;
 
-            int[] dirs = FluidFlowVector.candidates(slot, width, containerSize, nb -> {
+            int[] dirs = FluidFlowVector.candidates(slot, grid, nb -> {
                 if (nb < 0 || nb >= containerSize) return -1;
                 FlowEntry n = flows.get(nb);
                 return n != null && n.fluid() == fluid ? n.level() : -1;
             });
 
             for (int dir : dirs) {
-                int targetSlot = FluidFlowVector.step(slot, dir, width);
+                int targetSlot = FluidFlowVector.step(slot, dir, grid);
                 if (targetSlot < 0 || targetSlot >= containerSize) continue;
 
                 FlowEntry targetFlow = flows.get(targetSlot);

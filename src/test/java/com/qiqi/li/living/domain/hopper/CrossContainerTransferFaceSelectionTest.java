@@ -25,6 +25,7 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
+import com.qiqi.li.living.container.MultiblockShape;
 import com.qiqi.li.living.container.TickContext;
 import com.qiqi.li.living.runtime.ContainerRuntimeCache;
 import com.qiqi.li.living.model.Pos2D;
@@ -41,9 +42,10 @@ import com.qiqi.li.testutil.FakeContainerContext;
  * 与漏斗所在槽位无关 ⇒ 漏斗在后半箱时向下推送，推出去的是<b>前半箱正面</b>的方块
  * （静默推错面、不报错）。</p>
  *
- * <p>现状：{@code getBasePosCandidates()} 按「发起槽位所属的那块」定首选、其余作备选，
- * 调用方<b>逐个尝试</b>（用户 2026-09-22 拍板"两个都试"）。本测试钉住三件事：
- * ① 首选块 = hostSlot 所属块（含三方块容器）；② 两个面都会被尝试；
+ * <p>现状：{@code getBasePosCandidates()} 按「发起槽位实际所属的那块」定首选、其余作备选，
+ * 槽位归属走 {@link MultiblockShape#partOfSlot(int)}（合并槽段序 [RIGHT 0..26, LEFT 27..53]，
+ * 位置规范序 [LEFT, RIGHT]，两者相反）。调用方<b>逐个尝试</b>（用户 2026-09-22 拍板"两个都试"）。
+ * 本测试钉住三件事：① 首选块 = hostSlot 所属块（含三方块容器）；② 两个面都会被尝试；
  * ③ 首选面无容器时能退到备选面。</p>
  */
 class CrossContainerTransferFaceSelectionTest {
@@ -54,6 +56,10 @@ class CrossContainerTransferFaceSelectionTest {
     /** GUI 下 → 世界 NORTH（facing=NORTH 时旋转 0 次）⇒ 各半箱正面相邻的方块 */
     private static final BlockPos FRONT_OF_LEFT = LEFT_HALF.relative(Direction.NORTH);
     private static final BlockPos FRONT_OF_RIGHT = RIGHT_HALF.relative(Direction.NORTH);
+
+    /** 原版 / 精妙双箱：位置规范序 [LEFT, RIGHT]，合并槽段序 [RIGHT, LEFT]。 */
+    private static final MultiblockShape DOUBLE_CHEST = MultiblockShape.evenSplit(
+        List.of(LEFT_HALF, RIGHT_HALF), 54, 1, 0);
 
     private FakeContainerContext ctx;
 
@@ -70,76 +76,75 @@ class CrossContainerTransferFaceSelectionTest {
     @DisplayName("单方块容器：候选只有默认位置（与历史行为一致，无回归）")
     void singleBlock_singleCandidate() {
         assertEquals(List.of(LEFT_HALF),
-            CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, 13, List.of(), 27));
+            CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, 13, MultiblockShape.EMPTY));
         assertEquals(List.of(LEFT_HALF),
-            CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, 13, List.of(LEFT_HALF), 27));
+            CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, 13,
+                MultiblockShape.evenSplit(List.of(LEFT_HALF), 27)));
     }
 
     @Test
-    @DisplayName("大箱子：首选 = 发起槽位所属的半箱，另一半作备选（两个面都试）")
+    @DisplayName("大箱子：首选 = 槽位实际所属的半箱（槽 13 属 RIGHT、槽 49 属 LEFT），另一半作备选")
     void doubleChest_primaryIsBlockOfHostSlot() {
-        List<BlockPos> halves = List.of(LEFT_HALF, RIGHT_HALF);
-
-        List<BlockPos> front = CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, 13, halves, 54);
-        assertEquals(LEFT_HALF, front.get(0), "槽 13 属于前半箱 → 首选应为 LEFT 半箱");
+        List<BlockPos> front = CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, 13, DOUBLE_CHEST);
+        assertEquals(RIGHT_HALF, front.get(0), "合并槽 13 在 0..26 段，属 RIGHT 半箱（FIRST）");
         assertEquals(2, front.size());
-        assertTrue(front.contains(RIGHT_HALF), "另一半必须作为备选，否则上下两个面只覆盖一个");
+        assertTrue(front.contains(LEFT_HALF), "另一半必须作为备选，否则上下两个面只覆盖一个");
 
-        List<BlockPos> back = CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, 49, halves, 54);
-        assertEquals(RIGHT_HALF, back.get(0), "槽 49 属于后半箱 → 首选应为 RIGHT 半箱");
+        List<BlockPos> back = CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, 49, DOUBLE_CHEST);
+        assertEquals(LEFT_HALF, back.get(0), "合并槽 49 在 27..53 段，属 LEFT 半箱（SECOND）");
         assertEquals(2, back.size());
-        assertTrue(back.contains(LEFT_HALF));
+        assertTrue(back.contains(RIGHT_HALF));
     }
 
     @Test
-    @DisplayName("三方块容器：按 containerSize/块数 均分（72/3=24），首选落在对应块")
+    @DisplayName("三方块容器：按 slotOrder 给定归属（72/3=24），首选落在对应块")
     void tripleContainer_primaryScalesWithBlockCount() {
         BlockPos b = LEFT_HALF.east();
         BlockPos c = b.east();
-        List<BlockPos> blocks = List.of(LEFT_HALF, b, c);
+        MultiblockShape shape = MultiblockShape.evenSplit(List.of(LEFT_HALF, b, c), 72);
 
-        assertEquals(LEFT_HALF, CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, 0, blocks, 72).get(0));
-        assertEquals(b, CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, 25, blocks, 72).get(0));
-        assertEquals(c, CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, 50, blocks, 72).get(0));
-        assertEquals(LEFT_HALF, CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, -1, blocks, 72).get(0),
+        assertEquals(LEFT_HALF, CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, 0, shape).get(0));
+        assertEquals(b, CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, 25, shape).get(0));
+        assertEquals(c, CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, 50, shape).get(0));
+        assertEquals(LEFT_HALF, CrossContainerTransfer.getBasePosCandidates(LEFT_HALF, -1, shape).get(0),
             "非法槽位应钳到第一块");
     }
 
     // ── 端到端：推送方向实际落到哪个面 ────────────────────────────────
 
     @Test
-    @DisplayName("推送：漏斗在后半箱 → 首选后半箱正面（旧实现会固定用前半箱正面）")
+    @DisplayName("推送：槽 49（合并槽段后半 = LEFT 半箱）→ 首选 LEFT 半箱正面")
     void push_prefersFaceOfHostBlock() {
         IItemHandler frontOfLeft = new ItemStackHandler(1);
         IItemHandler frontOfRight = new ItemStackHandler(1);
 
         assertTrue(pushFromBackHalf(frontOfLeft, frontOfRight), "两个面都有容器时应推送成功");
 
-        assertEquals(3, frontOfRight.getStackInSlot(0).getCount(),
-            "漏斗在槽 49（后半箱）→ 物品应进入 RIGHT 半箱正面的容器");
-        assertTrue(frontOfLeft.getStackInSlot(0).isEmpty(),
+        assertEquals(3, frontOfLeft.getStackInSlot(0).getCount(),
+            "槽 49 属 LEFT 半箱（合并槽段 27..53）→ 物品应进入 LEFT 半箱正面的容器");
+        assertTrue(frontOfRight.getStackInSlot(0).isEmpty(),
             "首选面成功时不应再写入备选面");
     }
 
     @Test
-    @DisplayName("推送：首选面无容器 → 退到另一个半箱的正面（两个面都试的兜底）")
+    @DisplayName("推送：首选面（LEFT 正面）无容器 → 退到 RIGHT 半箱正面（两个面都试的兜底）")
     void push_fallsBackToOtherFaceWhenPrimaryEmpty() {
-        IItemHandler frontOfLeft = new ItemStackHandler(1);
+        IItemHandler frontOfRight = new ItemStackHandler(1);
 
-        // 只给「前半箱正面」装容器：RIGHT 半箱正面（首选）无容器
-        assertTrue(pushFromBackHalf(frontOfLeft, null), "首选面无容器时应退到备选面并成功");
+        // 只给「RIGHT 半箱正面」装容器：槽 49 所属的 LEFT 半箱正面（首选）无容器
+        assertTrue(pushFromBackHalf(null, frontOfRight), "首选面无容器时应退到备选面并成功");
 
-        assertEquals(3, frontOfLeft.getStackInSlot(0).getCount(),
-            "首选面无容器 → 应退到 LEFT 半箱正面的容器");
+        assertEquals(3, frontOfRight.getStackInSlot(0).getCount(),
+            "首选面无容器 → 应退到 RIGHT 半箱正面的容器");
     }
 
     @Test
     @DisplayName("机械压送：复用面候选且返回邻居实际接收量")
     void mechanicalPush_usesFacesAndReturnsActualQuantity() {
-        IItemHandler frontOfLeft = new ItemStackHandler(1);
-        IItemHandler frontOfRight = new ItemStackHandler(1) {
+        IItemHandler frontOfLeft = new ItemStackHandler(1) {
             @Override public int getSlotLimit(int slot) { return 2; }
         };
+        IItemHandler frontOfRight = new ItemStackHandler(1);
         ctx = new FakeContainerContext(54, 9).withBlockPos(LEFT_HALF);
         Level level = mockChestLevel();
         Direction approachSide = Direction.NORTH.getOpposite();
@@ -154,8 +159,8 @@ class CrossContainerTransferFaceSelectionTest {
         assertEquals(2, CrossContainerTransfer.pushMechanicalToNeighbor(ctx, level, 49,
             Pos2D.DOWN, source, 7, new TickContext(ctx)));
         assertEquals(5, source.stack.getCount());
-        assertEquals(2, frontOfRight.getStackInSlot(0).getCount(), "后半箱首选面容量2 ⇒ q=2");
-        assertTrue(frontOfLeft.getStackInSlot(0).isEmpty(), "首选成功不写备选面");
+        assertEquals(2, frontOfLeft.getStackInSlot(0).getCount(), "槽 49 属 LEFT 半箱；首选面容量2 ⇒ q=2");
+        assertTrue(frontOfRight.getStackInSlot(0).isEmpty(), "首选成功不写备选面");
     }
 
     @Test
@@ -196,7 +201,7 @@ class CrossContainerTransferFaceSelectionTest {
     }
 
     /**
-     * 驱动一次真实的跨容器推送：活漏斗在槽 49（后半箱），方向「上传下」
+     * 驱动一次真实的跨容器推送：活漏斗在槽 49（合并槽段后半 = LEFT 半箱），方向「上传下」
      * ⇒ 源槽 40（容器内，放 3 个苹果）、目标槽 58（越界 → 跨容器推送）。
      */
     private boolean pushFromBackHalf(IItemHandler frontOfLeft, IItemHandler frontOfRight) {

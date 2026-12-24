@@ -356,7 +356,7 @@
   108 槽从原先猜测的 9 列对齐到实际 12 列，已有布置的邻接会变，槽内物品不自动重排。
   占列升级（储罐 / 电池）已按精妙 GUI 公式联动列宽；链接存储与 `isBeingUpgraded` 过渡态仍回落到启发式 ——
   「无布局」尚无独立态（列宽是多数功能的除数，0 会炸），要禁猜得先设计未知态的消费口径。
-- 📝 **容器底层逻辑再设计**：按已知能力运行，身份、网格与世界部件、状态失效、执行时序分别验证。首版菜单与 tick 一致性守卫不能代替真实槽位归属验证；[设计稿 §5–7](buffer/container-identity-layout-redesign.md) 列分期建议、验收和待决定的兼容行为。
+- 📝 **容器底层逻辑再设计**：按已知能力运行，身份、网格与世界部件、状态失效、执行时序分别验证。**P0/P1 已落地（2026-12-24）**：`DoubleChestSlotOwnershipTest` 用真实半箱存储（两半各自标记物 + `ChestBlock.getContainer`）证明原版合并序槽 `0..26` 属 RIGHT、`27..53` 属 LEFT；新增 `MultiblockShape`（`DoubleChestResolvers.Resolver.shape` / `DoubleChestPositions.shape` / `ContainerContext#getMultiblockShape`），活漏斗选面与信标光束起点改按槽位实际归属（不再把位置规范序 `[LEFT, RIGHT]` 当槽段序）；旧 `CrossContainerTransferFaceSelectionTest` 反序断言已翻转、守卫夹具改真实合并序。**P2 已落地（2026-12-24）**：新增 `BlockContainers` 统一方块装配（tick `resolveContextAt` / 菜单直接 BE / `CompoundContainer` / `MenuSlotOwners` 位置回落共用）；菜单持半箱 BE 也展开为合并上下文，`CompoundContainer` 核对反射两半与形状 / handler 槽空间，多方块缺 BE 或证据不一致返回 null（`ContainerIdentityConsistencyTest` 新增 2 例）。**P3 已落地（2026-12-24）**：新增 `Grid` 值类型（行列 / 格子 / 邻居 / 边界 / 末行缺口，`SlotInfoProvider#grid()`），领域层的裸行列计算（红石 / 流体 / 水车应力 / 耕地 / 植株 / 海绵 / 传送门 / 活塞 / 漏斗 / 酿造 / 熔炉 / 信标 / 铜网络 / 女仆灵魂板）全部迁入并复用网格；旧 `ContainerContext.resolveNeighbor` / `fillNeighbors` / `getNeighbors` 与 `SlotResolver.resolve(..., size, width)` 保留为薄委托，行为等价（`GridTest` 含末行缺口）。下一步 P4：逐查询引入未知布局（先盘清 `ContainerRuleConfig` 非正列数兜底与不能学习的容器，设计稿 §5 / §7）。
 - ⏳ **精妙存储升级转换后 `portal` / `redstone` 附件迁移实测** —— 流体分支已验证：原版箱升级转 SS 箱后 `fluid` 附件仍挂在条目上、倒水正常。`portal` / `redstone` 容器级附件是否随 BE 迁移尚未单独确认（条目清单在列，但分不清是迁移过来还是转换后重新积累）；需拿对应容器级活物品在升级转换后复测。
 
 3. ✅ **S5 已取消（`D-container-08`）** —— 「容器内物品被 tick」是**活潜影箱的专属逻辑**，

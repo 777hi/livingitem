@@ -7,6 +7,7 @@ import java.util.function.IntFunction;
 import java.util.function.IntUnaryOperator;
 
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.ContainerDataKey;
 import com.qiqi.li.living.domain.water.LivingWaterWheelFunction;
 
@@ -112,17 +113,22 @@ public class ContainerStressData implements com.qiqi.li.living.api.StressSource 
      */
     static int[] wheelTorque(int wheelSlot, int width, int containerSize,
                              IntFunction<IntUnaryOperator> levelOfFor, int count) {
+        return wheelTorque(wheelSlot, Grid.of(containerSize, width), levelOfFor, count);
+    }
+
+    private static int[] wheelTorque(int wheelSlot, Grid grid,
+                                     IntFunction<IntUnaryOperator> levelOfFor, int count) {
         int cw = 0, ccw = 0;
-        for (int neighbor : ContainerContext.getNeighbors(wheelSlot, containerSize, width)) {
+        for (int neighbor : grid.getNeighbors(wheelSlot)) {
             IntUnaryOperator levelOf = levelOfFor.apply(neighbor);
             int level = levelOf.applyAsInt(neighbor);
             if (level < 0) continue;
 
-            int dir = FluidFlowVector.direction(neighbor, width, containerSize, levelOf);
+            int dir = FluidFlowVector.direction(neighbor, grid, levelOf);
             if (dir == FluidFlowVector.FLOW_NONE) continue;
 
-            int px = (neighbor % width) - (wheelSlot % width);
-            int py = (neighbor / width) - (wheelSlot / width);
+            int px = grid.columnOf(neighbor) - grid.columnOf(wheelSlot);
+            int py = grid.rowOf(neighbor) - grid.rowOf(wheelSlot);
             int torque = px * FluidFlowVector.dy(dir) - py * FluidFlowVector.dx(dir);
 
             float strength = (ContainerFluidData.MAX_FLOW_LEVEL - level + 1.0f)

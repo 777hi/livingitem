@@ -8,6 +8,7 @@ import java.util.function.IntPredicate;
 
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -28,6 +29,7 @@ public final class PortalStructure {
         if (size <= 0 || width <= 0 || start < 0 || start >= size || isFrame(ctx.getItem(start))) {
             return Set.of();
         }
+        Grid grid = Grid.of(size, width);
         Set<Integer> visited = new LinkedHashSet<>();
         ArrayDeque<Integer> pending = new ArrayDeque<>();
         visited.add(start);
@@ -35,7 +37,7 @@ public final class PortalStructure {
         while (!pending.isEmpty()) {
             int slot = pending.removeFirst();
             for (int direction = 0; direction < 4; direction++) {
-                int neighbor = ContainerContext.resolveNeighbor(slot, direction, size, width);
+                int neighbor = grid.neighbor(slot, direction);
                 if (neighbor < 0) return Set.of();
                 if (!isFrame(ctx.getItem(neighbor)) && visited.add(neighbor)) pending.addLast(neighbor);
             }
@@ -57,12 +59,13 @@ public final class PortalStructure {
         int size = ctx.getSize();
         int width = ctx.getWidth();
         if (size <= 0 || width <= 0 || region == null || region.isEmpty()) return false;
+        Grid grid = Grid.of(size, width);
         for (Integer slot : region) {
             if (slot == null || slot < 0 || slot >= size) return false;
             ItemStack stack = ctx.getItem(slot);
             if (LivingItemManager.isLivingItem(stack) || hasFluid.test(slot)) return false;
             for (int direction = 0; direction < 4; direction++) {
-                int neighbor = ContainerContext.resolveNeighbor(slot, direction, size, width);
+                int neighbor = grid.neighbor(slot, direction);
                 if (neighbor < 0 || (!region.contains(neighbor) && !isFrame(ctx.getItem(neighbor)))) return false;
             }
         }
@@ -75,7 +78,7 @@ public final class PortalStructure {
         while (!pending.isEmpty()) {
             int slot = pending.removeFirst();
             for (int direction = 0; direction < 4; direction++) {
-                int neighbor = ContainerContext.resolveNeighbor(slot, direction, size, width);
+                int neighbor = grid.neighbor(slot, direction);
                 if (region.contains(neighbor) && visited.add(neighbor)) pending.addLast(neighbor);
             }
         }

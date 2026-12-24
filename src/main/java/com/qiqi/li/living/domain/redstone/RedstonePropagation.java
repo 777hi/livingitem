@@ -18,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerContext;
 import com.qiqi.li.living.container.ContainerSnapshot;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.model.Pos2D;
 
 /**
@@ -47,6 +48,7 @@ class RedstonePropagation {
     private final int size;
     private final int width;
     private final int height;
+    private final Grid grid;
 
     RedstonePropagation(
             ContainerRedstoneData.EdgeGrid edgeGrid,
@@ -64,6 +66,7 @@ class RedstonePropagation {
         this.size = size;
         this.width = width;
         this.height = (size + width - 1) / width;
+        this.grid = Grid.of(size, width);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -134,7 +137,7 @@ class RedstonePropagation {
 
             for (int dir = 0; dir < 4; dir++) {
                 if (dir == skipDir) continue;
-                int neighbor = ContainerContext.resolveNeighbor(slot, dir, size, width);
+                int neighbor = grid.neighbor(slot, dir);
                 if (cap > edgeGrid.get(slot, dir)) {
                     edgeGrid.set(slot, dir, cap);
                     if (is(neighbor, ContainerRedstoneData.BIT_DUST | ContainerRedstoneData.BIT_COPPER)) {
@@ -153,7 +156,7 @@ class RedstonePropagation {
 
             int cap = getSignalCap(stack.getCount());
             for (int dir = 0; dir < 4; dir++) {
-                int neighbor = ContainerContext.resolveNeighbor(slot, dir, size, width);
+                int neighbor = grid.neighbor(slot, dir);
                 if (cap > edgeGrid.get(slot, dir)) {
                     edgeGrid.set(slot, dir, cap);
                     if (is(neighbor, ContainerRedstoneData.BIT_DUST | ContainerRedstoneData.BIT_COPPER)) {
@@ -172,7 +175,7 @@ class RedstonePropagation {
 
             int cap = getSignalCap(stack.getCount());
             for (int dir = 0; dir < 4; dir++) {
-                int neighbor = ContainerContext.resolveNeighbor(slot, dir, size, width);
+                int neighbor = grid.neighbor(slot, dir);
                 if (cap > edgeGrid.get(slot, dir)) {
                     edgeGrid.set(slot, dir, cap);
                     if (is(neighbor, ContainerRedstoneData.BIT_DUST | ContainerRedstoneData.BIT_COPPER)) {
@@ -191,7 +194,7 @@ class RedstonePropagation {
 
             int cap = getSignalCap(stack.getCount());
             int outDir = edgeIndex(data.direction());
-            int neighbor = ContainerContext.resolveNeighbor(slot, outDir, size, width);
+            int neighbor = grid.neighbor(slot, outDir);
             if (cap > edgeGrid.get(slot, outDir)) {
                 edgeGrid.set(slot, outDir, cap);
                 if (is(neighbor, ContainerRedstoneData.BIT_DUST | ContainerRedstoneData.BIT_COPPER)) {
@@ -209,7 +212,7 @@ class RedstonePropagation {
             if (output <= 0) continue;
 
             int outDir = edgeIndex(data.direction());
-            int neighbor = ContainerContext.resolveNeighbor(slot, outDir, size, width);
+            int neighbor = grid.neighbor(slot, outDir);
             if (output > edgeGrid.get(slot, outDir)) {
                 edgeGrid.set(slot, outDir, output);
                 if (is(neighbor, ContainerRedstoneData.BIT_DUST | ContainerRedstoneData.BIT_COPPER)) {
@@ -225,7 +228,7 @@ class RedstonePropagation {
 
             int cap = getSignalCap(stack.getCount());
             for (int dir = 0; dir < 4; dir++) {
-                int neighbor = ContainerContext.resolveNeighbor(slot, dir, size, width);
+                int neighbor = grid.neighbor(slot, dir);
                 if (cap > edgeGrid.get(slot, dir)) {
                     edgeGrid.set(slot, dir, cap);
                     if (is(neighbor, ContainerRedstoneData.BIT_DUST | ContainerRedstoneData.BIT_COPPER)) {
@@ -243,7 +246,7 @@ class RedstonePropagation {
             if (data.sumSignal() <= 0) continue;
 
             for (int dir = 0; dir < 4; dir++) {
-                int neighbor = ContainerContext.resolveNeighbor(slot, dir, size, width);
+                int neighbor = grid.neighbor(slot, dir);
                 if (neighbor < 0 || neighbor >= size) continue;
                 if (!is(neighbor, ContainerRedstoneData.BIT_COPPER)) continue;
                 if (getOxidationLevel(slot) != getOxidationLevel(neighbor)) continue;
@@ -263,7 +266,7 @@ class RedstonePropagation {
 
             int cap = getSignalCap(stack.getCount());
             int outDir = edgeIndex(data.direction());
-            int neighbor = ContainerContext.resolveNeighbor(slot, outDir, size, width);
+            int neighbor = grid.neighbor(slot, outDir);
             if (cap > edgeGrid.get(slot, outDir)) {
                 edgeGrid.set(slot, outDir, cap);
                 if (is(neighbor, ContainerRedstoneData.BIT_DUST | ContainerRedstoneData.BIT_COPPER)) {
@@ -289,7 +292,7 @@ class RedstonePropagation {
                 int output = Math.min(power, getSignalCap(stack.getCount()));
 
                 for (int dir = 0; dir < 4; dir++) {
-                    int neighbor = ContainerContext.resolveNeighbor(current, dir, size, width);
+                    int neighbor = grid.neighbor(current, dir);
                     int currentEdge = edgeGrid.get(current, dir);
                     if (output <= currentEdge) continue;
                     edgeGrid.set(current, dir, output);
@@ -405,7 +408,7 @@ class RedstonePropagation {
 
             int sum = 0;
             for (int dir = 0; dir < 4; dir++) {
-                int neighbor = ContainerContext.resolveNeighbor(slot, dir, size, width);
+                int neighbor = grid.neighbor(slot, dir);
                 if (neighbor >= 0 && neighbor < size && is(neighbor, ContainerRedstoneData.BIT_COPPER)) continue;
                 sum += inputAt(slot, dir);
             }
@@ -679,7 +682,7 @@ class RedstonePropagation {
     // ═══════════════════════════════════════════════════════════════
 
     private void propagateDir(int slot, int dir, int signal, Queue<Integer> queue) {
-        int neighbor = ContainerContext.resolveNeighbor(slot, dir, size, width);
+        int neighbor = grid.neighbor(slot, dir);
         if (neighbor < 0) return;
         if (is(neighbor, ContainerRedstoneData.BIT_GRATE)) return;
         if (!canConnect(slot, neighbor)) return;
@@ -694,7 +697,7 @@ class RedstonePropagation {
     }
 
     private void powerConductiveNeighbor(int slot, int signal, int dir, Queue<Integer> secondQueue) {
-        int neighbor = ContainerContext.resolveNeighbor(slot, dir, size, width);
+        int neighbor = grid.neighbor(slot, dir);
         if (neighbor < 0) return;
         if (is(neighbor, ContainerRedstoneData.BIT_TORCH | ContainerRedstoneData.BIT_BUTTON
                 | ContainerRedstoneData.BIT_LEVER | ContainerRedstoneData.BIT_REPEATER
@@ -742,7 +745,7 @@ class RedstonePropagation {
         for (int d2 = 0; d2 < 4; d2++) {
             if (signal > edgeGrid.get(neighbor, d2)) {
                 edgeGrid.set(neighbor, d2, signal);
-                int n2 = ContainerContext.resolveNeighbor(neighbor, d2, size, width);
+                int n2 = grid.neighbor(neighbor, d2);
                 if (n2 >= 0 && is(n2, ContainerRedstoneData.BIT_DUST | ContainerRedstoneData.BIT_COPPER)) {
                     secondQueue.add(n2);
                 }
@@ -755,7 +758,7 @@ class RedstonePropagation {
         int[] perpDirs = isVertical ? PERP_VER : PERP_HOR;
 
         for (int perpDir : perpDirs) {
-            int neighbor = ContainerContext.resolveNeighbor(slot, perpDir, size, width);
+            int neighbor = grid.neighbor(slot, perpDir);
             if (is(neighbor, ContainerRedstoneData.BIT_REPEATER)) {
                 ItemStack neighborStack = context.getItem(neighbor);
                 if (!neighborStack.isEmpty()) {
@@ -773,7 +776,7 @@ class RedstonePropagation {
     private byte computeDustConnections(int slot) {
         byte conn = 0;
         for (int dir = 0; dir < 4; dir++) {
-            int neighbor = ContainerContext.resolveNeighbor(slot, dir, size, width);
+            int neighbor = grid.neighbor(slot, dir);
             if (neighbor < 0) continue;
 
             if (is(neighbor, ContainerRedstoneData.BIT_REPEATER | ContainerRedstoneData.BIT_COMPARATOR)) {
@@ -822,7 +825,7 @@ class RedstonePropagation {
         int signalCap = getSignalCap(comparatorStack.getCount());
 
         if (signalA == 0) {
-            int backSlot = ContainerContext.resolveNeighbor(slot, inputDir, size, width);
+            int backSlot = grid.neighbor(slot, inputDir);
             if (backSlot >= 0) {
                 ItemStack backStack = context.getItem(backSlot);
                 signalA = LivingComparatorFunction.readComparatorOutput(backStack, signalCap);
@@ -836,7 +839,7 @@ class RedstonePropagation {
             if (edgeSignal > 0) {
                 signalB = Math.max(signalB, edgeSignal);
             } else {
-                int sideSlot = ContainerContext.resolveNeighbor(slot, sideDir, size, width);
+                int sideSlot = grid.neighbor(slot, sideDir);
                 if (sideSlot >= 0) {
                     ItemStack sideStack = context.getItem(sideSlot);
                     int sideOutput = LivingComparatorFunction.readComparatorOutput(sideStack, signalCap);
@@ -867,15 +870,15 @@ class RedstonePropagation {
      * 下游二极管 / 灯 / 方块 / 铜块读到满值。</p>
      */
     private int dustPower(int slot) {
-        return dustPower(edgeGrid, slotMask, slot, size, width);
+        return dustPower(edgeGrid, slotMask, slot, grid);
     }
 
     private static int dustPower(ContainerRedstoneData.EdgeGrid edgeGrid, int[] slotMask,
-            int slot, int size, int width) {
+            int slot, Grid grid) {
         int nonDustMax = 0;
         int dustMax = 0;
         for (int dir = 0; dir < 4; dir++) {
-            int neighbor = ContainerContext.resolveNeighbor(slot, dir, size, width);
+            int neighbor = grid.neighbor(slot, dir);
             if (neighbor < 0) continue;
             int edge = edgeGrid.get(neighbor, oppositeDir(dir));
             boolean neighborIsDust = neighbor < slotMask.length
@@ -890,7 +893,7 @@ class RedstonePropagation {
     }
 
     private int inputAt(int slot, int dir) {
-        int neighbor = ContainerContext.resolveNeighbor(slot, dir, size, width);
+        int neighbor = grid.neighbor(slot, dir);
         if (neighbor < 0) return 0; // 边界：非定向元件（红石粉/灯/铜块等）不接收外部信号
         return edgeGrid.get(neighbor, oppositeDir(dir));
     }
@@ -907,7 +910,7 @@ class RedstonePropagation {
     }
 
     private int getEffectiveInput(int slot, int dir) {
-        int neighbor = ContainerContext.resolveNeighbor(slot, dir, size, width);
+        int neighbor = grid.neighbor(slot, dir);
         if (neighbor < 0) return faceInput[dir]; // 边界：定向元件（中继器/比较器/火把）读取外部信号
         return edgeGrid.get(neighbor, oppositeDir(dir));
     }

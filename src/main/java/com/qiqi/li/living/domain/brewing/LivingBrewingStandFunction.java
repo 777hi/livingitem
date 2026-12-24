@@ -10,6 +10,7 @@ import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerContext;
 import com.qiqi.li.living.container.ContainerKeys;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.ContainerKind;
 import com.qiqi.li.living.container.ContainerViewers;
 import com.qiqi.li.living.container.TickContext;
@@ -122,13 +123,13 @@ public class LivingBrewingStandFunction implements LivingItemFunction, HasDirect
 
             // ── 解析 5 个方向槽 ──
             int size = context.getSize();
-            int width = context.getWidth();
+            Grid grid = Grid.of(size, context.getWidth());
             int[] bottleSlots = new int[3];
             for (int i = 0; i < 3; i++) {
-                bottleSlots[i] = SlotResolver.resolve(slot, dir.getDirection(BOTTLE_NAMES[i]), size, width);
+                bottleSlots[i] = SlotResolver.resolve(slot, dir.getDirection(BOTTLE_NAMES[i]), grid);
             }
-            int fuelSlot = SlotResolver.resolve(slot, dir.getDirection("fuel"), size, width);
-            int ingredientSlot = SlotResolver.resolve(slot, dir.getDirection("material"), size, width);
+            int fuelSlot = SlotResolver.resolve(slot, dir.getDirection("fuel"), grid);
+            int ingredientSlot = SlotResolver.resolve(slot, dir.getDirection("material"), grid);
 
             // ── 读运行时（瞬态）──
             // 缓存键（世界容器带维度前缀，见 ContainerIdentity.getCacheKey）——

@@ -110,6 +110,16 @@ public interface ContainerContext extends SlotInfoProvider, ContainerSync, Conta
     }
 
     /**
+     * 多方块容器的部件与槽位归属；非多方块 / 无从得知返回 {@link MultiblockShape#EMPTY}。
+     *
+     * <p>槽段序按各自真实合并规则（原版 / 精妙双箱 = 主半在前）；{@link MultiblockShape#parts()}
+     * 仍是规范位置序。不要把位置列表下标当槽段下标用。</p>
+     */
+    default MultiblockShape getMultiblockShape() {
+        return MultiblockShape.EMPTY;
+    }
+
+    /**
      * 容器所属玩家 —— 仅玩家背包 / 末影箱有；方块容器返回 {@code null}。
      *
      * <p>供领域侧取「容器的主人」（如把容器级数据落到 Player attachment）而<b>不必
@@ -314,26 +324,11 @@ public interface ContainerContext extends SlotInfoProvider, ContainerSync, Conta
      * 替代原先各 domain 自行实现的同义解析器（如红电私有的 resolveSlot），统一到框架层。</p>
      */
     static int resolveNeighbor(int slot, int dir, int size, int width) {
-        int col = slot % width;
-        int row = slot / width;
-        int newCol = col;
-        int newRow = row;
-        switch (dir) {
-            case E_UP:    newRow = row - 1; break;
-            case E_DOWN:  newRow = row + 1; break;
-            case E_LEFT:  newCol = col - 1; break;
-            case E_RIGHT: newCol = col + 1; break;
-            default: return -1;
-        }
-        if (newCol < 0 || newCol >= width || newRow < 0) return -1;
-        int result = newRow * width + newCol;
-        return result < size ? result : -1;
+        return Grid.of(size, width).neighbor(slot, dir);
     }
 
     static int[] getNeighbors(int slot, int containerSize, int width) {
-        int[] result = new int[4];
-        int count = fillNeighbors(result, slot, containerSize, width);
-        return count == 4 ? result : java.util.Arrays.copyOf(result, count);
+        return Grid.of(containerSize, width).getNeighbors(slot);
     }
 
     /**
@@ -351,12 +346,7 @@ public interface ContainerContext extends SlotInfoProvider, ContainerSync, Conta
      * @return 写入的邻居个数（0..4），有效值在 {@code out[0..count-1]}
      */
     static int fillNeighbors(int[] out, int slot, int containerSize, int width) {
-        int i = 0;
-        if (slot % width > 0) out[i++] = resolveNeighbor(slot, E_LEFT, containerSize, width);
-        if ((slot + 1) % width != 0) out[i++] = resolveNeighbor(slot, E_RIGHT, containerSize, width);
-        if (slot >= width) out[i++] = resolveNeighbor(slot, E_UP, containerSize, width);
-        if (slot + width < containerSize) out[i++] = resolveNeighbor(slot, E_DOWN, containerSize, width);
-        return i;
+        return Grid.of(containerSize, width).fillNeighbors(out, slot);
     }
 
     /**

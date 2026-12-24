@@ -29,7 +29,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.RandomizableContainer;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.wrapper.InvWrapper;
@@ -1217,49 +1216,18 @@ public class ContainerLivingItemHandler {
     /**
      * 方块容器位置的**上下文反查**（2026-10-06 抽出，供能力查询等只读用途复用）。
      *
-     * <p>与 tick 路径<b>同源同键</b>：同样走 {@code ItemHandler.BLOCK} 兼容面 + 同样的双箱
-     * 规范化（{@link DoubleChestPositions#find}，LEFT 在前）⇒ 算出的 {@code containerKey} 与
-     * tick 路径一致，<b>拿到的是同一份活数据实例</b>（同源原则）。</p>
+     * <p>与 tick 路径<b>同源同键</b>：统一走 {@link BlockContainers#resolveAt}（世界位置 +
+     * 能力面 handler → {@link MultiblockShape} 规范部件与槽位归属）⇒ 算出的
+     * {@code containerKey} 与 tick 路径一致，拿到的是同一份活数据实例。</p>
      *
-     * <p>跳过随机战利品容器（未开箱），与 {@link #processContainerAt} 同款规则。</p>
+     * <p>跳过随机战利品容器（未开箱）、多方块缺半箱 BE（证据不足）⇒ {@code null}。</p>
      *
      * @param handler 已获取的 {@link IItemHandler}（null = 从能力系统取）
-     * @return 容器上下文；非容器 / 战利品未开箱 ⇒ {@code null}
+     * @return 容器上下文；非容器 / 战利品未开箱 / 多方块部件不全 ⇒ {@code null}
      */
     public static TickableContainerContext resolveContextAt(Level level, BlockPos pos,
                                                             @javax.annotation.Nullable IItemHandler handler) {
-        if (handler == null) {
-            handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
-        }
-        if (handler == null) return null;
-
-        List<BlockPos> positions = new ArrayList<>();
-        List<BlockEntity> blockEntities = new ArrayList<>();
-
-        List<BlockPos> doubleChestPos = findDoubleChestPositions(level, pos);
-        if (!doubleChestPos.isEmpty()) {
-            for (BlockPos cp : doubleChestPos) {
-                positions.add(cp);
-                BlockEntity halfBe = level.getBlockEntity(cp);
-                if (halfBe != null) {
-                    if (halfBe instanceof RandomizableContainer rc && rc.getLootTable() != null) {
-                        return null;
-                    }
-                    blockEntities.add(halfBe);
-                }
-            }
-        } else {
-            positions.add(pos);
-            BlockEntity be = level.getBlockEntity(pos);
-            if (be != null) {
-                if (be instanceof RandomizableContainer rc && rc.getLootTable() != null) {
-                    return null;
-                }
-                blockEntities.add(be);
-            }
-        }
-
-        return new SimpleContainerContext(handler, null, positions, blockEntities, level);
+        return BlockContainers.resolveAt(level, pos, handler);
     }
 
     /**

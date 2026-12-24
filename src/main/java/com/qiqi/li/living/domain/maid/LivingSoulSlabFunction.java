@@ -152,7 +152,7 @@ public final class LivingSoulSlabFunction implements LivingItemFunction {
             if (random.nextInt(clock.intervalSeconds()) != 0) continue;
 
             int direction = chooseDirection(random);
-            int target = ContainerContext.resolveNeighbor(source, direction, container.getSize(), container.getWidth());
+            int target = container.grid().neighbor(source, direction);
             if (target < 0 || !container.isValidSlot(target)) {
                 adjustClock(container, source, false);
                 continue;

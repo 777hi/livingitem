@@ -2,6 +2,7 @@ package com.qiqi.li.living.domain.hopper;
 
 import com.qiqi.li.living.transfer.internal.ItemFilterComponent;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.TickContext;
 import com.qiqi.li.living.model.GridDirections;
 import com.qiqi.li.living.model.Pos2D;
@@ -39,8 +40,8 @@ final class HopperMechanicalReceiver implements MechanicalReceivers.Receiver {
         DirectionTransferData direction = LivingHopperData.of(receiverStack).direction();
         Pos2D expectedInput = request.pushDirection().negate();
         if (!direction.sourceOffset().equals(expectedInput)) return 0;
-        int resolvedSource = SlotResolver.resolve(receiverSlot, direction.sourceOffset(),
-            ctx.getSize(), ctx.getWidth());
+        Grid grid = Grid.of(ctx.getSize(), ctx.getWidth());
+        int resolvedSource = SlotResolver.resolve(receiverSlot, direction.sourceOffset(), grid);
         if (resolvedSource != sourceSlot) return 0;
 
         int amount = Math.min(ctx.getItem(sourceSlot).getCount(), receiverStack.getCount());
@@ -50,8 +51,7 @@ final class HopperMechanicalReceiver implements MechanicalReceivers.Receiver {
             return 0;
         }
 
-        int targetSlot = SlotResolver.resolve(receiverSlot, direction.targetOffset(),
-            ctx.getSize(), ctx.getWidth());
+        int targetSlot = SlotResolver.resolve(receiverSlot, direction.targetOffset(), grid);
         if (targetSlot < 0) {
             return CrossContainerTransfer.pushMechanicalToNeighbor(ctx, request.level(), receiverSlot,
                 direction.targetOffset(), request.bodySource(), amount, tick);

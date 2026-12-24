@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.model.Pos2D;
 import com.qiqi.li.living.transfer.MechanicalReceivers;
 
@@ -20,10 +21,11 @@ public final class PistonChainResolver {
         if (edge < 0) return new PistonPlan.Blocked(PistonPlan.Reason.INVALID_DIRECTION);
         if (force < 1) return new PistonPlan.Blocked(PistonPlan.Reason.INVALID_FORCE);
 
+        Grid grid = Grid.of(ctx.getSize(), ctx.getWidth());
         List<Integer> cargo = new ArrayList<>();
         int slot = hostSlot;
         for (int distance = 0; distance < force; distance++) {
-            slot = ContainerContext.resolveNeighbor(slot, edge, ctx.getSize(), ctx.getWidth());
+            slot = grid.neighbor(slot, edge);
             if (slot < 0) return new PistonPlan.Blocked(PistonPlan.Reason.BOUNDARY);
             if (ctx.getItem(slot).isEmpty()) {
                 return cargo.isEmpty() ? new PistonPlan.EmptyPush() : new PistonPlan.Push(cargo, slot);
@@ -31,7 +33,7 @@ public final class PistonChainResolver {
             cargo.add(slot);
         }
 
-        int next = ContainerContext.resolveNeighbor(slot, edge, ctx.getSize(), ctx.getWidth());
+        int next = grid.neighbor(slot, edge);
         if (next < 0) return new PistonPlan.Blocked(PistonPlan.Reason.BOUNDARY);
         var stack = ctx.getItem(next);
         if (stack.isEmpty()) return new PistonPlan.Push(cargo, next);

@@ -1,5 +1,6 @@
 package com.qiqi.li.living.transfer;
 
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.model.Pos2D;
 
 /**
@@ -77,20 +78,13 @@ public final class SlotResolver {
      * @return 目标槽位索引，越界返回 -1
      */
     public static int resolve(int baseSlot, Pos2D direction, int containerSize, int containerWidth) {
+        return resolve(baseSlot, direction, Grid.of(containerSize, containerWidth));
+    }
+
+    /** 复用已建好的 {@link Grid}（热循环专用；避免每槽构造）。 */
+    public static int resolve(int baseSlot, Pos2D direction, Grid grid) {
         if (direction.equals(Pos2D.NONE)) return -1;
-
-        int row = baseSlot / containerWidth;
-        int col = baseSlot % containerWidth;
-        int newCol = col + direction.x();
-        int newRow = row + direction.y();
-
-        if (newCol < 0 || newCol >= containerWidth || newRow < 0) return -1;
-
-        int result = newRow * containerWidth + newCol;
-
-        if (result >= containerSize) return -1;
-
-        return result;
+        return grid.offset(baseSlot, direction.x(), direction.y());
     }
 
     /**
