@@ -32,7 +32,6 @@ import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
-import net.neoforged.neoforge.items.wrapper.InvWrapper;
 
 import com.qiqi.li.living.util.DoubleChestPositions;
 
@@ -110,9 +109,7 @@ public final class ContainerContexts {
         // 末影箱（F-1，2026-10-05）：原版末影箱 GUI 的槽位容器是 PlayerEnderChestContainer
         // （不是 BE）—— 这正是它走不进上面三分支的原因。与 tick 路径（processEnderChest）同源构造。
         if (container instanceof PlayerEnderChestContainer) {
-            PlayerEnderChestContainer enderChest = player.getEnderChestInventory();
-            if (enderChest == null) return null;
-            return new EnderChestContainerContext(new InvWrapper(enderChest), player, level);
+            return ContainerLivingItemHandler.resolveEnderChestContext(player, level);
         }
 
         // 实体容器（2026-10-21）：船/矿车的槽位 container 就是实体本身（ContainerEntity
@@ -150,11 +147,14 @@ public final class ContainerContexts {
         //    所以背包 GUI 下方的玩家物品栏区仍解析为玩家背包，不会被误并进方块容器。
         List<BlockPos> resolved = MenuSlotOwners.resolve(player.containerMenu, slot, level);
         if (!resolved.isEmpty()) {
+            // 菜单位置只给单点；落在双箱半位时必须展开成规范两半，
+            // 否则非存储槽会建出单半键，与 tick 侧合并上下文不同源。
+            List<BlockPos> positions = expandDoubleChestHalves(level, resolved);
             List<BlockEntity> resolvedBes = new ArrayList<>();
-            for (BlockPos pos : resolved) {
+            for (BlockPos pos : positions) {
                 if (level.getBlockEntity(pos) instanceof BlockEntity be) resolvedBes.add(be);
             }
-            if (!resolvedBes.isEmpty()) return beContext(level, resolved, resolvedBes);
+            if (!resolvedBes.isEmpty()) return beContext(level, positions, resolvedBes);
         }
 
         // 旧来源保留末端 Handle 消费路径；没有宿主证据，不借查看者的位置。
@@ -217,6 +217,21 @@ public final class ContainerContexts {
             }
         }
         return new DemandMenuHost(ordered);
+    }
+
+    private static List<BlockPos> expandDoubleChestHalves(Level level, List<BlockPos> resolved) {
+        List<BlockPos> out = new ArrayList<>();
+        for (BlockPos pos : resolved) {
+            List<BlockPos> halves = DoubleChestPositions.find(level, pos);
+            if (halves.isEmpty()) {
+                if (!out.contains(pos)) out.add(pos);
+            } else {
+                for (BlockPos half : halves) {
+                    if (!out.contains(half)) out.add(half);
+                }
+            }
+        }
+        return out;
     }
 
     private static TickableContainerContext beContext(Level level, List<BlockPos> positions,

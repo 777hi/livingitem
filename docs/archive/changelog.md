@@ -15,12 +15,21 @@
 
 ---
 
+## 2026-12-24
+
+- 📝 **架构方向与文档入口**：内置玩法按附属可用的公共边界设计，拟逐项拆出现有联动验证独立扩展；区分战场、后续移植和远期世界投影，重排容器验证顺序，校正容器数据访问与多功能取消的契约说明。仅文档，未拆包或改变玩法。
+
+## 2026-12-23
+
+- 🧪 **容器身份与布局「菜单侧 == tick 侧」守卫 + 双箱非存储槽键分叉修复** —— 新增 `ContainerIdentityConsistencyTest` 13 例：同一容器分别从菜单槽位（`ContainerContexts.resolve`）与 tick 侧构造（`ContainerLivingItemHandler.resolveContextAt` / `buildContext` / `resolveEnderChestContext` / `EntityContainers.createContext`）解析，断言 `containerKey / size / layout / positions` 相等；夹具覆盖玩家背包、末影箱、实体容器（箱子船、带箱驴）、原版单/双箱、精妙木桶单箱/占列/打包态、精妙双箱/占列双箱/悬空副箱、精妙放置背包，以及存储槽与非存储槽。守卫首跑即抓到设计稿记录的双箱非存储槽实例：精妙双箱菜单的非存储槽走 `menuPosition` 回落主半单格（`chest_<主半>`），与存储槽 / tick 侧 `chest_<LEFT>_<RIGHT>` 不同源 ⇒ `ContainerContexts.resolve` 的菜单位置回落点先经 `DoubleChestPositions.find` 展开规范两半再建上下文；`DoubleChestResolvers` 原版兜底对 null BlockState 返回空，避免 mock / 异常世界 NPE；末影箱菜单与 tick 共用 `ContainerLivingItemHandler.resolveEnderChestContext`。测试：新增 13 例，全量全绿。文档：设计稿 §7 判据补验证入口、`TODO.md` 容器专题条目同步。
+
 ## 2026-12-22
 
 - 🔬 **离线报告新增“blockScan 拆解”面板（+ 日志 `[BlockScanPhases]` / JSON `blockScanPhases`）** —— 之前 `blockScan` 只有顶层总耗时，容器内部阶段又混着玩家 / 实体容器，无法在报告里直观看到世界方块扫描的耗时构成。现 `PerfMetrics` 新增 `blockScanTimings` / `recordBlockScanPhase`：`LivingItem.processLevelContainers` 记 `maintain` / `traverse`，`processChunkContainers` 记 `capability` / `chunk_loop`，`ContainerLivingItemHandler.processContainerAt`（及按需入口 `processRegisteredAt`）记 `container_total` / `dispatch`，仅方块容器路径把 `idle_probe` / `scan`（扣除探测）/ `func_tick` / `container_data` / `stress` / `flush_slots` 同步记入专用 map，不污染全局 `[Phases]`；`-Dlivingitem.perf.detail=true` 在 `[Phases]` 后输出 `[BlockScanPhases]`。离线报告每快照新增 `blockScanPhases`（calls / avg / max / total），页面新增“blockScan 拆解（每拍平均）”面板：按流水顺序展示各级每拍均摊、占 `blockScan` 比例、窗口合计与调用 / 最大，容器处理子项缩进显示并自动计算“容器其余 / 外层其余”，旧版报告缺字段显示提示。测试：`PerfMetricsReportTest` 增 blockScan 子阶段快照 / 清零用例，`PerfReportExporterTest` 增 JSON 字段与页面面板断言。文档：`living-item-infrastructure.md` §10.1 / §10.3、`guides/performance-triage.md` 口径、`guides/logging.md` 同步。
 - 🧭 **性能排查流程沉淀：排查指南 + Spark 摘要工具 + 报告采集上下文** —— 新增 [performance-triage.md](../guides/performance-triage.md)（采集包默认含离线 HTML + `latest.log`，专项才附 spark / 定向 `debug.log`；分诊顺序、读数口径、结论归档与下轮复测清单；从 `logging.md` 与 `AGENTS.md` 文档导航链入）。新增 `tools/spark_digest.py` + `tools/SparkDigest.java`：自动查找 `libs/spark-*.jar`（缺失明确报错），读取 `.sparkprofile` 输出窗口统计、Server thread 热点（inclusive / self / 包名）、模组专项帧及 `--children` / `--paths` / `--per-window` 视图。离线报告根 JSON 新增 `captureContext`（已结算 / 进行中窗口数 + `perf.detail` / `debug.discovery` / `debug.stress` / `debug.sensing` 开关状态）并在页头显示。测试：`PerfReportExporterTest` 补上下文断言与系统属性读取用例。
 - 📊 **离线报告“活物品槽位”改称“槽位次”并展示平均每拍槽数** —— `livingItems` 原本是窗口内每拍功能匹配槽位数的累加值（槽位·tick，不是瞬时槽位数；1200 tick 窗口里 10 个活跃槽会显示 12,000），页面旧文案“N 槽 / 窗口内活物品槽位数”容易误读成瞬时规模。现面板改称“活物品槽位次分布”，chips 显示 `均 X 槽/拍` 与 `N 槽位次`，领域表注释与 `[LivingItems]` 文档同步口径；旧版报告仍能正常展示。测试：`PerfReportExporterTest` 补页面文案断言。
 - 🔍 **容器发现待重扫告警改进度感知 + 移出缓存日志补 `BE数`（2026-12-22 spark 复核顺手改动）** —— `ContainerChunkCache#flushPendingRescans` 增记本拍 `scanned` 数：只要扫描了任一区块或剔除任一过期请求即视为有进展并清除 `pendingStuck` 计时，只有整拍无进展且仍有未就绪请求时才累计 10s 告警，避免随机传送 / 连续切维度期间待重扫队列正常推进仍持续刷 `[容器发现] 待重扫队列持续未就绪` WARN。`scanChunkForContainers` 在重扫判无容器并移出曾发现缓存时，WARN 增 `BE数`（0 = 区块已无方块实体，>0 = 存在 BE 但能力查询均返回 null），为「先发现、后判无容器」异常（本轮日志 70 条）提供区分依据。测试：`ContainerChunkCacheChunkLoadTest` +1（有进展不累计告警计时 / 整拍无进展才计入 / 恢复进展清零）。文档：`living-item-infrastructure.md` 发现缓存与 §10.1、`buffer/2026-12-20-性能日志排查.md` 新增 §6（第五轮 2026-12-22 spark 复核：尖刺归因随机传送 / 切维度外部负载，待探讨项记入 `TODO.md` 性能节）。
+- 🧟 **《活物品大战僵尸》设计稿复立「投影竞技场」主路线（不再妥协）** —— 2026-12-08 的纯数据伴生翻转版仅作容器侧编排骨架；新方法 = 共享虚空舞台维度（静态数据包维度 + 房间槽 + 基岩封边，票据随战局）+ 桥实体（真碰撞硬墙 / 不落盘 / 逐拍 reconcile）+ 状态级实时转播 + 客户端假世界本地 tick 预览 Mob（参考 World Magic 生物二维化实现，API 按 1.21.1 映射）；补 §4.4 模组生物兼容与攻击特效取景边界（实体状态 / 实体事件 / 服务端粒子 / 弹道投影四通道 + 声音事件流 + 三层兜底）、§5.6/5.7 桥与双向伤害路由、§9 落地顺序重排；旧「❌ 口袋维度 / 后台世界跑 AI」作废为留痕；玩法规则（瓶驱动器、奖励账本、击杀配额、血量模型、无战败）沿用。已跑 `gen_buffer_index` 重生成 `docs/buffer/README.md` 并过 `doc_check`。
 
 ## 2026-12-21
 

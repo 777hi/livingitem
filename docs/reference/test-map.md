@@ -128,6 +128,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── ContainerDataSavedDataTest.java  # ContainerDataSavedData 的守卫（2026-10-22，活背包地基）。
 │   │   ├── ContainerDiagnoseTest.java  # 单容器只读体检（/livingitem debug container）回归 —— 守「诊断不得改变被诊断的状态」与「报告覆盖管道各层状态」两条不变量。
 │   │   ├── ContainerHandoffTest.java  # 容器级数据「第三方交接」通道的守卫（2026-10-21）。
+│   │   ├── ContainerIdentityConsistencyTest.java  # 容器身份 / 布局两侧一致性守卫：同一容器从菜单槽位解析与从方块位置解析 必须给出相同 containerKey / size / layout / positions。
 │   │   ├── ContainerIdleSuffixTest.java  # 静息快路径（Q4a）—— 守「稳定无活物品、无持续流体工作的容器在收口拍后跳过后缀」这条不变量。
 │   │   ├── ContainerKeysTest.java  # 容器键解析唯一入口的守卫（2026-10-13）。
 │   │   ├── ContainerLayoutResolverTest.java  # ⚠️ 源码无类注释

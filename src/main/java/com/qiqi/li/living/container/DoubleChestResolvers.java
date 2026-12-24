@@ -76,7 +76,7 @@ public final class DoubleChestResolvers {
         @Override
         public List<BlockPos> halves(Level level, BlockPos pos) {
             BlockState state = level.getBlockState(pos);
-            if (!(state.getBlock() instanceof ChestBlock)) return List.of();
+            if (state == null || !(state.getBlock() instanceof ChestBlock)) return List.of();
 
             ChestType chestType = state.getValue(ChestBlock.TYPE);
             if (chestType == ChestType.SINGLE) return List.of();

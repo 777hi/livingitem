@@ -2,15 +2,8 @@
 
 # 活物品扩展点契约（API Contract）
 
-> *创建: 2026-09-27 · §1 **已生效** / §2 **未生效**（A1 待拍板，不得当现状引用）*
->
-> 📄 **定位**：本文是「第三方如何基于本模组扩展」的**契约层**——只记录
-> **不变量 · 协议 · 口径（违反即 bug）**，实施背景与取舍过程不在此处铺陈。
->
-> 📄 **路线与待决问题池**：[`../buffer/open-plan.md`](../buffer/open-plan.md)（未定案层）。
->
-> ⚠️ 引用规则：本文只描述**现状**。未来方案一律标「未生效」并留在 §2，
-> 避免 `docs/README.md` §1 那条实证过的误导（"未实现的方案写成现状口吻"）。
+> **定位**：这里写已生效的扩展约束与已知限制。对外边界见 §1.2，不能从 Java 可见性推断。
+> 独立附属试验与尚未承诺的接口见 [开放计划](../buffer/open-plan.md)。
 
 ---
 
@@ -20,18 +13,13 @@
   - [1.1 DataComponent 归属 —— `getOwnedComponentTypes()`](#11-datacomponent-归属--getownedcomponenttypes)
   - [1.2 现有注册式扩展点（现状盘点）](#12-现有注册式扩展点现状盘点)
   - [1.3 tick 顺序契约（2026-11-06 校正作用域）](#13-tick-顺序契约2026-11-06-校正作用域)
-  - [1.4 容器级数据的现状 —— ⚠️ 与 `framework-refactoring.md` 的描述不符](#14-容器级数据的现状---与-framework-refactoringmd-的描述不符)
+  - [1.4 容器级数据与单拍数据](#14-容器级数据与单拍数据)
   - [1.5 活化时机自声明 —— `onActivated()` / `onDeactivated()`](#15-活化时机自声明--onactivated--ondeactivated)
   - [1.6 构建依赖契约（2026-10-08 生效）](#16-构建依赖契约2026-10-08-生效)
   - [1.7 槽位数量操作原语（2026-11-05 生效）](#17-槽位数量操作原语2026-11-05-生效)
   - [1.8 槽位物品组件提交（2026-11-06 生效）](#18-槽位物品组件提交2026-11-06-生效)
   - [1.9 双槽关系操作 swap（2026-11-12 生效）](#19-双槽关系操作-swap2026-11-12-生效)
-- [2. 待决 / 未生效（⛔ 不得当现状引用）](#2-待决--未生效-不得当现状引用)
-  - [2.1 A1 分组粒度](#21-a1-分组粒度)
-  - [2.2 `InteractionEntry` 是否随域下放](#22-interactionentry-是否随域下放)
-  - [2.3 主类保留形态](#23-主类保留形态)
-  - [2.4 容器级数据：`TickContext` 是否收敛为统一访问？（2026-09-27 新增）](#24-容器级数据tickcontext-是否收敛为统一访问2026-09-27-新增)
-- [3. 复算命令（本文数字来源）](#3-复算命令本文数字来源)
+- [2. 验证入口](#2-验证入口)
 
 ---
 
@@ -47,9 +35,7 @@
 default Set<DataComponentType<?>> getOwnedComponentTypes() { return Set.of(); }
 ```
 
-**为何如此**（一句话）：原先是一份 31 行硬编码 `stack.remove` 清单，
-javadoc 明写「新增 LivingItemFunction 必须回来手添」⇒ **第三方只能 fork 本仓库**
-（open-plan.md §1.2 P0-1）。改为自声明后第三方零接触。
+**约束**：新增组件不应再要求第三方修改本体的清除清单。声明归属只覆盖本功能拥有的数据，不包含被联动物品本身的组件。
 
 #### 不变量（违反即 bug）
 
@@ -61,16 +47,7 @@ javadoc 明写「新增 LivingItemFunction 必须回来手添」⇒ **第三方�
 
 #### 守卫
 
-`src/test/java/com/qiqi/li/living/api/ComponentOwnershipTest.java`（3 项）覆盖 I-C1/I-C2/I-C3。
-
-> ⭐ **为什么必须有守卫**：旧写法「忘了加 remove」会立刻暴露；新写法「忘了声明」是**静默失败**。
-> 没有守卫，这份契约一定会腐烂回去。
->
-> ⭐ **为什么用反射而不是硬编码清单**：组件集合从 `LivingComponents` +
-> `LivingItemManager` 两处的字段**反射得出**（A1 迁移后内容组件常量住注册站
-> `LivingComponents`，框架级原始类型组件仍留 `LivingItemManager`），
-> 新增 DataComponent **自动纳入**测试，不存在「第二份清单」需要同步
-> （避免又一次两处维护漂移）。
+`ComponentOwnershipTest` 检查夹具内的归属、重复声明与框架标记。**夹具显式列出功能与反射扫描的组件持有类**，不等于覆盖生产注册全集或外部附属。新增功能 / 持有类时核对夹具范围；附属自行验证自己的组件。
 
 #### 与相邻概念的区别
 
@@ -105,8 +82,8 @@ javadoc 明写「新增 LivingItemFunction 必须回来手添」⇒ **第三方�
 | `LivingItemManager.registerFunction` | `LivingItemManager.java` | ✅ 可用 |
 | **框架数据组件注册** `LivingComponents.*` | `components/LivingComponents.java` | 内部注册站，不是第三方扩展入口；领域组件由各领域的 `XxxComponents` 注册 |
 | `InteractionRegistry.register` / `registerHandler` | `interaction/InteractionRegistry.java` | 可用；Java 注册动作与 JSON 规则重载的边界见 [GUI交互 §5](gui-interaction-system.md#5-新增交互) |
-| `ContainerSnapshot.registerProvider` | `LivingItem.java` | ✅ 注册驱动，已解除 container 包对 domain 类的依赖 |
-| 可选接口 `HasDirection` / `HasContainerData` | `living/api/` | ✅ 新增活物品无需改核心文件 |
+| `ContainerSnapshot.registerProvider` | 各域 `*Registration` | ✅ 注册驱动，已解除 container 包对 domain 类的依赖 |
+| 可选接口 `HasDirection` / `HasContainerData` | `living/api/` | 可选；方向配置现有链路只选第一个方向功能，不能独立配置同物品的第二个方向功能 |
 | 可选接口 `RouteRegistrar`（标记） | `living/api/` | ✅（2026-11-01）实现者的槽位可作跨容器路由注册方（当前活漏斗）；路由表按能力自查注册方是否离场，不 import 注册方域 |
 | `TransferTargetPolicies.register` | `living/transfer/` | ✅（2026-11-01）传输目标接管策略：目标槽在 canPlaceItem 模拟之后、Accessor 级分发的「改目的地」语义（形状对齐 `SlotInteractions`；两者分发阶段不可互换） |
 | `MechanicalReceivers.register` | `living/transfer/` | ✅（2026-11-03）机械施压接收端：共享层提供原始本体源 + 实际交付量 q，领域只认中立请求；首个 matches 独占（返回0也不回落）。当前实现者：活漏斗；common setup 注册，按类去重 |
@@ -128,7 +105,9 @@ javadoc 明写「新增 LivingItemFunction 必须回来手添」⇒ **第三方�
 
 #### ⚠️ 已知缺口：注册时序是隐式的
 
-三类扩展的注册时机各不相同，且**未有任何文档声明**：
+`getApplicableFunctions` 以 `Item` 缓存匹配列表。`canApply` 对同类型活物品须稳定；逐栈组件、数量和宿主条件在执行时判。`hasAnyFunctionFor` 的副本探针不填此缓存。
+
+下表是内置调用时机，**不是外部并发注册保证**。`registerFunction` 追加到共享列表，没有为多个模组并行写入提供同步，晚于排序的追加也不会自动重排。
 
 | 扩展点 | 实际时机 |
 |---|---|
@@ -149,7 +128,7 @@ javadoc 明写「新增 LivingItemFunction 必须回来手添」⇒ **第三方�
 | 顺序 | 决定者 | 作用域 |
 |---|---|---|
 | **功能 `tick()` 执行序** | 容器槽位扫描序 —— 功能按「**在扫描中首次出现的槽位**」先后执行；同一槽位挂多个功能时，才按 `getTickPriority()` 非降序 | 扫描分组 → `runFunctionTicks` |
-| **容器级数据执行序** | `HasContainerData#getPriority()`（0 流体 → 1 水车 → 2 红石 → 3 电力，**有物理因果**） | `runContainerDataTicks` |
+| **容器级数据执行序** | `HasContainerData#getPriority()`（0 流体 → 1 水车 → 2 红石 → 3 电力 → 4 传送门） | `runContainerDataTicks` |
 
 **规则（已生效）**：`LivingItem#commonSetup` 在所有域注册完毕后调用
 `LivingItemManager.sortFunctionsByPriority()` —— 按 `LivingItemFunction#getTickPriority()`
@@ -163,14 +142,12 @@ javadoc 明写「新增 LivingItemFunction 必须回来手添」⇒ **第三方�
 | 事实 | 说明 |
 |---|---|
 | 默认优先级全为 0 | **全库 0 个功能覆写**（由 `TickOrderTest` 断言）⇒ `getTickPriority()` 今天不产生可观察效果，只是未来声明点 |
-| **只排序、不冻结注册** | 曾计划同时冻结（此后注册抛异常），实测发现会打断测试中注册 mock 功能的既有模式，而「防 tick 期间注册」防的是一个并不存在的问题 ⇒ 放弃。`registerFunction` 保持随时可注册 + 清缓存 |
-| 为什么必须显式 | A1 把注册下放成 11 个分散文件后，**列表顺序**变成「主类调用次序 × 各文件内部排列」，没有任何一处能读出完整顺序 —— 本方法把它变成**可声明、可 grep、可断言**的 |
+| **只排序、不冻结注册** | 曾计划同时冻结（此后注册抛异常），实测发现会打断测试中注册 mock 功能的既有模式，而「防 tick 期间注册」防的是一个并不存在的问题 ⇒ 放弃。不冻结 ≠ 支持并发或运行中热插拔 |
+| 为什么必须显式 | 注册下放各领域后，**列表顺序**变成「主类调用次序 × 各文件内部排列」，没有任何一处能读出完整顺序 —— 本方法把它变成**可声明、可 grep、可断言**的 |
 
 > 历史：2026-09-28 版写成「按 `getAllFunctions()` 的列表顺序分组调用 `tick()`」，
 > 与扫描期分组的实际结构不符（[TODO §物品传输 3](../TODO.md) 2026-11-03 记录）。
-> **2026-11-06 定案**：改契约承认扫描序，**不改扫描逻辑、不加排序、不加守卫** ——
-> `getTickPriority()` 全库零覆写，为它做行为变更是给不存在的风险付钱；
-> 而 `HasContainerData#getPriority()` 有 4 个真实实现者且顺序带物理因果，与本条是两套机制。
+> **取舍**：保留扫描遭遇序，不把功能列表排序和有物理因果的容器数据顺序合并。
 
 #### 1.3.1 同拍位移：旧扫描失效，不提供公平调度
 
@@ -192,29 +169,17 @@ javadoc 明写「新增 LivingItemFunction 必须回来手添」⇒ **第三方�
 活粘性活塞高频推拉活魂符是该契约的已接受玩法结果，具体口径见
 [living-maid-tech.md §1.1](../tech/living-maid-tech.md#11-被动位移与机械压制)。
 
-### 1.4 容器级数据的现状 —— ⚠️ 与 `framework-refactoring.md` 的描述不符
+### 1.4 容器级数据与单拍数据
 
-`TickContext`（第三方实现 `tick()` 时会拿到它）目前是 **4 个 public 可变字段**：
+按 `ContainerDataKey<T>` 区分寿命，不为新玩法给 `TickContext` 增加领域专属字段。
 
-| 字段 | 使用者 |
-|---|---|
-| `fluidData` | 活水桶 / 活水车 / 活耕地 + `getSnapshot()` |
-| `stressData` | 活水车 + `ContainerLivingItemHandler` 应力输出 |
-| `redstoneData` | `getOrCreateRedstoneData()` —— 10+ 处红石功能 |
-| `powerData` | `getOrCreatePowerData()`（电力层账本） |
+| 意图 | 入口 | 边界 |
+|---|---|---|
+| 读取已有值 | `tick.data(key)` | 跨拍键委托 `ctx.peekContainerData(key)`，单拍键只读当前 tick 的 store；处理缺值。 |
+| 允许创建 | `tick.getOrCreateData(key)` | 跨拍键交给 `ctx.getOrCreateContainerData(key)`，单拍键按工厂创建。 |
+| 直接放入单拍值 | `tick.put(key, value)` | 只写单拍 store，不能用来更新跨拍值。 |
 
-> ⚠️ **`docs/archive/framework-refactoring.md` §3「TickContext Map 扩展」描述的
-> `containerDataStore` + `getContainerData/setContainerData` —— 从未落地。**
-> 该文档标记为「✅ 已完成」，但代码里至今仍是每加一种容器级数据就加一个字段
-> （`powerData` 就是第四个，也是这么加的）。
->
-> 同理，该文档说泛型 `getData/setData` 将「替代所有 `getXxxData` 方法」——
-> 那一批便捷方法也一个没删，且都在正常使用。
->
-> 这是 `docs/README.md` §1 警告过的形态：**未完成的设计写成了现状口吻**。
-
-⇒ **这 4 个字段不是兼容包袱，不要删**（它们都在用）。真正的问题是
-「要不要真的做那次重构」—— 见 §2.5。
+跨拍保留不等于写入存档。宿主、落盘与清理按 [容器数据生命周期](../reference/container-data-lifecycle.md) 核对。单件物品随身状态不放在此处。
 
 ### 1.5 活化时机自声明 —— `onActivated()` / `onDeactivated()`
 
@@ -241,8 +206,8 @@ default boolean onDeactivated(ItemStack stack, Level level, @Nullable Player pla
 | # | 断言 | 违反后果 |
 |---|---|---|
 | **I-H1** | 派发时物品**必定处于「活」状态** ⇒ 活化必须「先写标记后派发」，取消必须「先派发后清标记」 | 判据（`canApply` 系列）都含 `isLivingItem` ⇒ 功能认不出物品（是否要在此基础上做别的，取决于功能自己） |
-| **I-H2** | 派发目标是**认领该物品的功能**（`getApplicableFunctions`），**不得**用 `hasAnyFunctionFor` 的 copy 探针 | 探针结果会被写进按 `Item` 缓存的表（该表契约见 `getApplicableFunctions`） |
-| **I-H3** | `onDeactivated` 返回 `false`（否决）时**不得已产生副作用** | 框架把所有认领功能问一遍，任一否决即整体中止 ⇒ 已产生的副作用无法回滚 |
+| **I-H2** | 派发目标是**认领该物品的功能**（`getApplicableFunctions`），**不得**用 `hasAnyFunctionFor` 的 copy 探针 | 探针只回答是否存在匹配，不提供派发列表，也不填适用缓存 |
+| **I-H3** | `onDeactivated` 返回 `false`（否决）时**不得已产生副作用** | 按序调用，遇否决即中止；不得靠框架回滚本次回调的副作用 |
 | **I-H4** | `player` **可为 null**；覆盖钩子时若依赖玩家数据，必须显式定义缺席时的行为 | 无定义 ⇒ 将来出现「无玩家」调用路径时 NPE 或静默错绑 |
 
 #### 上游承诺什么 / 不承诺什么 ⭐ 分层的关键
@@ -253,6 +218,8 @@ default boolean onDeactivated(ItemStack stack, Level level, @Nullable Player pla
 |---|---|
 | **零改动** | `onDeactivated` 返回 `false` ⇒ 框架**不清任何数据、不改 `IS_LIVING`**，并如实返回「状态未被切换」 |
 | **原样送达** | `stack` / `level` / `player` / `via` 原样送达，不做任何包装或加工 |
+
+> **多功能限制**：「零改动」指框架不继续清理。当前 `apply` 逐个调用，不能撤销先前已同意的功能所做的掉物或清空。多功能整体无副作用是[待验证目标](../buffer/open-plan.md)，不能当作现有事务保证。
 
 框架**不承诺**（下游自负）：
 
@@ -373,65 +340,8 @@ jar 不在此限。引入例外只有一个前提：许可证允许再分发且�
 活物品隔离由**调用方**把关（与 `move` 同责），内核不认「活物品」概念。
 守卫并入 `ContainerSlotOpsTest`；不变量叙述见 [container-boundary I-C12](container-boundary.md)。
 
-## 2. 待决 / 未生效（⛔ 不得当现状引用）
+## 2. 验证入口
 
-> 以下均为**计划**，尚未实施。拍板后回来标日期并把正文并入 §1。
-
-### 2.1 A1 分组粒度
-
-| 项 | 待决结论 |
-|---|---|
-| 注册入口单位 | **按现有包（域）**，出 12 个入口，不是 22 个 |
-| 理由 | 域是天然内聚单位（22 个功能里 `domain/redstone` 独占 9 个）；`domain/` 已是项目既定的包边界，不发明第二套 |
-| `living/function/`（打火石） | **保留，不搬** —— A1 的原则是「注册跟着实现走」，不是顺手重构包结构 |
-| 红石域 | 暂用一个入口共 9 行；若将来涨到 20+ 再拆（渐进，不提前预测） |
-
-### 2.2 `InteractionEntry` 是否随域下放
-
-`target × trigger → handlerId` 本质是**四元组数据**，形态接近配方。
-项目已有规则外部化先例（`ContainerRuleConfig` 的「模组自带 → 玩家本地」两级加载）。
-
-| 步 | 内容 | 状态 |
-|---|---|---|
-| ① | 21 条规则 + 9 个 handler 随域下放 | ✅ **已完成（A1）** |
-| ② | 规则数据文件化；handler 仍为代码 | ✅ **已完成（D2，2026-09-28）** —— 见 §1.2 交互规则行 |
-
-② 当初的硬阻碍（谓词 `Tillables::canTillWith` 是 Java 方法引用、无法落 JSON）已被
-**谓词 ID 化**（`InteractionPredicates`：can_till / can_plant）化解；配置者口径见
-[guides/interaction-rules.md](../guides/interaction-rules.md)，设计与论证见
-`docs/archive/interaction-rule-design.md`（已归档）。
-
-### 2.3 主类保留形态
-
-**结论倾向：保留「一行汇总」的显式目录，不做零接触。**
-
-核心判据是一个常被搞错的认知：
-
-> **addon 作者本来就零接触**（他在自己 `@Mod` 里调 `registerFunction`，碰不到你的主类）
-> ⇒ 「零接触」机制（ServiceLoader 等）**只对 fork 者有价值**。
-
-而显式目录的收益对所有人成立：注册可见、出错可查、**顺序确定**。
-
-### 2.4 容器级数据：`TickContext` 是否收敛为统一访问？（2026-09-27 新增）
-
-| 选项 | 做法 | 评价 |
-|---|---|---|
-| ① 维持现状 | 4 个 public 字段，新增就加字段 | 类型安全、直观；但每加一种容器级数据都要改 `TickContext`（且它对第三方可见） |
-| ② 收敛为 Map | 实现 `framework-refactoring.md` §3 当年承诺的 `getContainerData(Class)` | 可扩展；但要 cast，**丢掉类型安全** |
-| ③ 维持字段 + 收敛访问器 | 字段改 private，统一走 `getOrCreateXxx()` | 折中：类型安全 + 不再暴露可变字段给第三方 |
-
-> 尚未拍板。注意 `framework-evolution.md` 曾定「`ContainerData<T>` 通用模式等第 3 个数据点」——
-> 现在已有 4 个（fluid / stress / redstone / power），**数据点够了**，但改动面较大。
-
----
-
-## 3. 复算命令（本文数字来源）
-
-```bash
-rg -c "registerFunction\("     src/main/java/com/qiqi/li/LivingItem.java
-rg -c "new InteractionEntry"   src/main/java/com/qiqi/li/LivingItem.java
-rg -c "stack.remove\("         src/main/java/com/qiqi/li/living/api/LivingItemManager.java
-rg -c "getOwnedComponentTypes" src/main/java
-./gradlew test --rerun --tests "com.qiqi.li.living.api.ComponentOwnershipTest"
-python tools/doc_check.py
-```
+- 注册与组件：`LivingItemRegistrationTest`、`ComponentOwnershipTest`、`ActivationHookTest`；夹具隔离见 [测试指南](../guides/unit-testing.md)。
+- 执行次序：`TickOrderTest` 只验证功能列表，不代替真实容器分组、位移重验和跨阶段读值测试。
+- 领域注册归各自 `*Registration`，本体保留显式装配目录；规则数据与代码处理器分开，见 [交互规则](../guides/interaction-rules.md)。`python tools/check_layers.py` 核对纳入清单的注册入口，不能证明独立附属已可接入。

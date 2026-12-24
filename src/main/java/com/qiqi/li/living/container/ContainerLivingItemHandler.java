@@ -663,13 +663,17 @@ public class ContainerLivingItemHandler {
      * @param level 世界
      */
     public static void processEnderChest(Player player, Level level) {
-        if (level.isClientSide) return;
-        PlayerEnderChestContainer enderChest = player.getEnderChestInventory();
-        if (enderChest == null) return;
+        TickableContainerContext context = resolveEnderChestContext(player, level);
+        if (context != null) processIsolated(context, level);
+    }
 
-        IItemHandler handler = new InvWrapper(enderChest);
-        TickableContainerContext context = new EnderChestContainerContext(handler, player, level);
-        processIsolated(context, level);
+    /** 末影箱上下文（菜单槽反查与 tick 路径共用；客户端 / 无末影箱返回 null）。 */
+    @javax.annotation.Nullable
+    public static EnderChestContainerContext resolveEnderChestContext(Player player, Level level) {
+        if (level.isClientSide) return null;
+        PlayerEnderChestContainer enderChest = player.getEnderChestInventory();
+        if (enderChest == null) return null;
+        return new EnderChestContainerContext(new InvWrapper(enderChest), player, level);
     }
 
     /**

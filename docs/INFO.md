@@ -1,4 +1,4 @@
-模组开发版本：
+模组版本：
 neoforge1.21.1
 
 下载地址
@@ -6,6 +6,9 @@ Modrinth ：
 https://modrinth.com/mod/living-item
 Curseforge ：
 https://www.curseforge.com/minecraft/mc-mods/living-item
+
+交流群：
+1019119560
 
 当前已实现活物品：
 活TNT，活熔炉，活漏斗，活箱子，活末影箱，活流体，活地图，活耕地，活工具，活武器，活酿造台，活信标，活海绵，活活塞，活树苗，活甘蔗，活仙人掌
@@ -34,8 +37,7 @@ https://www.curseforge.com/minecraft/mc-mods/living-item
 其它模组兼容性：
 目前专注开发测试，还没专门做过兼容。
 
-建了个小群，欢迎小伙伴们反馈建议
-1019119560
+
 
 
 

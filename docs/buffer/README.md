@@ -18,21 +18,21 @@
 | 文件 | 状态（头部「状态：」行摘录） |
 |---|---|
 | [2026-12-20-性能日志排查.md](2026-12-20-性能日志排查.md) | 探讨中 |
-| [architecture-evolution-roadmap.md](architecture-evolution-roadmap.md) | 未定案 |
-| [container-identity-layout-redesign.md](container-identity-layout-redesign.md) | 设计稿（未定案） |
+| [architecture-evolution-roadmap.md](architecture-evolution-roadmap.md) | 方向已定，分期为建议 |
+| [container-identity-layout-redesign.md](container-identity-layout-redesign.md) | 设计稿（方向已明确，实施方案待定） |
 | [container-tick-performance-governance.md](container-tick-performance-governance.md) | 探讨中 |
 | [framework-evolution-plan.md](framework-evolution-plan.md) | 提案（buffer） |
 | [gui-interaction-redesign.md](gui-interaction-redesign.md) | 设计稿（已定案未实施） |
 | [living-tnt-adjacent-design.md](living-tnt-adjacent-design.md) | 探讨中（未定案） |
 | [living-tnt-explosion-design.md](living-tnt-explosion-design.md) | 设计稿（设计已确认，供实施与验收） |
 | [living-weapon-design.md](living-weapon-design.md) | 设计探讨层（buffer）。⚠️ 描述的是**计划 / 未决**，不是现状。 |
-| [open-plan.md](open-plan.md) | 未定案 |
+| [open-plan.md](open-plan.md) | 方向已定，拆分方案待选 |
 | [redstone-evolution-roadmap.md](redstone-evolution-roadmap.md) | 路线图 |
 | [活地狱门设计稿.md](活地狱门设计稿.md) | 后续探讨 |
 | [活植株设计稿.md](活植株设计稿.md) | 后续探讨 |
 | [活滴水石锥.md](活滴水石锥.md) | 探讨中 |
 | [活潜影箱实现细节.md](活潜影箱实现细节.md) | 探索性实现提案 |
-| [活物品大战僵尸.md](活物品大战僵尸.md) | buffer 设计稿。2026-12-08 方向翻转：战局是活不祥之瓶所在容器的一份伴生数据， |
+| [活物品大战僵尸.md](活物品大战僵尸.md) | buffer 设计稿。2026-12-22 复立「投影竞技场」主路线（不再妥协）：容器级伴生数据编排 + 共享虚空舞台维度真实体战斗 + 状态级实时转播 |
 
 <!-- buffer-index:end -->
 
@@ -40,6 +40,7 @@
 
 | 文件 | 原因 | 现状去哪读 |
 |---|---|---|
+| [container-menu-introspection-topic.md](../archive/container-menu-introspection-topic.md) | 审阅稿机制已落地，仅留查证 / 否决底稿（2026-12-24 自 redesign 稿附录 A 迁出，正文转向四层设计） | [system-design/container-identity.md](../system-design/container-identity.md) · [living-item-infrastructure.md §6](../system-design/living-item-infrastructure.md) |
 | [container-anchor-design.md](../archive/container-anchor-design.md) | 已实施（`D-container-15` / `D-container-16`） | [system-design/container-overview.md](../system-design/container-overview.md) §4 |
 | [living-backpack.md](../archive/living-backpack.md) | 已实施并真机验收（2026-10-23） | [tech/living-backpack-tech.md](../tech/living-backpack-tech.md) |
 | [living-button-container-info.md](../archive/living-button-container-info.md) | 已实施，现状已沉淀 | [system-design/gui-interaction-system.md](../system-design/gui-interaction-system.md) §6.2.2 |
