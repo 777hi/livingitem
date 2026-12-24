@@ -24,7 +24,7 @@
 <!-- test-map:begin（本区由 tools/gen_test_map.py 从 src/test 扫描生成；测试类增删 = 改代码后重跑本脚本，勿手改本区） -->
 ```
 src/test/java/com/qiqi/li/
-├── LivingItemChunkContainerScanTest.java  # ⚠️ 源码无类注释
+├── LivingItemChunkContainerScanTest.java  # 区块容器扫描回归：战利品容器保留、真实附件重载后的发现与流体渲染恢复、重扫延后到 BE 权威（pending 窗口不误踢条目）。
 ├── LivingItemMenuRuntimeTest.java  # ⚠️ 源码无类注释
 ├── LivingItemRuntimeContainerPositionsTest.java  # 运行时遥测发包的「容器键 → 位置」反查守卫。
 ├── client/
@@ -37,7 +37,7 @@ src/test/java/com/qiqi/li/
 │   ├── icon/
 │   │   ├── DirectionalLivingModelTest.java  # ⚠️ 源码无类注释
 │   │   ├── LivingIconSpecTest.java  # ⚠️ 源码无类注释
-│   │   ├── LivingIconWiringTest.java  # ⚠️ 源码无类注释
+│   │   ├── LivingIconWiringTest.java  # 图标注册接线回归：进 spec 的物品不再吃默认白框，辨识方式必须显式挂在 spec 上。
 │   │   ├── PistonRenderStateTest.java  # ⚠️ 源码无类注释
 │   │   └── WaterWheelRenderStateTest.java  # 水车图标旋转时钟回归（2026-10-29 换源：gameTime → Util.getMillis()）。
 │   ├── input/
@@ -81,11 +81,11 @@ src/test/java/com/qiqi/li/
 ├── living/
 │   ├── SaplingPlacementMixinTest.java  # 驱动真实 ItemStack.useOn 和 NeoForge 审批；仅替换世界存储与树苗结算。
 │   ├── api/
-│   │   ├── ActivationHookTest.java  # ⚠️ 源码无类注释
-│   │   ├── ActivationRuleConfigTest.java  # ⚠️ 源码无类注释
-│   │   ├── ComponentOwnershipTest.java  # ⚠️ 源码无类注释
-│   │   ├── DroppedItemSupportTest.java  # ⚠️ 源码无类注释
-│   │   ├── LivingItemActivationTest.java  # ⚠️ 源码无类注释
+│   │   ├── ActivationHookTest.java  # 活化时机钩子守卫 —— 锁住「各功能自声明活化/取消活化要挂什么」这条契约（2026-10-04）。
+│   │   ├── ActivationRuleConfigTest.java  # 活化规则 JSON 的加载语义测试（D1 ②）。
+│   │   ├── ComponentOwnershipTest.java  # DataComponent 归属守卫 —— 锁住 A2「各功能自声明」契约（2026-09-27）。
+│   │   ├── DroppedItemSupportTest.java  # 掉落物形态的 准入判据 （2026-10-23 真机实录）。
+│   │   ├── LivingItemActivationTest.java  # 活化门面测试（D1）。
 │   │   ├── LivingItemRegistrationScope.java  # 【辅助类·非测试】测试源注册作用域；安装与恢复只影响 Function 表，不重复注册领域副作用。
 │   │   ├── LivingItemRegistrationTest.java  # ⚠️ 源码无类注释
 │   │   └── TickOrderTest.java  # 功能列表顺序守卫（A1 配套，api-contract.md §1.3）。
@@ -137,11 +137,12 @@ src/test/java/com/qiqi/li/
 │   │   ├── ContainerMoveStackTest.java  # 一步整栈移动（I-C12）与安全撤销。
 │   │   ├── ContainerNeighborsTest.java  # 四邻取数的守卫（2026-10-07 性能收尾）—— 新增 ContainerContext#fillNeighbors（写入调用方缓冲，避免内层循环每格分配） 后，必须保证它与原 getNeighb…
 │   │   ├── ContainerPersistRoutingTest.java  # 容器级数据的 持久层二分 （2026-10-29 口径）。
-│   │   ├── ContainerPipelinePerfTest.java  # ⚠️ 源码无类注释
+│   │   ├── ContainerPipelinePerfTest.java  # 容器管道的 量测 用例（Q3，2026-11-15）—— 目的是给「上万容器」目标拿到 一把可复算的尺子，不是卡 CI 时间，也不是验证某个优化。
 │   │   ├── ContainerRuntimeCacheLifecycleTest.java  # 运行时缓存生命周期单测 —— 槽位追踪与整容器同步清理。
 │   │   ├── ContainerSlotOpsTest.java  # 槽位数量操作原语（move / produce / consume / transform） 的守恒与违约守卫 —— TODO「物品传输」1-②③ 的判据面。
 │   │   ├── ContainerTickHooksTest.java  # ContainerTickHooks 的接缝测试。
 │   │   ├── ContainerTickIsolationTest.java  # ⚠️ 源码无类注释
+│   │   ├── ContainerTickOrderIntegrationTest.java  # 真实容器循环下的阶段顺序：tick 开始钩子 → 普通功能（扫描首次遇见序）→ 容器级数据（priority 升序）→ 写回钩子；同拍移动后函数索引刷新、旧条目本拍跳过、下拍重扫。
 │   │   ├── ContainerUuidsDiscardTest.java  # 取消活化的彻底清理（2026-10-28 修）。
 │   │   ├── ContainerUuidsTest.java  # ContainerUuids 的守卫（2026-10-22，活背包地基）。
 │   │   ├── ContainerViewersTest.java  # 「谁正在看这个容器」的 唯一 判定入口的守卫（2026-10-23）。
@@ -167,7 +168,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── UnknownLayoutBehaviorTest.java  # P4：布局未知（未登记容器 / 实体）时，几何玩法暂停且保留状态，不猜列数。
 │   │   ├── backpack/
 │   │   │   ├── LivingBackpackFunctionTest.java  # LivingBackpackFunction 的守卫（2026-10-22）。
-│   │   │   ├── LivingBackpackTickTest.java  # ⚠️ 源码无类注释
+│   │   │   ├── LivingBackpackTickTest.java  # LivingBackpackFunction#tick 的三道闸（2026-10-24 终审补）。
 │   │   │   └── LivingBackpackTooltipTest.java  # 活背包 tooltip 的 容器 ID 行 （2026-10-26，用户定）。
 │   │   ├── battle/
 │   │   │   ├── BattleEventFeedTest.java  # ⚠️ 源码无类注释
@@ -234,7 +235,8 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── HopperCooldownTest.java  # 漏斗冷却设置时机回归测试：除本容器内源槽为空外，传输成败都设冷却（A 口径）。
 │   │   │   ├── HopperEnderRouteMultiBatchTest.java  # 末影箱路由源的多批搬运回归（living-hopper-tech.md §3.4）。
 │   │   │   ├── HopperFilterSyncTest.java  # 漏斗过滤链回写回归测试（黑白名单 tooltip 展示数据源）。
-│   │   │   └── HopperMechanicalReceiverTest.java  # ⚠️ 源码无类注释
+│   │   │   ├── HopperMechanicalReceiverTest.java  # ⚠️ 源码无类注释
+│   │   │   └── HopperRedstoneLockTest.java  # 活漏斗红石锁定：信号 > 0 跳过搬运与冷却倒计时，信号消失后恢复。
 │   │   ├── maid/
 │   │   │   ├── LivingSoulSlabClockTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── LivingSoulSlabFunctionTest.java  # ⚠️ 源码无类注释
@@ -250,7 +252,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── piston/
 │   │   │   ├── LivingPistonDataTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── LivingPistonFunctionTest.java  # ⚠️ 源码无类注释
-│   │   │   ├── LivingPistonIntegrationTest.java  # ⚠️ 源码无类注释
+│   │   │   ├── LivingPistonIntegrationTest.java  # 活活塞 processContext 集成端到端 —— 走真实 ContainerLivingItemHandler.processContext，验证注册 → 扫描 → tick → runtime…
 │   │   │   ├── LivingPistonTooltipTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── PistonActionsTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── PistonChainResolverTest.java  # ⚠️ 源码无类注释
@@ -349,7 +351,7 @@ src/test/java/com/qiqi/li/
 │   │       ├── ContainerFluidConservationTest.java  # 流体搬运的 物品守恒 回归测试（2026-11-01）。
 │   │       ├── ContainerFluidDataTest.java  # ContainerFluidData 行为快照（golden master，2026-10-03）。
 │   │       ├── ContainerFluidIntegrationTest.java  # 容器流体端到端测试 —— 走真实 ContainerLivingItemHandler.processContext。
-│   │       ├── ContainerFluidPerfTest.java  # ⚠️ 源码无类注释
+│   │       ├── ContainerFluidPerfTest.java  # 流体引擎的量测用例（2026-10-07 性能收尾）—— 目的是拿到「每容器每拍耗时」基线， 而不是卡 CI 时间。
 │   │       ├── ContainerStressDataTest.java  # ContainerStressData#wheelTorque 的行为（2026-10-31 抽出纯函数后补测）。
 │   │       ├── ContainerStressWritebackTest.java  # 活水车「无 BE、无玩家背包」时的注入锚点双路径（2026-11-12 实体宿主行为兼容）： 实体容器用自己的位置 —— 不设门（与方块容器同判）；物品形态借宿主锚点 —— host_anchor.w…
 │   │       ├── FluidFlowClientCacheTest.java  # 客户端流体快照 分桶与目标提示 的不变量（2026-10-06，第 ③ 次泄漏修复配套）。
@@ -393,11 +395,11 @@ src/test/java/com/qiqi/li/
 │   ├── ContainerMenuInfoPacketTest.java  # ⚠️ 源码无类注释
 │   ├── ContainerPassiveScanTogglePacketTest.java  # 被动扫描切换包：主动扫描全覆盖时必须早退，不登记、不写附件。
 │   ├── GuiInteractionDispatchTest.java  # 真实服务端分发与桶源账本；世界门面维护在静态边界隔离。
-│   ├── GuiInteractionPacketTest.java  # ⚠️ 源码无类注释
+│   ├── GuiInteractionPacketTest.java  # 精确菜单槽身份及去皮请求的分发、访问、真实库存写回接缝。
 │   ├── GuiInteractionTargetGuardTest.java  # GUI 交互包的 服务端目标身份复验 （2026-10-27 审查 P3-2）。
 │   ├── LivingItemRuntimeSyncTest.java  # 运行时数据发包的守卫（2026-10-18 起；门控判定 2026-10-23 迁至 ContainerViewersTest）。
 │   ├── LivingItemSyncPacketTest.java  # LivingItemSyncPacket 编解码往返测试（2026-10-08，档 2 步骤 B）。
-│   ├── LivingTagPacketTest.java  # ⚠️ 源码无类注释
+│   ├── LivingTagPacketTest.java  # 服务端菜单、借入光标与真实钩子守卫；掉落验证到 addFreshEntity 提交边界。
 │   ├── SaplingUnsupportedPacketTest.java  # ⚠️ 源码无类注释
 │   └── ServerPacketHandlerInventorySafetyTest.java  # 「满背包不丢物」守卫(2026-10-27 审查 P0)。
 └── testutil/

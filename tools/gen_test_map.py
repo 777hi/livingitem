@@ -71,16 +71,13 @@ def desc_of(path, name):
         src = _read(path)
     except OSError:
         return NO_DOC
-    # 锁定目标类的 javadoc：先找 class 声明位置，再看紧邻其前的注释块
-    decl = re.search(r"(?:public\s+|final\s+|abstract\s+)*class\s+" + re.escape(name) + r"\b", src)
-    if not decl:
-        return NO_DOC
-    before = src[:decl.start()]
-    blocks = list(re.finditer(r"/\*\*(.*?)\*/\s*$", before, re.S))
-    if not blocks:
-        return NO_DOC
-    sentence = first_sentence(blocks[-1].group(1))
-    return sentence or NO_DOC
+    # 锁定目标类的 javadoc：用同一正则容受 javadoc 与 class 之间的注解（如 @Isolated）
+    for m in JAVADOC.finditer(src):
+        if re.search(r"\bclass\s+" + re.escape(name) + r"\b", m.group(0)):
+            sentence = first_sentence(m.group(1))
+            if sentence:
+                return sentence
+    return NO_DOC
 
 
 def _tests():

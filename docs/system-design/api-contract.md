@@ -343,5 +343,5 @@ jar 不在此限。引入例外只有一个前提：许可证允许再分发且�
 ## 2. 验证入口
 
 - 注册与组件：`LivingItemRegistrationTest`、`ComponentOwnershipTest`、`ActivationHookTest`；夹具隔离见 [测试指南](../guides/unit-testing.md)。
-- 执行次序：`TickOrderTest` 只验证功能列表，不代替真实容器分组、位移重验和跨阶段读值测试。
+- 执行次序：`TickOrderTest` 只验证功能列表；容器执行阶段与同拍移动 / 撤销由 `ContainerTickOrderIntegrationTest` 与 `ContainerMoveStackTest` 固定，漏斗红石锁定由 `HopperRedstoneLockTest` 固定。
 - 领域注册归各自 `*Registration`，本体保留显式装配目录；规则数据与代码处理器分开，见 [交互规则](../guides/interaction-rules.md)。`python tools/check_layers.py` 核对纳入清单的注册入口，不能证明独立附属已可接入。

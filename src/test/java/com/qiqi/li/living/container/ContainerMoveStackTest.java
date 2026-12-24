@@ -356,6 +356,42 @@ class ContainerMoveStackTest {
         assertSame(first, second, "修订号没变就不该重建");
     }
 
+    @Test
+    @DisplayName("撤销成功同样登记 movedSlots：恢复出来的槽不得复用本拍旧扫描")
+    void undoSuccess_registersMovedSlots() {
+        LimitedHandler h = new LimitedHandler(64, 64);
+        h.slots[0] = new ItemStack(Items.REDSTONE, 32);
+        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        TickContext tick = new TickContext(ctx);
+        ctx.setTickContext(tick);
+
+        MoveResult.Success success = assertInstanceOf(MoveResult.Success.class, ctx.moveStack(0, 1));
+        assertTrue(ctx.undo(success.undo()), "撤销应成功");
+
+        assertTrue(tick.movedSlots.contains(0), "撤销恢复源槽也属移动 ⇒ 旧条目本拍仍须跳过");
+        assertTrue(tick.movedSlots.contains(1), "撤销恢复目标槽同理");
+        assertTrue(ctx.isSlotMovedThisTick(0));
+        assertTrue(ctx.isSlotMovedThisTick(1));
+    }
+
+    @Test
+    @DisplayName("撤销后同拍快照仍重建：成功撤销不得复用移动前的过期扫描")
+    void snapshotRebuiltAfterUndoInSameTick() {
+        LimitedHandler h = new LimitedHandler(64, 64);
+        h.slots[0] = new ItemStack(Items.REDSTONE, 1);
+        SimpleContainerContext ctx = new SimpleContainerContext(h);
+
+        TickContext tick = new TickContext(ctx);
+        ContainerSnapshot before = tick.getSnapshot();
+        MoveResult.Success success = assertInstanceOf(MoveResult.Success.class, ctx.moveStack(0, 1));
+        assertTrue(ctx.undo(success.undo()));
+
+        assertNotSame(before, tick.getSnapshot(),
+            "撤销也改写了槽位 ⇒ 修订号已变，快照必须重建");
+        assertEquals(1, ctx.getItem(0).getCount(), "内容已恢复原状");
+        assertTrue(ctx.getItem(1).isEmpty());
+    }
+
     // ── 预检 ────────────────────────────────────────────────────
 
     @Test

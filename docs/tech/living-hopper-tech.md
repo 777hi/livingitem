@@ -2204,3 +2204,5 @@ LOGGER.info("Cooldown: {} ticks remaining", cooldown);
 **读取语义（v19.1 修正）**：`LivingHopperFunction.tick` 通过 `TickContext.getSensor(context).maxSensedSignal(slot)` 读取**四方向入边**的最大值（= 邻居朝漏斗发出的出边）。
 
 > **v15 出边模型回归**：漏斗是非红石组件——信号层从不为它写边，槽位自身出边恒 0。旧实现 `getSignal` 读自身出边（`maxOfSlot`）在 v15 后**恒 0**，红石锁定永久失效（信号源改为「电力层涂蜡采样」同款入边语义后修复）。同款修复同时覆盖活 TNT 的点燃检测（见 [living-tnt-tech.md](living-tnt-tech.md)）。
+
+**守卫**：`HopperRedstoneLockTest`（锁定不搬运不建冷却、冷却中锁定不递减、解锁清 `disabled` 恢复搬运）；四方向入边的读取语义见 `ContainerRedstoneDataTest` 跨层信号查询用例。

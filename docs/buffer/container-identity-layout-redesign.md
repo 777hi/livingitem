@@ -97,7 +97,7 @@
 | 从任一半、菜单存储槽及可识别的非存储槽解析 | `ContainerIdentityConsistencyTest` 比 key / size / layout / positions；补真实槽内标记，不能用一个脱离两半的空 handler 证明归属。 |
 | 原版双箱两面都能收货 | 用 `tools/game_src.py` 核 `ChestBlock.getBlockType` → `DoubleBlockCombiner` → `CompoundContainer` 和 NeoForge `CapabilityHooks` / `InvWrapper`。槽 0、26 属 RIGHT，27、53 属 LEFT。核对 `CrossContainerTransferFaceSelectionTest` 的旧相反断言、真实收货方、首选失败回退、机械压送和光束起点。第三方单独核。 |
 | 只知道槽数，不知道几列 | 漏斗不向外误送；非几何行为仍可运行。再由已知布局恢复，不能凭空消耗资源或重复结算。 |
-| 活塞移动 → 漏斗只读快照 → 更新索引 → 当拍红石 | **待复现，不是已知故障**：检查 `TickContext.refreshMovedFunctionSlots` 前后，旧槽位图与跨拍快照是否一致失效；成功撤销也不得复用过期扫描。 |
+| 活塞移动 → 漏斗只读快照 → 更新索引 → 当拍红石 | 同拍移动的函数索引刷新、旧条目跳过与快照重建由 `ContainerTickOrderIntegrationTest` 固定，成功撤销的 `movedSlots` 登记与快照重建由 `ContainerMoveStackTest` 固定（2026-12-25）；活塞链路未复现故障。 |
 | 失效与同键重建 | 显式删除与超时回收均查旁表，拆合、短卸载、同址替换分别验证；不可丢持久数据或沿用旧运行实例。 |
 | 信号变化、交换槽序 | 观察首拍、升降沿、漏斗锁定和发电记账。`TickOrderTest` 只守功能列表，不能代替容器运行测试。 |
 
