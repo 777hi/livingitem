@@ -1,5 +1,6 @@
 package com.qiqi.li.living.domain.power;
 import com.qiqi.li.living.domain.redstone.LivingRedstoneTorchData;
+import com.qiqi.li.testutil.TestKnownContext;
 import com.qiqi.li.living.domain.power.LivingWaxedChiseledData;
 import com.qiqi.li.living.domain.power.LivingWaxedBulbData;
 
@@ -119,7 +120,7 @@ class WaxedGeneratorFeedChainTest {
         slots[genSlot] = gen;
 
         IItemHandler handler = new FakeHandler(slots);
-        SimpleContainerContext ctx = new SimpleContainerContext(handler);
+        SimpleContainerContext ctx = new TestKnownContext(handler);
         ContainerRedstoneData redstone = ctx.getOrCreateContainerData(ContainerRedstoneData.KEY);
         ContainerSnapshot.registerProvider(new RedstoneSnapshotProvider());
 
@@ -209,7 +210,7 @@ class WaxedGeneratorFeedChainTest {
         slots[genSlot] = living(Items.WAXED_COPPER_BLOCK, 4);
 
         IItemHandler handler = new FakeHandler(slots);
-        SimpleContainerContext ctx = new SimpleContainerContext(handler);
+        SimpleContainerContext ctx = new TestKnownContext(handler);
         ContainerRedstoneData redstone = ctx.getOrCreateContainerData(ContainerRedstoneData.KEY);
         ContainerSnapshot.registerProvider(new RedstoneSnapshotProvider());
 
@@ -274,7 +275,7 @@ class WaxedGeneratorFeedChainTest {
         int genSlot = 12;
         slots[genSlot] = living(Items.WAXED_COPPER_BLOCK, 4);
 
-        SimpleContainerContext ctx = new SimpleContainerContext(new FakeHandler(slots));
+        SimpleContainerContext ctx = new TestKnownContext(new FakeHandler(slots));
         ContainerSnapshot.registerProvider(new RedstoneSnapshotProvider());
 
         // 首拍热身（根修对齐）：先空跑一拍建立边历史（首拍无沿，火把环从第二拍起自然起振）
@@ -311,7 +312,7 @@ class WaxedGeneratorFeedChainTest {
         slots[genSlot] = living(Items.WAXED_COPPER_BLOCK, 4);
         slots[12] = living(Items.REDSTONE, 1);
 
-        SimpleContainerContext ctx = new SimpleContainerContext(new FakeHandler(slots));
+        SimpleContainerContext ctx = new TestKnownContext(new FakeHandler(slots));
         ContainerSnapshot.registerProvider(new RedstoneSnapshotProvider());
 
         // 首拍热身（根修对齐）：先空跑一拍建立边历史（首拍无沿）
@@ -338,7 +339,7 @@ class WaxedGeneratorFeedChainTest {
 
         net.minecraft.world.level.Level level = mockServerLevel();
 
-        SimpleContainerContext ctx = new SimpleContainerContext(new FakeHandler(slots), level);
+        SimpleContainerContext ctx = new TestKnownContext(new FakeHandler(slots), level);
 
         TickContext tick = new TickContext(ctx);
         var filter = tick.getSnapshot().getFilterOf(13);
@@ -378,7 +379,7 @@ class WaxedGeneratorFeedChainTest {
 
         net.minecraft.world.level.Level level = mockServerLevel();
 
-        SimpleContainerContext ctx = new SimpleContainerContext(new FakeHandler(slots), level);
+        SimpleContainerContext ctx = new TestKnownContext(new FakeHandler(slots), level);
 
         var dir = com.qiqi.li.living.domain.hopper.DirectionTransferData.DEFAULT;
         TickContext tick = new TickContext(ctx);
@@ -408,7 +409,7 @@ class WaxedGeneratorFeedChainTest {
 
             net.minecraft.world.level.Level level = mockServerLevel();
 
-            SimpleContainerContext ctx = new SimpleContainerContext(new FakeHandler(slots), level);
+            SimpleContainerContext ctx = new TestKnownContext(new FakeHandler(slots), level);
             for (int t = 0; t < 40; t++) {
                 ContainerLivingItemHandler.processContext(ctx, level);
             }
@@ -468,7 +469,7 @@ class WaxedGeneratorFeedChainTest {
     void chiseled_configMatchesSamplingSide() {
         ItemStack[] slots = new ItemStack[9];
         slots[4] = living(Items.WAXED_CHISELED_COPPER, 4);
-        SimpleContainerContext ctx = new SimpleContainerContext(
+        SimpleContainerContext ctx = new TestKnownContext(
             new FakeHandler(slots), mockServerLevel());
 
         // 模拟 WASD 配置（SlotDirectionPacket → updateSlotDirection，写在 carried 组件上）
@@ -520,7 +521,7 @@ class WaxedGeneratorFeedChainTest {
             // 重置为默认再配置目标方向（模拟玩家 WASD 配置）
             LivingWaxedChiseledData.set(slots[13],
                 LivingWaxedChiseledData.of(slots[13]).withInputDir(c.dir()));
-            SimpleContainerContext ctx = new SimpleContainerContext(
+            SimpleContainerContext ctx = new TestKnownContext(
                 new FakeHandler(slots), mockServerLevel());
 
             // 预建容器尺寸的 edgeGrid（模拟生产中 calculate 创建的网格），

@@ -189,7 +189,7 @@ public final class FluidFlowServerSync {
         // 缓存键（世界容器带维度前缀，见 ContainerIdentity.getCacheKey）——
         // 与 onContainerClose 的清理键同源，跨维度同坐标不互相打脸
         String key = ctx.getCacheKey();
-        if (key == null) return;
+        if (key == null || ctx.getWidth() <= 0) return;   // 无键 / 布局未知：不下发布局快照
 
         boolean hasData = fluidData != null && fluidData != ContainerFluidData.EMPTY && !fluidData.isEmpty();
 

@@ -191,8 +191,8 @@ public final class SophisticatedBackpackSource implements ItemFormContainers.Sou
                 e.getClass().getSimpleName(), e.getMessage());
         }
 
-        // 第三组：放置形态（背包放在地上 = BackpackBlockEntity）。失败只让放置态列数
-        // 掉到启发式，物品形态（tick / 菜单反查）与 GUI 反查都不受影响。
+        // 第三组：放置形态（背包放在地上 = BackpackBlockEntity）。失败只让放置态布局未知，
+        // 物品形态（tick / 菜单反查）与 GUI 反查都不受影响。
         try {
             backpackBlockEntityClass = Class.forName(BACKPACK_BLOCK_ENTITY);
             getBackpackWrapperOfBe = backpackBlockEntityClass.getMethod("getBackpackWrapper");
@@ -200,7 +200,7 @@ public final class SophisticatedBackpackSource implements ItemFormContainers.Sou
             backpackBlockEntityClass = null;
             getBackpackWrapperOfBe = null;
             LOGGER.warn("[ModSophisticated] 放置形态反射解析失败（{}），"
-                + "放置态背包的列数回落启发式（物品形态不受影响）：{}",
+                + "放置态背包的布局变为未知（物品形态不受影响）：{}",
                 e.getClass().getSimpleName(), e.getMessage());
         }
 
@@ -327,7 +327,7 @@ public final class SophisticatedBackpackSource implements ItemFormContainers.Sou
      * 所以除一下就是真值 —— <b>不需要复刻它的布局公式</b>（{@code slotsOnLine - columnsTaken}）。
      * 装 2 个占列升级的 54 格背包：30 槽 ÷ 6 行 = <b>5</b>，而启发式会给 10。</p>
      *
-     * <p>除不尽 / 拿不到 ⇒ 返回 0（⇒ 调用方回落到启发式，不比现在更差）。</p>
+     * <p>除不尽 / 拿不到 ⇒ 返回 0（⇒ 布局未知，依赖网格的玩法暂停，不猜列数）。</p>
      */
     @Override
     public int columns(ItemStack stack) {
@@ -352,8 +352,8 @@ public final class SophisticatedBackpackSource implements ItemFormContainers.Sou
      * 而不是从物品栈构造。
      *
      * <p>为什么放置态需要单独一条：方块容器走 {@code SimpleContainerContext}，
-     * 它的列数推断三层（规则表 / 已知类型表 / 启发式）都不认识第三方 BE
-     * ⇒ 精妙背包装储罐后 30 存储槽被启发式猜成 10 列（真值 5）。
+     * 旧版的三层推断（规则表 / 已知类型表 / 启发式）都不认识第三方 BE
+     * ⇒ 精妙背包装储罐后 30 存储槽曾被猜成 10 列（真值 5）；如今直接由本方法给权威列数。
      * 2026-10-24 用户实测：物品形态解析正确、放置态错误。</p>
      *
      * <p>⚠️ {@code getBackpackWrapper()} 返回 BE 上的<b>缓存字段</b>（真实实现就是
@@ -380,7 +380,7 @@ public final class SophisticatedBackpackSource implements ItemFormContainers.Sou
             int slots = itemHandler.getSlots();
             return slots > 0 && slots % rows == 0 ? slots / rows : 0;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            // 精妙内部状态异常（未初始化 / 已失效）⇒ 本调用作废，回落启发式，不崩
+            // 精妙内部状态异常（未初始化 / 已失效）⇒ 本调用作废，布局未知，不崩
             return 0;
         }
     }

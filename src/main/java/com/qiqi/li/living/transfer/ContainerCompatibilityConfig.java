@@ -141,14 +141,15 @@ public final class ContainerCompatibilityConfig {
     }
 
     /**
-     * 查找或自动生成容器规则。
+     * 查找已注册规则，或按槽数生成一条猜测规则。
      *
-     * 优先查找已注册的规则，如果没有找到，则根据 IItemHandler.getSlots() 自动推断
-     * 标准矩形布局（无需手动为每个容器类型注册规则）。
+     * <p>⚠️ 仅诊断 / 测试用：主布局解析链（{@code ContainerLayoutResolver}）已不调用本方法，
+     * 未登记容器一律返回 {@code ContainerLayout.UNKNOWN}。禁止用它产生生效规则，
+     * 否则会绕过未知布局策略，重新得到「猜出来却参与行为」的方向映射。</p>
      *
-     * @param containerSize 容器槽位数
-     * @return 容器规则（永不返回 null）
+     * @deprecated 生效布局不再按槽数自动生成；诊断只需 {@code ContainerLayoutResolver.suggestedColumns(size)}
      */
+    @Deprecated
     public static ContainerRule findOrGenerateRule(int containerSize) {
         return findRuleBySize(containerSize).orElseGet(() -> generateStandardRule(containerSize));
     }
@@ -176,25 +177,21 @@ public final class ContainerCompatibilityConfig {
     }
 
     /**
-     * 根据槽位数和容器对象推断列数。
-     * <p>
-     * 三层策略：
-     * <ol>
-     *   <li><b>已知容器类型</b> — 用 instanceof 判断原版容器，直接返回确定列数</li>
-     *   <li><b>加权启发式</b> — 按真实模组容器分布排序候选宽度，优先常见宽度</li>
-     * </ol>
+     * 根据槽位数和容器对象推断列数（旧版诊断入口）。
      *
-     * @param slotCount 容器槽位数
-     * @param container 容器对象（nullable），用于类型推断
-     * @return 推断的列数
+     * <p>已知容器类型直接查内建表，否则只给出按槽数排序的候选列数；
+     * 结果仅供诊断，不作为生效布局。</p>
+     *
+     * @deprecated 生效布局走 {@code ContainerLayoutResolver}；本方法仅保留兼容旧测试
      */
+    @Deprecated
     public static int resolveColumns(int slotCount, Container container) {
         // Tier 2: 已知容器类型直接推断
         if (container != null) {
             int typeColumns = resolveColumnsFromContainer(container);
             if (typeColumns > 0) return typeColumns;
         }
-        // Tier 3: 加权启发式
+        // 仅候选列数（诊断用；不作为生效布局）
         return resolveColumns(slotCount);
     }
 
@@ -217,11 +214,14 @@ public final class ContainerCompatibilityConfig {
         return BuiltInContainerLayouts.columnsOf(container);
     }
 
-    /** 加权启发式列数推断。</para>
-     * <p>
-     * 按真实模组容器分布排序候选宽度，优先常见宽度：
+    /**
+     * 按槽数给出**候选列数**（仅诊断建议，不生成生效规则）。
+     *
+     * <p>按真实模组容器分布排序候选宽度，优先常见宽度：
      * 9（原版标准）→ 10 → 12 → 13 → 8 → 7 → 6 → 11 → 5 → 4 → 3 → 2 → 1。
-     * </summary> */
+     * 仅供 {@code ContainerLayoutResolver.suggestedColumns} 与提示文案使用，
+     * 不得作为布局或几何计算依据。</p>
+     */
     public static int resolveColumns(int slotCount) {
         int[] commonWidths = {9, 10, 12, 13, 8, 7, 6, 11, 5, 4, 3, 2, 1};
         for (int w : commonWidths) {
@@ -241,7 +241,7 @@ public final class ContainerCompatibilityConfig {
      *   <li><b>多档时只取第一档</b>：同 id 有六档时，模糊命中永远拿到第一档，
      *       容量校验一挡就返回空 ⇒ 行为取决于「哪档先注册」，不确定；</li>
      *   <li><b>不可观测</b>：现有 27 条规则全是精确 id，删掉后所有已知容器的列数不变
-     *       （未注册类型走 Tier 2 原版类型表 / Tier 3 启发式，语义明确）。</li>
+     *       （未注册类型走实例来源 / 规则 / 学习 / 内建家族，全不命中 = 布局未知，语义明确）。</li>
      * </ul>
      *
      * <p>⇒ 规则查找只认<b>精确 id + 容量</b>。要支持新容器就登记一条规则，不要指望模糊命中。

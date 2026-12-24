@@ -1,5 +1,6 @@
 package com.qiqi.li.living.domain.power;
 import com.qiqi.li.living.domain.redstone.LivingLeverData;
+import com.qiqi.li.testutil.TestKnownContext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -103,7 +104,7 @@ class NetworkTraversalTest {
             slots[i] = living(Items.WAXED_COPPER_BLOCK, PREF);
         }
         IItemHandler handler = new FakeHandler(slots);
-        SimpleContainerContext ctx = new SimpleContainerContext(handler);
+        SimpleContainerContext ctx = new TestKnownContext(handler);
         ContainerRedstoneData redstone = ctx.getOrCreateContainerData(ContainerRedstoneData.KEY);
 
         List<LivingItemFunction.SlotEntry> entries = new ArrayList<>();
@@ -233,7 +234,7 @@ class NetworkTraversalTest {
         slots[1] = living(Items.WAXED_OXIDIZED_COPPER, PREF);       // 氧化 3
 
         IItemHandler handler = new FakeHandler(slots);
-        SimpleContainerContext ctx = new SimpleContainerContext(handler);
+        SimpleContainerContext ctx = new TestKnownContext(handler);
         ContainerRedstoneData redstone = ctx.getOrCreateContainerData(ContainerRedstoneData.KEY);
 
         List<LivingItemFunction.SlotEntry> entries = new ArrayList<>();
@@ -280,7 +281,7 @@ class NetworkTraversalTest {
         slots[0] = living(Items.WAXED_COPPER_BLOCK, 4);        // 锈级 0
         slots[1] = living(Items.WAXED_OXIDIZED_COPPER, 8);     // 锈级 3
         IItemHandler handler = new FakeHandler(slots);
-        SimpleContainerContext ctx = new SimpleContainerContext(handler);
+        SimpleContainerContext ctx = new TestKnownContext(handler);
         ContainerRedstoneData redstone = ctx.getOrCreateContainerData(ContainerRedstoneData.KEY);
 
         List<LivingItemFunction.SlotEntry> entries = new ArrayList<>();
@@ -347,7 +348,7 @@ class NetworkTraversalTest {
         slots[0] = lever;
         slots[1] = genStack;
         IItemHandler handler = new FakeHandler(slots);
-        SimpleContainerContext ctx = new SimpleContainerContext(handler);
+        SimpleContainerContext ctx = new TestKnownContext(handler);
         ContainerRedstoneData redstone = ctx.getOrCreateContainerData(ContainerRedstoneData.KEY);
 
         // 电力层 entries（发电机）

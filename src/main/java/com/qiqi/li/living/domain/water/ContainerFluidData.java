@@ -342,7 +342,7 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
     public void tick(ContainerContext ctx) {
         int containerSize = ctx.getSize();
         int width = ctx.getWidth();
-        if (containerSize <= 0 || width <= 0) return;
+        if (containerSize <= 0 || width <= 0) return;   // 空容器 / 布局未知：暂停流体，保留已存账本
 
         tickCounter++;
 

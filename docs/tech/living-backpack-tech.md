@@ -425,12 +425,12 @@ Tier 3 启发式 `{9,10,12,13,8,7,6,11,5,4,3,2,1}` 找第一个能整除 `getSiz
 **修法**：`ItemFormContainers.Source#columns(stack)` —— 能给出权威值的来源就给，
 核心不猜。精妙的实现是 **`存储槽数 ÷ 行数`**（handler 大小就是 `行数 × 每行格数`，
 除一下即真值，**不需要复刻上游的布局公式**）；除不尽 / 拿不到 ⇒ 返回 0
-⇒ ctx 回落到启发式（不比修之前差）。
+⇒ 布局未知（`UNKNOWN`，不再按槽数猜）：依赖网格的玩法暂停并保留状态，容器信息提示玩家设置。
 
 ⚠️ **放置态一度漏修（2026-10-24 用户实测：物品形态对、放置态错）**：上面这条只覆盖
 **物品形态**（`ItemFormContainerContext.getWidth()`）。背包放在地上走的是方块容器
-`SimpleContainerContext`，它的三层推断（规则表 / 已知类型表 / 启发式）都不认识
-第三方 BE ⇒ 又猜回 10 列。已补：`Source#columnsOfBlockEntity(BlockEntity)` + 
+`SimpleContainerContext`，它的布局链（规则表 / 学习 / 内建家族）都不认识
+第三方 BE ⇒ 以前会猜回 10 列。已补：`Source#columnsOfBlockEntity(BlockEntity)` + 
 `SimpleContainerContext#getWidth()` 的 **Tier 0**（见 `D-container-17`）。
 ⇒ **同一物理容器的两种形态必须用同一套算法**，这是本次教训：修了一边要主动想另一边。
 

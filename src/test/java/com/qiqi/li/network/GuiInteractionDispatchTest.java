@@ -572,7 +572,13 @@ class GuiInteractionDispatchTest {
 
         data.registerGeneratedSource(physical, Fluids.WATER.getFluidType());
         data.tick(tick);
-        assertSame(Fluids.WATER.getFluidType(), data.sourceFluid(physical));
+        if (rejection == StorageRejection.LINKED) {
+            // 联动存储无确认布局 ⇒ 布局未知：流体暂停（不生成流动层），但源数据不丢
+            assertNull(data.sourceFluid(physical));
+            assertTrue(data.getFlows().isEmpty());
+        } else {
+            assertSame(Fluids.WATER.getFluidType(), data.sourceFluid(physical));
+        }
         opened.setCarried(living(Items.BUCKET));
         if (rejection == StorageRejection.LOCKED_SLOT) {
             assertLockedScoopRejectedDespiteClientSource(opened, clicked, fixture.raw.getSlots(), data);

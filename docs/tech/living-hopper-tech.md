@@ -1437,11 +1437,11 @@ LivingItemInputHandler（客户端）→ InputSession 收集
 
 ```
 getWidth()
-  ├─ 1. 标准容器 → 9
-  ├─ 2. 适配器解析 → AdapterRegistry.findAdapter() → adapter.getLayout().columns()
-  ├─ 3. 配置规则 → ContainerCompatibilityConfig.findRule()
-  ├─ 4. 启发式猜测 → guessWidth(totalSize) → 9 或 13
-  └─ 5. 默认回退 → 9
+  └─ ContainerLayoutResolver：实例来源 → 规则表 → 学习值 → 内建约定
+       ├─ 命中 → 列数 ≥ 1（LIVE / RULE / LEARNED / FIXED / FAMILY）
+       └─ 全部未命中 → UNKNOWN（列 0、无网格）
+            → 活漏斗本拍跳过（不搬、不推进冷却，配置与状态保留）
+            → 候选列数只用于诊断提示；恢复走 /livingitem container register 或满足条件时开箱自动学习
 ```
 
 ### 9.2 ContainerCompatibilityConfig — 配置规则

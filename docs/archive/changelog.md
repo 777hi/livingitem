@@ -15,6 +15,10 @@
 
 ---
 
+## 2026-12-25
+
+- 🧭 **容器专题 P4：布局未知态落地——不再按槽数猜列数，几何玩法未知即暂停** —— `ContainerLayout` 新增 `UNKNOWN`（列 0，`isKnown()`，构造拒绝非 UNKNOWN 的 0 列）；`ContainerLayoutResolver` 移除通用按槽数启发式兜底：实例来源 / 规则 / 学习 / 内建家族均未命中 ⇒ `UNKNOWN`，原候选宽度只保留为 `suggestedColumns(size)` 诊断建议；`SlotInfoProvider#gridOrNull()` 取代 `grid()`（未知返回 null）。`ContainerRuleConfig` 加载时拒绝 `columns <= 0` 的规则（不再暗中按启发式补值）。框架侧新增 `LivingItemFunction#requiresLayout()`（默认 `true`，11 个非几何功能与铜网络的非几何储能报名覆写 `false`）：`ContainerLivingItemHandler` 在功能 tick 与容器级数据两个阶段统一判未知布局并跳过依赖几何的功能（不 tick 即保留物品组件与容器级数据，不把未知当越界 / 空槽 / 9 列）；铜网络移除 `width<=0 ⇒ 9` 兜底（非几何储能能力报名保留、几何计算单独跳过），`StorageSlots.upper` 在未知时快速失败（抛 `IllegalArgumentException`，不静默返回 `-1`；框架保证依赖几何的功能不进入该路径）；非 tick 路径（漏斗机械接收 / 快照贡献、信标喂锭交互、传送门交互 / 结构校验 / 发包、流体同步）与数据自足方法保留专门守卫；`ContainerInfoTooltip` 显示「生效布局：未知」+ `/livingitem container register`；`/livingitem container inspect` 与 debug 监控另附候选列数（仅诊断；自动学习在开箱时已尝试，提示不再劝玩家重复开箱）。测试：新增 `UnknownLayoutBehaviorTest`（未知布局无几何、流体暂停且保留源、活塞被挡、传送门不围闭、储物上邻快速失败抛异常）、`requiresLayout` 声明断言）、`BeaconFeedHandlerTest` 未知列、`HopperCooldownTest` 未知跳过不推进冷却；旧测试夹具以 `TestKnownContext` 显式提供已知列数，旧启发式断言改为未知断言。文档：`container-overview` / `container-boundary` I-C11 / `living-item-infrastructure` §6 / `guides/container-compatibility` / `gui-interaction-system` §6.2.2 / `living-hopper-tech` §9.1 / `living-backpack-tech` §6 / `TODO`。
+
 ## 2026-12-24
 
 - 🧮 **容器专题 P3：`Grid` 槽位网格值类型 + 领域层行列计算迁入** —— 新增 `Grid`（`container/Grid.java`）：行主序 `slot = row * columns + column`，`cellOf / slotAt / offset / neighbor / fillNeighbors / getNeighbors`，越界与末行缺口返回 `-1`（`fillNeighbors` 只写入有效邻居）；`SlotInfoProvider#grid()` 按容器现取。红石传播与数据（`RedstonePropagation`、`ContainerRedstoneData` 的 `EdgeGrid`）、流体（`ContainerFluidData`、`FluidFlowVector`）、水车应力（`ContainerStressData`）、铜网络（`CopperNetworkTopology`）、耕地、植株、海绵、传送门、活塞、漏斗、酿造、熔炉、信标、女仆灵魂板的裸 `% width` / `/ width` 与逐次邻接计算全部改为复用 `Grid`；旧静态入口 `ContainerContext.resolveNeighbor / getNeighbors / fillNeighbors` 与 `SlotResolver.resolve(..., size, width)` 保留为委托 `Grid` 的薄壳，行为等价、不改变列宽来源。`GridTest` 覆盖基本映射、与旧公式等价、末行缺口、`offset` 与非法参数。

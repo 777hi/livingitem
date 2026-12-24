@@ -354,9 +354,9 @@
   自定义容量末行不满时，世界侧红石输出可能漏掉真实边界槽（如 40 槽、9 列木桶的第 40 格向右输出）。
   试玩 jar 与单测同名替身尚未隔离，真实 Storage + Core 组合未验收，不能以替身测试代替。
   108 槽从原先猜测的 9 列对齐到实际 12 列，已有布置的邻接会变，槽内物品不自动重排。
-  占列升级（储罐 / 电池）已按精妙 GUI 公式联动列宽；链接存储与 `isBeingUpgraded` 过渡态仍回落到启发式 ——
-  「无布局」尚无独立态（列宽是多数功能的除数，0 会炸），要禁猜得先设计未知态的消费口径。
-- 📝 **容器底层逻辑再设计**：按已知能力运行，身份、网格与世界部件、状态失效、执行时序分别验证。**P0/P1 已落地（2026-12-24）**：`DoubleChestSlotOwnershipTest` 用真实半箱存储（两半各自标记物 + `ChestBlock.getContainer`）证明原版合并序槽 `0..26` 属 RIGHT、`27..53` 属 LEFT；新增 `MultiblockShape`（`DoubleChestResolvers.Resolver.shape` / `DoubleChestPositions.shape` / `ContainerContext#getMultiblockShape`），活漏斗选面与信标光束起点改按槽位实际归属（不再把位置规范序 `[LEFT, RIGHT]` 当槽段序）；旧 `CrossContainerTransferFaceSelectionTest` 反序断言已翻转、守卫夹具改真实合并序。**P2 已落地（2026-12-24）**：新增 `BlockContainers` 统一方块装配（tick `resolveContextAt` / 菜单直接 BE / `CompoundContainer` / `MenuSlotOwners` 位置回落共用）；菜单持半箱 BE 也展开为合并上下文，`CompoundContainer` 核对反射两半与形状 / handler 槽空间，多方块缺 BE 或证据不一致返回 null（`ContainerIdentityConsistencyTest` 新增 2 例）。**P3 已落地（2026-12-24）**：新增 `Grid` 值类型（行列 / 格子 / 邻居 / 边界 / 末行缺口，`SlotInfoProvider#grid()`），领域层的裸行列计算（红石 / 流体 / 水车应力 / 耕地 / 植株 / 海绵 / 传送门 / 活塞 / 漏斗 / 酿造 / 熔炉 / 信标 / 铜网络 / 女仆灵魂板）全部迁入并复用网格；旧 `ContainerContext.resolveNeighbor` / `fillNeighbors` / `getNeighbors` 与 `SlotResolver.resolve(..., size, width)` 保留为薄委托，行为等价（`GridTest` 含末行缺口）。下一步 P4：逐查询引入未知布局（先盘清 `ContainerRuleConfig` 非正列数兜底与不能学习的容器，设计稿 §5 / §7）。
+  占列升级（储罐 / 电池）已按精妙 GUI 公式联动列宽；链接存储与 `isBeingUpgraded` 过渡态现落到 **布局未知**
+  （P4 已引入 `ContainerLayout.UNKNOWN` / 列 0 / 无网格；几何玩法暂停并保留状态，容器信息与命令给出未知提示与候选建议，不再按槽数猜）。
+- 📝 **容器底层逻辑再设计**：按已知能力运行，身份、网格与世界部件、状态失效、执行时序分别验证。**P0/P1 已落地（2026-12-24）**：`DoubleChestSlotOwnershipTest` 用真实半箱存储（两半各自标记物 + `ChestBlock.getContainer`）证明原版合并序槽 `0..26` 属 RIGHT、`27..53` 属 LEFT；新增 `MultiblockShape`（`DoubleChestResolvers.Resolver.shape` / `DoubleChestPositions.shape` / `ContainerContext#getMultiblockShape`），活漏斗选面与信标光束起点改按槽位实际归属（不再把位置规范序 `[LEFT, RIGHT]` 当槽段序）；旧 `CrossContainerTransferFaceSelectionTest` 反序断言已翻转、守卫夹具改真实合并序。**P2 已落地（2026-12-24）**：新增 `BlockContainers` 统一方块装配（tick `resolveContextAt` / 菜单直接 BE / `CompoundContainer` / `MenuSlotOwners` 位置回落共用）；菜单持半箱 BE 也展开为合并上下文，`CompoundContainer` 核对反射两半与形状 / handler 槽空间，多方块缺 BE 或证据不一致返回 null（`ContainerIdentityConsistencyTest` 新增 2 例）。**P3 已落地（2026-12-24）**：新增 `Grid` 值类型（行列 / 格子 / 邻居 / 边界 / 末行缺口，`SlotInfoProvider#grid()`），领域层的裸行列计算（红石 / 流体 / 水车应力 / 耕地 / 植株 / 海绵 / 传送门 / 活塞 / 漏斗 / 酿造 / 熔炉 / 信标 / 铜网络 / 女仆灵魂板）全部迁入并复用网格；旧 `ContainerContext.resolveNeighbor` / `fillNeighbors` / `getNeighbors` 与 `SlotResolver.resolve(..., size, width)` 保留为薄委托，行为等价（`GridTest` 含末行缺口）。**P4 已落地（2026-12-25）**：`ContainerLayout` 支持 `UNKNOWN`（列 0、`isKnown()` 判已知）；`ContainerLayoutResolver` 去掉按槽数启发式兜底，未命中规则 / 学习 / 家族 / 实例来源即未知（候选列数只留 `suggestedColumns` 供诊断）；`SlotInfoProvider#gridOrNull()` 取代 `grid()`；`ContainerRuleConfig` 加载拒绝非正列数规则（不再暗中转为猜测）。框架侧新增 `LivingItemFunction#requiresLayout()`（默认 `true`，11 个非几何功能与铜网络的非几何储能报名覆写 `false`），`ContainerLivingItemHandler` 的功能 tick 与容器级数据两个阶段统一按未知布局跳过依赖几何的功能（不 tick 即保留状态）；仅非 tick 路径（机械压送接收、漏斗快照贡献、信标喂锭、传送门交互 / 结构校验 / 同步包、流体同步）与数据自足方法保留专门守卫，领域 tick 不再各自重复判宽度。容器信息 tooltip 显示「生效布局：未知」+ `/livingitem container register`，`/livingitem container inspect` 与 debug 监控另附候选列数（仅诊断）；同步包在未知时不下发几何。测试：`UnknownLayoutBehaviorTest` + 各域未知用例，旧测试中依赖启发式的夹具改为 `TestKnownContext` 显式提供已知列数。下一步 P5（从确有残留的旁表收口失效通知）。
 - ⏳ **精妙存储升级转换后 `portal` / `redstone` 附件迁移实测** —— 流体分支已验证：原版箱升级转 SS 箱后 `fluid` 附件仍挂在条目上、倒水正常。`portal` / `redstone` 容器级附件是否随 BE 迁移尚未单独确认（条目清单在列，但分不清是迁移过来还是转换后重新积累）；需拿对应容器级活物品在升级转换后复测。
 
 3. ✅ **S5 已取消（`D-container-08`）** —— 「容器内物品被 tick」是**活潜影箱的专属逻辑**，
@@ -443,7 +443,7 @@
 3.4 🔮 **实体容器的列数校准入口没做**（2026-10-26 记）—— `/livingitem container register` 与
    `inspect` 都按**准心方块**解析，船 / 矿车 / 带箱驴骡无法校准。原版四类已有明确布局
    （`getInventoryColumns()` / 固定 9 列 / 5 列），**特殊第三方容器优先专门联动**，
-   不因界面有按钮就承诺支持。触发条件：出现「原版布局被模组改动、且启发式算错」的实体容器。
+   不因界面有按钮就承诺支持。触发条件：出现「原版布局被模组改动、且布局解析结果错误」的实体容器。
 
 3.5 ~~**旧清理绕过容器 lastSeen 生命周期，误删活跃条目 / 位置索引**~~
    ✅ **2026-11-06 我方根因修复完成（+14 回归，全量通过）** —— 旧 1200 次计数清理与
@@ -539,8 +539,8 @@
    `Slot.x/y`（fxntstorage 服务端一横排 / 客户端 12 列 + 竖向滚动）⇒ 学到的未必是玩家所见；
    ② 拿不到容器身份就学不了（NeoForge `SlotItemHandler` 的 `container` 是共享静态空容器）
    ⇒ fxntstorage 全部 + twilightforest 三件（MasonJar / DryingRack / ChiseledCanopyBookshelf）
-   落在启发式。要治得逐模组注册菜单解析器（约 10 行/模组）。
-   触发条件：真机出现「规则表没收录 + 启发式算错」的具体容器。口径见 [容器七问 §2](system-design/container-overview.md)。
+   为**布局未知**（P4 后不再按槽数猜：依赖几何的玩法暂停并提示，不静默用猜测值跑）。要治得逐模组注册菜单解析器（约 10 行/模组）或登记规则。
+   触发条件：真机需要这些容器恢复几何玩法的具体容器。口径见 [容器七问 §2](system-design/container-overview.md)。
 
 5.6 ⚠️ **真机台账稀疏**（2026-10-26 记）—— 新形态接入清单 11 条的验收多数只有**替身测试**，
    真机只覆盖了精妙背包一条线（方块 + 物品形态）。替身证明「我对第三方行为的**理解**被守住」，

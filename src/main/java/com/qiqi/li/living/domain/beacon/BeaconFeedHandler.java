@@ -97,7 +97,14 @@ public class BeaconFeedHandler implements InteractionHandler {
      * <p>⚠️ 不许在这里写死 9：108 槽铁箱子是 12 列，写死会让喂锭与 tick 分叉。</p>
      */
     static int[] columnSlotsFor(ContainerContext ctx, int slot) {
-        return BeaconFunction.resolveColumnSlots(slot, ctx.getSize(), ctx.getWidth());
+        int width = ctx.getWidth();
+        if (width <= 0) {
+            // 布局未知：列归属无法确定 ⇒ 所有列视为不存在（喂锭等级不成立，拒绝写入）
+            int[] none = new int[BeaconPyramid.COLUMNS];
+            java.util.Arrays.fill(none, -1);
+            return none;
+        }
+        return BeaconFunction.resolveColumnSlots(slot, ctx.getSize(), width);
     }
 
     /**

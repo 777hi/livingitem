@@ -188,12 +188,14 @@ class ItemFormContainerContextTest {
     }
 
     @Test
-    @DisplayName("getWidth：来源不知道（0）⇒ 回落启发式，不比现在更差")
-    void getWidth_fallsBackWhenUnknown() {
+    @DisplayName("getWidth：来源不知道（0）⇒ 布局未知，不按槽数猜")
+    void getWidth_unknownWhenSourceGivesNoColumns() {
         UUID uuid = UUID.randomUUID();
         ItemFormContainerContext ctx = new ItemFormContainerContext(handler, uuid, null, 0, null);
 
-        assertEquals(9, ctx.getWidth(), "9 槽 ⇒ 启发式 9，回落行为不变");
+        assertEquals(ContainerLayout.UNKNOWN, ctx.getLayout());
+        assertEquals(0, ctx.getWidth());
+        assertNull(ctx.gridOrNull());
     }
 
     @Test

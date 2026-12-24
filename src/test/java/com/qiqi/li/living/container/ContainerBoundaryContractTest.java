@@ -1,6 +1,7 @@
 package com.qiqi.li.living.container;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -199,15 +200,16 @@ class ContainerBoundaryContractTest {
         assertSame(ItemStack.EMPTY, handler.slots[0], "槽 0 不得被整库重定向占用");
     }
 
-    // ── I-C11：列数是除数，任何形态都不得答 0 / 负数 ──────────────────────────
+    // ── I-C11：几何量只在布局已知时是除数；未知不得冒充列数 ────────────────────
     //
     // 2026-10-24 崩服实录：带箱驴被自己的活 TNT 炸死 ⇒ dropEquipment() 摘箱 ⇒
     // 同一 tick 的红石阶段拿 getWidth()=0 当除数 ⇒ / by zero。
-    // ⇒ 不变量：**任何容器形态、任何时刻，getWidth() ≥ 1**。
+    // ⇒ 不变量：已知布局列数 ≥ 1；解析不出布局 = UNKNOWN（列 0，无网格），
+    //    几何消费点必须先判未知并暂停，不得拿 0 当除数。
 
     @Test
-    @DisplayName("I-C11：四种容器形态都答 ≥ 1 列（掉落物形态 = 1）")
-    void everyFormAnswersPositiveWidth() {
+    @DisplayName("I-C11：已知形态列数 ≥ 1；未知布局 getWidth=0 且无网格")
+    void knownFormsPositive_unknownIsExplicit() {
         // 掉落物：单槽容器。⭐ 它原来白嫖 SlotInfoProvider 的默认 9（2026-10-25 删默认时
         // 编译期抓出来）—— 9 对 1 槽是错答案，只是单槽让行列退化、碰巧没造成可见问题。
         ItemEntity dropped = mock(ItemEntity.class);
@@ -215,8 +217,13 @@ class ContainerBoundaryContractTest {
         assertEquals(1, new ItemEntityContainerContext(dropped, mock(ServerLevel.class)).getWidth(),
             "掉落物只有一个槽 ⇒ 1 列（与启发式对 1 槽的答案一致）");
 
-        // 方块容器：27 槽 ⇒ 9
-        assertEquals(9, ctx(new SlotIgnoringHandler(27)).getWidth());
+        // 未登记方块容器：布局未知（不再按 27 槽猜 9 列）
+        var unknownBlock = ctx(new SlotIgnoringHandler(27));
+        assertEquals(ContainerLayout.UNKNOWN, unknownBlock.getLayout());
+        assertEquals(0, unknownBlock.getWidth());
+        assertNull(unknownBlock.gridOrNull(), "未知布局不提供网格");
+        assertEquals(9, ContainerLayoutResolver.suggestedColumns(27), "候选建议仍可供诊断提示");
+        assertTrue(new ContainerLayout(9, ContainerLayout.Source.RULE).isKnown());
 
         // 物品形态：来源给权威列数就用它
         assertEquals(5, new ItemFormContainerContext(

@@ -1,5 +1,6 @@
 package com.qiqi.li.living.domain.water;
 
+import com.qiqi.li.testutil.TestKnownContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -176,14 +177,14 @@ class ContainerFluidDataTest {
     private SimpleContainerContext row(ItemStack... contents) {
         FakeHandler h = new FakeHandler(9);
         for (int i = 0; i < contents.length; i++) h.slots[i] = contents[i];
-        return new SimpleContainerContext(h);
+        return new TestKnownContext(h);
     }
 
     /** 3×3 网格：覆写实例列数，绕开启发式把 9 槽推断成 1×9 单行（跨行邻居才有意义）。 */
     private SimpleContainerContext grid3(ItemStack... contents) {
         FakeHandler h = new FakeHandler(9);
         for (int i = 0; i < contents.length; i++) h.slots[i] = contents[i];
-        return new SimpleContainerContext(h) {
+        return new TestKnownContext(h) {
             @Override public int getLiveColumns() { return 3; }
         };
     }
@@ -369,7 +370,7 @@ class ContainerFluidDataTest {
         // 27 格 ⇒ 宽度 9 ⇒ 3×9；源在 slot 0 ⇒ 右邻 slot 1、下邻 slot 9
         FakeHandler h = new FakeHandler(27);
         h.slots[0] = ItemStack.EMPTY;
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
 
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.WATER.getFluidType());
@@ -693,7 +694,7 @@ class ContainerFluidDataTest {
     void slowFluid_squeezeInstant() {
         registerSlowLava();
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.WATER.getFluidType());
         h.slots[0] = livingNonWater();   // 活物品压住源 ⇒ 源挤没
@@ -762,7 +763,7 @@ class ContainerFluidDataTest {
         // 计数没涨却被当成功 ⇒ flows.remove 删熔岩 ⇒ 该格变干 ⇒ 焚毁相位永远看不见它（实测卡 64）。
         registerProductionCadence();
         VanillaHandler h = new VanillaHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.LAVA.getFluidType());
         fluid.registerGeneratedSource(8, Fluids.WATER.getFluidType());
@@ -784,7 +785,7 @@ class ContainerFluidDataTest {
     void vanillaSlotLimit_growsToCapThenSpawns() {
         registerProductionCadence();
         VanillaHandler h = new VanillaHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.LAVA.getFluidType());
         fluid.registerGeneratedSource(8, Fluids.WATER.getFluidType());
@@ -821,7 +822,7 @@ class ContainerFluidDataTest {
         // 27 格（9×3）：岩浆源占 0 / 2（单行会把 slot 1 封死——源格不可穿越），
         // 水从下一行绕上来（13 → 10 → 1）⇒ slot 1 才成为「夹在两个岩浆源之间的流动水」
         FakeHandler h = new FakeHandler(27);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.LAVA.getFluidType());
         fluid.registerGeneratedSource(2, Fluids.LAVA.getFluidType());
@@ -845,7 +846,7 @@ class ContainerFluidDataTest {
     void arrivalTime_slowerFluidYields() {
         registerProductionCadence();
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         // 岩浆源 0、水源 8 ⇒ 中间格双方都够得着，按到达时间判给速度快的水
         fluid.registerGeneratedSource(0, Fluids.LAVA.getFluidType());
@@ -891,7 +892,7 @@ class ContainerFluidDataTest {
     void incinerate_fullStoneStack_spawnsLavaSource() {
         registerSlowLava();   // 岩浆 flowing(3, 10) + 焚毁/前沿反应
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.LAVA.getFluidType());
         h.slots[1] = new ItemStack(Items.STONE, 64);
@@ -908,7 +909,7 @@ class ContainerFluidDataTest {
     void incinerate_partialStoneStack_burns() {
         registerSlowLava();
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.LAVA.getFluidType());
         h.slots[1] = new ItemStack(Items.STONE, 16);
@@ -924,7 +925,7 @@ class ContainerFluidDataTest {
     void incinerate_fireResistant_survives() {
         registerSlowLava();
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.LAVA.getFluidType());
         // 下界合金锭 = 原版 fireResistant（DataComponents.FIRE_RESISTANT）物品
@@ -944,7 +945,7 @@ class ContainerFluidDataTest {
     void incinerate_fullStoneStackAtSource_consumesOnly() {
         registerSlowLava();
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.LAVA.getFluidType());
         h.slots[0] = new ItemStack(Items.STONE, 64);
@@ -961,7 +962,7 @@ class ContainerFluidDataTest {
     void lavaSource_incineratesBucket_notTransform() {
         registerSlowLava();
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.LAVA.getFluidType());
         h.slots[0] = new ItemStack(Items.BUCKET);
@@ -1038,7 +1039,7 @@ class ContainerFluidDataTest {
     void obsidianInLavaCell_burns() {
         registerSlowLava();
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.LAVA.getFluidType());
         h.slots[1] = new ItemStack(Items.OBSIDIAN);
@@ -1053,7 +1054,7 @@ class ContainerFluidDataTest {
     void obsidianLoop_endToEnd() {
         registerProductionCadence();   // 生产节拍 + 够远几何（同 ㉝）：岩浆守得住 slot 1
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.LAVA.getFluidType());
         fluid.registerGeneratedSource(8, Fluids.WATER.getFluidType());
@@ -1088,7 +1089,7 @@ class ContainerFluidDataTest {
     void pour_overwritesLavaSourceWithWater() {
         registerSlowLava();
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.LAVA.getFluidType());
         for (int t = 0; t < 40; t++) fluid.tick(ctx);          // 先让岩浆流开（30t/格）
@@ -1113,7 +1114,7 @@ class ContainerFluidDataTest {
     void pour_overwritesWaterSourceWithLava() {
         registerSlowLava();
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.WATER.getFluidType());
         for (int t = 0; t < 12; t++) fluid.tick(ctx);          // 先让水蔓延开（5t/格）
@@ -1149,7 +1150,7 @@ class ContainerFluidDataTest {
         // 水限maxLevel 4 ⇒ 水只能到 slot 4，slot 5/6 保持空白（基线水是瞬时且上限 7，一拍就铺满）
         FluidFlowBehaviors.register(Fluids.WATER.getFluidType(), FluidFlowBehavior.flowing(4, 0));
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.WATER.getFluidType());
         fluid.tick(ctx);
@@ -1182,7 +1183,7 @@ class ContainerFluidDataTest {
     void lavaPourIntoFlowingWaterCell_overwritesAndPetrifies() {
         registerSlowLava();
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.WATER.getFluidType());
         for (int t = 0; t < 6; t++) fluid.tick(ctx);    // 水流到 slot 6
@@ -1239,7 +1240,7 @@ class ContainerFluidDataTest {
             }
         });
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.WATER.getFluidType());
         fluid.registerGeneratedSource(2, Fluids.WATER.getFluidType());
@@ -1275,7 +1276,7 @@ class ContainerFluidDataTest {
             }
         });
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.WATER.getFluidType());
         fluid.registerGeneratedSource(2, Fluids.WATER.getFluidType());
@@ -1313,7 +1314,7 @@ class ContainerFluidDataTest {
     @DisplayName("㊻ 分叉定序①：直行优先（源 8、物品 17 ⇒ 沿来水方向继续向下到 26，而非 slot 更小的 16）")
     void pushItems_prefersStraightBranch() {
         FakeHandler h = new FakeHandler(27);   // 9×3
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(8, Fluids.WATER.getFluidType());   // 第一行最右
         for (int t = 0; t < 5; t++) fluid.tick(ctx);   // 瞬时水：铺满
@@ -1344,7 +1345,7 @@ class ContainerFluidDataTest {
      */
     private static int branchPushOutcome(boolean obscureLeftBranchFirst) {
         FakeHandler h = new FakeHandler(27);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(8, Fluids.WATER.getFluidType());
 
@@ -1470,7 +1471,7 @@ class ContainerFluidDataTest {
     @DisplayName("53 力场③：直角弯——主分量撞活物品，次分量兜底（原版斜向擦过障碍）")
     void pushItems_takesSecondaryComponentAroundCorner() {
         FakeHandler h = new FakeHandler(27);   // 9×3
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         h.slots[2] = livingNonWater();         // 挡住 slot 1 的直行方向（右）
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.WATER.getFluidType());
@@ -1495,7 +1496,7 @@ class ContainerFluidDataTest {
     void pushItems_ignoresSlotAdmission() {
         FakeHandler h = new FakeHandler(9);
         h.rejectSlots.add(4);   // 4 号槽「只出不进」：isItemValid 恒 false
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.WATER.getFluidType());
         fluid.tick(ctx);        // 瞬时水：0..7
@@ -1531,7 +1532,7 @@ class ContainerFluidDataTest {
         // 源 0、2 + 夹缝 1 先晋升出第三个源
         var fluid = new ContainerFluidData();
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         fluid.registerGeneratedSource(0, Fluids.WATER.getFluidType());
         fluid.registerGeneratedSource(2, Fluids.WATER.getFluidType());
         fluid.tick(ctx);
@@ -1579,7 +1580,7 @@ class ContainerFluidDataTest {
     void trioSource_regeneratesAfterScoop() {
         registerProductionWaterBehavior();
         FakeHandler h = new FakeHandler(9);
-        var ctx = new SimpleContainerContext(h);
+        var ctx = new TestKnownContext(h);
         var fluid = new ContainerFluidData();
         fluid.registerGeneratedSource(0, Fluids.WATER.getFluidType());
         fluid.registerGeneratedSource(1, Fluids.WATER.getFluidType());

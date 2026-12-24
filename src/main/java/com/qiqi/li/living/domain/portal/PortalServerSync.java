@@ -67,7 +67,7 @@ public final class PortalServerSync implements ContainerTickHook {
                                                    ServerPlayer player) {
         Map<Integer, Integer> mapping = new HashMap<>();
         String key = ctx.getCacheKey();
-        if (key == null) return null;
+        if (key == null || ctx.getWidth() <= 0) return null;
         var menu = player.containerMenu;
         for (int i = 0; i < menu.slots.size(); i++) {
             Slot slot = menu.slots.get(i);

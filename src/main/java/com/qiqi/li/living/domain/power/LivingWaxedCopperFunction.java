@@ -45,6 +45,9 @@ import com.qiqi.li.logging.ModLog;
  */
 public class LivingWaxedCopperFunction implements LivingItemFunction, HasContainerData, HasDirection {
 
+    // 非几何部分（对外储能能力报名）仍需运行；几何计算在 tickContainerData 内按未知宽度跳过。
+    @Override public boolean requiresLayout() { return false; }
+
     public static final String ID = "living_waxed_copper";
 
 
@@ -98,6 +101,7 @@ public class LivingWaxedCopperFunction implements LivingItemFunction, HasContain
         // 对外能量能力的存在性边沿（§3.6 对外接口，2026-10-31）：只有容器里真有活铜灯
         // 才对外报储能 —— 线缆按「能力非 null」判邻居是不是储能。放在所有早退之前：
         // 纯电池容器（无发电机 ⇒ sensor/active 都会早退）也必须能报名。
+        // 对外储能能力报名不依赖布局，未知布局时仍须执行（线缆按「能力非 null」判储能）
         ContainerEnergyStorage.announcePresence(ctx, powerData,
             ContainerEnergyStorage.hasLivingBulb(entries));
 
@@ -115,7 +119,12 @@ public class LivingWaxedCopperFunction implements LivingItemFunction, HasContain
 
         int size = ctx.getSize();
         int containerWidth = ctx.getWidth();
-        if (containerWidth <= 0) containerWidth = 9; // fallback
+        if (containerWidth <= 0) {
+            // 布局未知：只保留上面的能力报名，铜网络几何计算暂停（收尾推进 EMA 衰减）
+            powerData.updateOxidationEma(baseReByOx);
+            powerData.endTick();
+            return;
+        }
         // 相位时间轴（2026-09-11 第三轮修复：坐标系换轴）——优先世界 game time：
         // 跨会话连续（存档持久化，重进继续递增），振荡器物理相位本就由世界 tick
         // 驱动（中继器每 game tick 递减），φ = lastRisingTick mod P 锚在此轴上

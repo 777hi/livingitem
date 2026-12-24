@@ -1,5 +1,6 @@
 package com.qiqi.li.living.domain.water;
 
+import com.qiqi.li.testutil.TestKnownContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -103,7 +104,7 @@ class ContainerFluidIntegrationTest {
     void processContext_drivesWaterFlow() {
         ItemStack[] slots = new ItemStack[9];
         Level level = mockServerLevel();
-        var ctx = new SimpleContainerContext(new FakeHandler(slots), level);
+        var ctx = new TestKnownContext(new FakeHandler(slots), level);
 
         // 桶源退役（2026-10-03）：源由倒水/落盘而来，预置派生源验证端到端 BFS
         ContainerFluidData.getOrCreate(ctx)
@@ -124,7 +125,7 @@ class ContainerFluidIntegrationTest {
         BlockEntity be = org.mockito.Mockito.mock(BlockEntity.class);
         org.mockito.Mockito.when(be.getBlockPos()).thenReturn(BlockPos.ZERO);
 
-        var ctx = new SimpleContainerContext(new FakeHandler(new ItemStack[9]),
+        var ctx = new TestKnownContext(new FakeHandler(new ItemStack[9]),
             java.util.List.of(BlockPos.ZERO), java.util.List.of(be));
         ContainerFluidData.getOrCreate(ctx)
             .registerGeneratedSource(0, Fluids.WATER.getFluidType());

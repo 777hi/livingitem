@@ -85,7 +85,7 @@ public class LivingSpongeFunction implements LivingItemFunction {
 
         int size = container.getSize();
         int width = container.getWidth();
-        if (size <= 0 || width <= 0) return;
+        if (size <= 0 || width <= 0) return;   // 空容器 / 布局未知：本拍不吸，保留已存状态
         Grid grid = Grid.of(size, width);
 
         for (SlotEntry entry : entries) {

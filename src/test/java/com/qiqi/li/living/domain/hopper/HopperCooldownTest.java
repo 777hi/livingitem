@@ -68,6 +68,26 @@ class HopperCooldownTest {
     }
 
     @Test
+    @DisplayName("布局未知：框架门控跳过几何功能，不搬物品、不推进冷却（保留配置与状态）")
+    void unknownLayout_skipsWithoutMovingOrCooldown() {
+        var handler = new net.neoforged.neoforge.items.ItemStackHandler(27);
+        handler.setStackInSlot(HOPPER, livingHopper());
+        handler.setStackInSlot(SOURCE, new ItemStack(Items.DIRT));
+        var unknownCtx = new com.qiqi.li.living.container.SimpleContainerContext(handler, mockLevel());
+        try {
+            com.qiqi.li.living.container.ContainerLivingItemHandler.processContext(unknownCtx, mockLevel());
+
+            assertEquals(com.qiqi.li.living.container.ContainerLayout.UNKNOWN, unknownCtx.getLayout());
+            var hr = ContainerRuntimeCache.get(unknownCtx, HOPPER).get(HopperSegment.INSTANCE);
+            assertEquals(0, hr != null ? hr.cooldown() : 0, "跳过时不应推进冷却");
+            assertEquals(1, unknownCtx.getItem(SOURCE).getCount(), "源物品原地不动");
+            assertTrue(unknownCtx.getItem(TARGET).isEmpty(), "目标槽不得被写入");
+        } finally {
+            ContainerRuntimeCache.removeContainer(unknownCtx.getContainerKey());
+        }
+    }
+
+    @Test
     @DisplayName("失败也设冷却：源是不可作货物的活物品被拒后，冷却 > 0")
     void rejectedSource_setsCooldown() {
         ctx = new FakeContainerContext(27, 9);

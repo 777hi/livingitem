@@ -24,7 +24,7 @@ import net.minecraft.resources.ResourceLocation;
  * <p>玩家打开容器 GUI 时，服务端从那个菜单的<b>容器槽坐标</b>读出真实行列
  * （见 {@code ContainerLayoutLearner}），按 {@code (容器 id, 槽数)} 存到这里。
  * {@code SimpleContainerContext#getWidth()} 在规则表（Tier 1）落空后查它，
- * 排在原版家族（Tier 2）与加权启发式（Tier 3）之前。</p>
+ * 排在原版家族（Tier 2）之前；全不命中 ⇒ 布局未知（不猜）。</p>
  *
  * <h3>为什么单独一个文件，不和规则表合</h3>
  * <ul>

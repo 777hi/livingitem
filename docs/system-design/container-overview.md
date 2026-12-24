@@ -45,7 +45,7 @@
 | # | 问题 | 收敛成什么（唯一入口） | 状态 | 正文 |
 |---|---|---|---|---|
 | 1 | **谁是容器** | `I-C1` 能力面 + 四类宿主 + 键形 `ContainerKeys`；实体侧白名单 `EntityContainers` | ✅ 生效 | 契约 I-C1 · infra §5 |
-| 2 | **容器是什么形状** | `ContainerLayoutResolver` 统一链（实例→方块规则→学习→内建→启发式）+ `I-C10`/`I-C11` | ✅ 生效（收编暂停） | infra §6.2 |
+| 2 | **容器是什么形状** | `ContainerLayoutResolver` 统一链（实例→方块规则→学习→内建；未命中 = 布局未知 `UNKNOWN`，不猜）+ `Grid` / `MultiblockShape` + `I-C10`/`I-C11` | ✅ 生效 | infra §6.2 |
 | 3 | **谁在看这个容器** | `ContainerViewers.of(players, cacheKey, positions)` | ✅ 生效 | 契约 I-C5 · `D-container-14` |
 | 4 | **容器在世界里哪** | `ContainerAnchor`（参考物，不是坐标）+ 四个 `SERVER` 开关 | ✅ 生效 | [container-anchor-design.md](../archive/container-anchor-design.md) · `D-container-15/16` |
 | 5 | **怎么读写它的槽** | `I-C3` 写回≠插入 · `I-C4` 模拟同源 · `I-C7` 写后校验 | ✅ 生效 | 契约 I-C3/4/7 |
@@ -131,11 +131,13 @@
 **结论**：所有形态走**同一个选择器** `ContainerLayoutResolver`：
 
 ```
-实例来源（活对象现算）→ 方块规则表 → 方块学习值 → 内建约定 → 启发式
+实例来源（活对象现算）→ 方块规则表 → 方块学习值 → 内建约定
+                                                      └─ 全不命中 ⇒ UNKNOWN（不猜）
 ```
 
-对外只暴露 `size` / `columns`，逻辑槽与物理槽靠 `toPhysicalSlot`/`toLogicalSlot`
-一对互逆映射转换（`I-C10`）；列数必须 ≥ 1、空容器必须跳过（`I-C11`）。
+对外暴露 `size` / `columns` 与 `gridOrNull()`：已知布局列数 ≥ 1；未知布局 `columns = 0`、无网格，
+框架按 `LivingItemFunction#requiresLayout()` 统一跳过依赖几何的功能（不 tick 即保留状态，I-C11）。
+按槽数推得的候选列数 `suggestedColumns(size)` 只用于诊断提示，不参与行为。逻辑槽与物理槽靠 `toPhysicalSlot`/`toLogicalSlot` 一对互逆映射转换（`I-C10`）。
 
 **为什么收编（把 7 种答案来源合成一条链）却停了**：触发它的真问题（精妙背包 30 存储槽被猜成
 10 列，真值 5）已由 `D-container-17`「放置态也由联动来源给权威值」修掉；剩下的是
@@ -154,7 +156,7 @@
 **自动学（Tier 1.5）的两条硬局限**（机制性，非调参可绕）：
 ① `Slot.x/y` 客户端 Screen 可以随便重排（fxntstorage 服务端一横排、客户端 12 列）；
 ② 拿不到容器身份就学不了（NeoForge `SlotItemHandler` 把 `container` 设成共享静态空容器）。
-⇒ 这类模组只能注册菜单解析器（逐模组约 10 行），或继续靠规则/启发式。
+⇒ 这类模组只能注册菜单解析器（逐模组约 10 行），或登记规则 / 开箱学习；未确认前为布局未知，几何玩法暂停（不猜）。
 
 **指针**：infra §6 / §6.2 · [archive/container-layout-resolution.md](../archive/container-layout-resolution.md) §10.6
 
@@ -277,7 +279,7 @@ TNT / 水车 / 工具武器 / 信标 / 地狱门各由一个 `SERVER` 型开关�
 |---|---|---|
 | 1 | `ContainerFluidData` 当数据组件值违反 NeoForge 约定 | 3.3 |
 | 2 | 实体容器列数**校准入口**没做（`register`/`inspect` 只认准心方块） | 3.4 |
-| 3 | 自动学两条硬局限：fxntstorage 全部 + twilightforest 三件落在启发式 | 5.5 |
+| 3 | 自动学两条硬局限：fxntstorage 全部 + twilightforest 三件为布局未知（不再猜列数） | 5.5 |
 | 4 | 同键多布局（槽位会变的容器），用户点名「慢慢讨论」 | 5.1 |
 | 5 | 池端点（AE2 ME / RS 网络），**不做**池宿主（`D-container-07`/`I-C8`） | 5 |
 | 6 | 真机台账稀疏：11 条接入清单多数靠替身测试 | 5.6 |
@@ -296,7 +298,7 @@ TNT / 水车 / 工具武器 / 信标 / 地狱门各由一个 `SERVER` 型开关�
 ## §10 暂停线复盘（S1b / S2）
 
 **为什么停**：S1b（Tier 2 原版表并入规则表）查证时翻车 —— Tier 2 是 `instanceof` 判据，
-**对第三方继承原版 BE 的子类也生效**，删表会让这类子类静默掉到启发式。用户在「家族兜底保留
+**对第三方继承原版 BE 的子类也生效**，删表会让这类子类静默掉到布局未知（P4 前是启发式）。用户在「家族兜底保留
 vs 全进规则表」的分叉上直接说「原点」，收编重构不做。
 
 **复盘结论**：这次重构的本质是**一个组织性气味驱动的重构，不是一个还活着的问题驱动的修复** ——

@@ -5,7 +5,12 @@ import com.qiqi.li.living.transfer.ContainerCompatibilityConfig;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
 
-/** 共同布局选择顺序：实例来源、方块规则、方块学习、内建约定、启发式。 */
+/**
+ * 共同布局选择顺序：实例来源 → 方块规则 → 方块学习 → 内建约定。
+ *
+ * <p>都不命中 ⇒ {@link ContainerLayout#UNKNOWN}（布局未知，不按槽数猜）。
+ * 玩家可开箱学习，或用 {@code /livingitem container register} 登记规则。</p>
+ */
 public final class ContainerLayoutResolver {
     private ContainerLayoutResolver() {}
 
@@ -37,11 +42,23 @@ public final class ContainerLayoutResolver {
 
         ContainerLayout builtIn = BuiltInContainerLayouts.find(ctx);
         if (builtIn != null) return builtIn;
-        return result(ContainerCompatibilityConfig.resolveColumns(size), ContainerLayout.Source.HEURISTIC, previous);
+        return result(0, ContainerLayout.Source.UNKNOWN, previous);
+    }
+
+    /**
+     * 仅诊断建议：按槽数给出的候选列数。供容器信息 / 命令提示玩家该填多少；
+     * 不得作为生效布局或几何计算依据。
+     */
+    public static int suggestedColumns(int size) {
+        return ContainerCompatibilityConfig.resolveColumns(size);
     }
 
     private static ContainerLayout result(int columns, ContainerLayout.Source source,
                                           @Nullable ContainerLayout previous) {
+        if (columns == 0) {
+            return previous != null && previous.columns() == 0 && previous.source() == source
+                ? previous : ContainerLayout.UNKNOWN;
+        }
         if (previous != null && previous.columns() == columns && previous.source() == source) return previous;
         return new ContainerLayout(columns, source);
     }

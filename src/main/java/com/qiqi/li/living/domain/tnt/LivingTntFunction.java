@@ -28,6 +28,9 @@ import com.qiqi.li.living.runtime.RuntimeSegments;
  */
 public class LivingTntFunction implements LivingItemFunction {
 
+    // 不依赖容器网格：布局未知时照常运行。
+    @Override public boolean requiresLayout() { return false; }
+
     public static final String ID = "living_tnt";
 
     @Override

@@ -1,5 +1,6 @@
 package com.qiqi.li.living.domain.water;
 
+import com.qiqi.li.testutil.TestKnownContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -154,7 +155,7 @@ class ContainerFluidConservationTest {
         LimitedHandler h = drawerIntoBoxes();
         // ⚠️ 物品必须在「流动格」：pushFluidItems 对源格直接 continue（源格只接受显式投放）
         h.slots[7] = new ItemStack(Items.REDSTONE, 500);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         waterFrom(0).tick(ctx);
 
@@ -170,7 +171,7 @@ class ContainerFluidConservationTest {
         h.limits[8] = 16;                                  // 小槽容器
         h.slots[7] = new ItemStack(Items.REDSTONE, 500);
         h.slots[8] = new ItemStack(Items.REDSTONE, 10);    // 实际还能进 6
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         waterFrom(0).tick(ctx);
 
@@ -185,7 +186,7 @@ class ContainerFluidConservationTest {
         LimitedHandler h = drawerIntoBoxes();
         h.slots[7] = new ItemStack(Items.REDSTONE, 500);
         h.slots[8] = new ItemStack(Items.REDSTONE, 64);    // 恰好满
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         waterFrom(0).tick(ctx);
 
@@ -200,7 +201,7 @@ class ContainerFluidConservationTest {
         LimitedHandler h = drawerIntoBoxes();
         h.slots[7] = new ItemStack(Items.REDSTONE, 500);
         h.slots[8] = new ItemStack(Items.GOLD_INGOT, 3);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         waterFrom(0).tick(ctx);
 
@@ -217,7 +218,7 @@ class ContainerFluidConservationTest {
         SourceWriteIgnoringHandler h = new SourceWriteIgnoringHandler(drawerLimits(), 7);
         h.slots[7] = new ItemStack(Items.REDSTONE, 500);
         h.slots[8] = new ItemStack(Items.REDSTONE, 10);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         waterFrom(0).tick(ctx);
 
@@ -231,7 +232,7 @@ class ContainerFluidConservationTest {
     void sourceWriteFails_emptyTarget_isFullyReverted() {
         SourceWriteIgnoringHandler h = new SourceWriteIgnoringHandler(drawerLimits(), 7);
         h.slots[7] = new ItemStack(Items.REDSTONE, 500);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         waterFrom(0).tick(ctx);
 

@@ -1,5 +1,6 @@
 package com.qiqi.li.living.domain.piston;
 
+import com.qiqi.li.testutil.TestKnownContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -169,7 +170,7 @@ class LivingPistonIntegrationTest {
         handler = new FakeHandler();
         handler.slots[PISTON] = livingPiston(sticky);
         handler.slots[CARGO] = new ItemStack(Items.DIRT, 7);
-        ctx = new SimpleContainerContext(handler, level);
+        ctx = new TestKnownContext(handler, level);
     }
 
     /** 替换 sensor resolver：信号由本测试的静态 field 控制。@AfterEach 恢复生产 resolver。 */
@@ -334,7 +335,7 @@ class LivingPistonIntegrationTest {
         handler.slots[2] = new ItemStack(Items.DIRT, 7);
         handler.slots[5] = livingPiston(true);
         handler.slots[6] = new ItemStack(Items.IRON_INGOT, 3);
-        ctx = new SimpleContainerContext(handler, level);
+        ctx = new TestKnownContext(handler, level);
 
         ticks(2);
 
@@ -366,7 +367,7 @@ class LivingPistonIntegrationTest {
         handler.slots[4] = livingPiston(false);
         handler.slots[5] = new ItemStack(Items.DIAMOND, 7);      // N=1 的末端货
         handler.slots[6] = livingHopper(3, Pos2D.LEFT, Pos2D.RIGHT); // N+1 接收者
-        ctx = new SimpleContainerContext(handler, level);
+        ctx = new TestKnownContext(handler, level);
 
         ticks(2);
 
@@ -391,7 +392,7 @@ class LivingPistonIntegrationTest {
         LivingItemManager.setLiving(handler.slots[5], true);
         ItemStack scanned = handler.slots[5];
         handler.slots[6] = livingHopper(3, Pos2D.LEFT, Pos2D.RIGHT);
-        ctx = new SimpleContainerContext(handler, level);
+        ctx = new TestKnownContext(handler, level);
         RuntimeSegments marker = RuntimeSegments.EMPTY.with(CARGO_MARKER, 42);
         ContainerRuntimeCache.update(ctx, 5, marker);
 
@@ -419,7 +420,7 @@ class LivingPistonIntegrationTest {
         handler.slots[5] = new ItemStack(Items.DIAMOND, 3);
         handler.slots[6] = livingHopper(3, Pos2D.LEFT, Pos2D.RIGHT);
         handler.slots[7] = new ItemStack(Items.STONE, 64);
-        ctx = new SimpleContainerContext(handler, level);
+        ctx = new TestKnownContext(handler, level);
 
         ticks(2);
         assertFalse(runtimeAt(4).extended());
@@ -444,7 +445,7 @@ class LivingPistonIntegrationTest {
         handler.slots[4] = new ItemStack(Items.DIRT, 9);          // 后方货（N=2 第一节）
         handler.slots[5] = new ItemStack(Items.DIAMOND, 2);       // 原末端（N=2 第二节）
         handler.slots[6] = livingHopper(3, Pos2D.LEFT, Pos2D.RIGHT);
-        ctx = new SimpleContainerContext(handler, level);
+        ctx = new TestKnownContext(handler, level);
 
         ticks(2);
 
@@ -465,7 +466,7 @@ class LivingPistonIntegrationTest {
         handler.slots[5] = new ItemStack(Items.DIAMOND, 3);
         handler.slots[6] = livingHopper(3, Pos2D.LEFT, Pos2D.RIGHT);
         handler.slots[7] = routeEnderChest(2);
-        ctx = new SimpleContainerContext(handler, level);
+        ctx = new TestKnownContext(handler, level);
 
         ticks(2);
 

@@ -1,5 +1,6 @@
 package com.qiqi.li.living.domain.redstone;
 
+import com.qiqi.li.testutil.TestKnownContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -93,7 +94,7 @@ class ContainerRedstoneIntegrationTest {
         ItemStack[] slots = new ItemStack[9];
         slots[0] = living(Items.TNT);
         Level level = mockServerLevel();
-        var ctx = new SimpleContainerContext(new FakeHandler(slots), level);
+        var ctx = new TestKnownContext(new FakeHandler(slots), level);
 
         assertNull(ctx.peekContainerData(ContainerRedstoneData.KEY), "前置：尚无红石账本");
 
@@ -121,7 +122,7 @@ class ContainerRedstoneIntegrationTest {
         ItemStack[] slots = new ItemStack[9];
         slots[0] = living(Items.FURNACE);
         Level level = mockServerLevel();
-        var ctx = new SimpleContainerContext(new FakeHandler(slots), level);
+        var ctx = new TestKnownContext(new FakeHandler(slots), level);
 
         ContainerLivingItemHandler.processContext(ctx, level);
 
@@ -140,7 +141,7 @@ class ContainerRedstoneIntegrationTest {
     void residualLedger_stillZeroedByGuard() {
         ItemStack[] slots = new ItemStack[9];
         Level level = mockServerLevel();
-        var ctx = new SimpleContainerContext(new FakeHandler(slots), level);
+        var ctx = new TestKnownContext(new FakeHandler(slots), level);
 
         var rd = ctx.getOrCreateContainerData(ContainerRedstoneData.KEY);
         assertFalse(rd.everCalculatedForTest(), "前置：本会话尚未 calculate 过");

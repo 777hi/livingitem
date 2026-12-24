@@ -33,6 +33,9 @@ import com.qiqi.li.living.container.TickContext;
  */
 public class LivingChestFunction implements LivingItemFunction {
 
+    // 不依赖容器网格：布局未知时照常运行。
+    @Override public boolean requiresLayout() { return false; }
+
     public static final String ID = "living_chest";
     public static final int CHEST_SLOTS = 27;
     public static final int MAX_STORAGE_BYTES = 16384;

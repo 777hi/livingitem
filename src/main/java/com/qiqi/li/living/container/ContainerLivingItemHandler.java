@@ -1018,9 +1018,11 @@ public class ContainerLivingItemHandler {
         // 准入是按物品判的（有一个功能支持就建上下文），但同一物品可能挂着多个功能 ——
         // 没声明支持的那些在这里被挡住，否则「声明了才准入」就成了空话。
         boolean droppedItem = context instanceof ItemEntityContainerContext;
+        boolean layoutUnknown = context.getWidth() <= 0;
         for (var entry : grouped.entrySet()) {
             if (tick.isRuntimeCacheInvalidated()) return;
             if (droppedItem && !entry.getKey().supportsDroppedItem()) continue;
+            if (layoutUnknown && entry.getKey().requiresLayout()) continue;
 
             // ⭐ 执行前重验：扫描阶段拿到的「槽 → 物品」映射可能被前序功能改旧。
             // 整栈位移过的槽本拍跳过；同槽部分传输则重读当前对象，保留该槽 runtime。
@@ -1107,6 +1109,7 @@ public class ContainerLivingItemHandler {
             Map<LivingItemFunction, List<LivingItemFunction.SlotEntry>> grouped,
             ContainerContext context, TickContext tick) {
         List<Map.Entry<LivingItemFunction, List<LivingItemFunction.SlotEntry>>> hcdEntries = new ArrayList<>();
+        boolean layoutUnknown = context.getWidth() <= 0;
         for (var entry : grouped.entrySet()) {
             if (entry.getKey() instanceof HasContainerData) {
                 hcdEntries.add(entry);
@@ -1116,6 +1119,7 @@ public class ContainerLivingItemHandler {
 
         for (var entry : hcdEntries) {
             if (tick.isRuntimeCacheInvalidated()) return;
+            if (layoutUnknown && entry.getKey().requiresLayout()) continue;
             List<LivingItemFunction.SlotEntry> scanned = entry.getValue();
             List<LivingItemFunction.SlotEntry> current = refreshEntries(
                 entry.getKey(), scanned, context, tick);

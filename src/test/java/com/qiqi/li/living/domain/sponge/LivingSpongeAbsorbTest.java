@@ -1,5 +1,6 @@
 package com.qiqi.li.living.domain.sponge;
 
+import com.qiqi.li.testutil.TestKnownContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -85,7 +86,7 @@ class LivingSpongeAbsorbTest {
             Level level = org.mockito.Mockito.mock(Level.class);
             org.mockito.Mockito.when(level.isClientSide()).thenReturn(false);
             org.mockito.Mockito.when(level.getGameTime()).thenReturn(gameTime);
-            SimpleContainerContext ctx = new SimpleContainerContext(handler, level);
+            SimpleContainerContext ctx = new TestKnownContext(handler, level);
             return new Scene(handler, ctx, ContainerFluidData.getOrCreate(ctx));
         }
 

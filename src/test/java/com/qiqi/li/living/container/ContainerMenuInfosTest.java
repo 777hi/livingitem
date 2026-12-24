@@ -211,12 +211,12 @@ class ContainerMenuInfosTest {
 
     @Test void resizedEnderChest_doesNotAssumeVanillaCapacity() {
         var ctx = new EnderChestContainerContext(new ItemStackHandler(30), player, level);
-        assertEquals(new ContainerLayout(10, ContainerLayout.Source.HEURISTIC), ctx.getLayout());
+        assertEquals(ContainerLayout.UNKNOWN, ctx.getLayout(), "非原版容量的末影箱不猜列数");
     }
 
-    @Test void heuristicAndItemFormSources_remainDistinct() {
+    @Test void unknownLayoutAndItemFormSources_remainDistinct() {
         var ctx = new SimpleContainerContext(new ItemStackHandler(30));
-        assertEquals(new ContainerLayout(10, ContainerLayout.Source.HEURISTIC), ctx.getLayout());
+        assertEquals(ContainerLayout.UNKNOWN, ctx.getLayout(), "无任何已确认来源 ⇒ 布局未知");
         var itemCtx = new ItemFormContainerContext(new ItemStackHandler(30), java.util.UUID.randomUUID(), null, 5, null);
         assertEquals(new ContainerLayout(5, ContainerLayout.Source.LIVE), itemCtx.getLayout());
         assertEquals(5, itemCtx.getWidth());

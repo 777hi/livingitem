@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import static org.mockito.Mockito.mock;
@@ -234,89 +235,61 @@ class SimpleContainerContextTest {
         }
 
         @Test
-        @DisplayName("Tier 0：来源不认这个 BE ⇒ 照旧走规则表 / 启发式")
-        void sourceDoesNotClaimBe_fallsThroughToHeuristic() {
+        @DisplayName("Tier 0：来源不认这个 BE ⇒ 布局未知（不再猜）")
+        void sourceDoesNotClaimBe_fallsThroughToUnknown() {
             ItemFormContainers.register(new SophisticatedBackpackSource());
             try {
                 BlockEntity foreign = mock(BlockEntity.class);
                 var ctx = new SimpleContainerContext(new FakeHandler(30), List.of(BlockPos.ZERO), List.of(foreign));
 
-                assertEquals(10, ctx.getWidth(),
-                    "来源不认领时应原样回落启发式（30→10），不能被 Tier 0 挡住");
+                assertEquals(ContainerLayout.UNKNOWN, ctx.getLayout());
+                assertEquals(0, ctx.getWidth(), "来源不认领且无规则 / 学习 / 家族 ⇒ 未知，不猜 10 列");
+                assertEquals(10, ContainerLayoutResolver.suggestedColumns(30));
             } finally {
                 ItemFormContainers.clearForTest();
             }
         }
 
         @Test
-        @DisplayName("无 BE / 无 inventory：按加权启发式回退")
-        void noBe_noInventory_usesWeightedHeuristic() {
-            assertWidth(27, 9);  // 27%9=0
-            assertWidth(36, 9);  // 36%9=0, 9 优先于 12
-            assertWidth(40, 10); // 40%10=0, 10 优先于 8
-            assertWidth(54, 9);  // 54%9=0
-            assertWidth(81, 9);  // 81%9=0
-            assertWidth(96, 12); // 96%12=0, 12 优先于 8
-            assertWidth(108, 9); // 108%9=0, 9 优先于 12
-            assertWidth(120, 10); // 120%10=0, 10 优先于 12
+        @DisplayName("无 BE / 无 inventory：布局未知；候选列数仅供诊断建议")
+        void noBe_noInventory_isUnknownWithSuggestion() {
+            for (int size : new int[] {27, 36, 40, 54, 81, 96, 108, 120}) {
+                var ctx = new SimpleContainerContext(new FakeHandler(size));
+                assertEquals(ContainerLayout.UNKNOWN, ctx.getLayout(), size + " 槽无来源 ⇒ 未知");
+                assertEquals(0, ctx.getWidth());
+                assertNull(ctx.gridOrNull());
+            }
+            // 旧启发式候选仍保留为诊断建议（不参与行为）
+            assertEquals(9, ContainerLayoutResolver.suggestedColumns(27));
+            assertEquals(10, ContainerLayoutResolver.suggestedColumns(40));
+            assertEquals(12, ContainerLayoutResolver.suggestedColumns(96));
+            assertEquals(2, ContainerLayoutResolver.suggestedColumns(2));
+            assertEquals(1, ContainerLayoutResolver.suggestedColumns(17));
         }
 
         @Test
         @DisplayName("未注册类型不借用「同 namespace 共享词」的规则（规则只按精确 id 匹配）")
         void unregisteredType_doesNotBorrowRuleFromSiblingId() {
-            // 注册一条 minecraft:chest 27 格 3 列的临时规则 —— 这样「借用」与「启发式」
-            // 的结果可区分。原实现有一层 namespace + 分词模糊匹配，会拿 "chest" 这个词命中它。
             net.minecraft.resources.ResourceLocation chestId =
                 net.minecraft.resources.ResourceLocation.withDefaultNamespace("chest");
             com.qiqi.li.living.transfer.ContainerCompatibilityConfig.register(chestId,
                 com.qiqi.li.living.transfer.ContainerCompatibilityConfig.ContainerRule.builder()
                     .containerSize(27).columns(3).description("test override").build());
             try {
-                // minecraft:ender_chest 没有精确规则，但它的 path 与 chest 共享 "chest" 词
                 net.minecraft.world.level.block.entity.BlockEntity enderChest =
                     mock(net.minecraft.world.level.block.entity.BlockEntity.class);
-                // doReturn 而非 when().thenReturn()：getType() 返回 BlockEntityType<?>，
-                // 带泛型的 thenReturn 会因 EnderChestBlockEntity 推断失败
                 org.mockito.Mockito.doReturn(net.minecraft.world.level.block.entity.BlockEntityType.ENDER_CHEST)
                     .when(enderChest).getType();
 
                 var ctx = new SimpleContainerContext(
                     new FakeHandler(27), List.of(BlockPos.ZERO), List.of(enderChest));
 
-                assertEquals(9, ctx.getWidth(),
-                    "未注册类型应走启发式（27→9），不能借用 minecraft:chest 的 3 列 —— "
-                        + "模糊匹配已按 D-container-09 删除");
+                assertEquals(ContainerLayout.UNKNOWN, ctx.getLayout(),
+                    "未注册类型不借用 minecraft:chest 的 3 列，也不猜 9 列");
+                assertEquals(0, ctx.getWidth());
             } finally {
-                // 注册表是全局静态的；原版规则已不内置（2026-11-12），移除测试注册以免污染其它用例
                 com.qiqi.li.living.transfer.ContainerCompatibilityConfig.remove(chestId);
             }
-        }
-
-        @Test
-        @DisplayName("质数尺寸退化为 1 列")
-        void primeSize_degradesTo1() {
-            assertWidth(17, 1);
-            assertWidth(19, 1);
-            assertWidth(23, 1);
-        }
-
-        @Test
-        @DisplayName("1 格容器返回 1 列")
-        void singleSlot_returns1() {
-            assertWidth(1, 1);
-        }
-
-        @Test
-        @DisplayName("2 格容器返回 2 列（2%2=0）")
-        void twoSlots_returns2() {
-            assertWidth(2, 2);
-        }
-
-        private void assertWidth(int size, int expectedWidth) {
-            var handler = new FakeHandler(size);
-            var ctx = new SimpleContainerContext(handler);
-            assertEquals(expectedWidth, ctx.getWidth(),
-                () -> size + " 格容器应推断 " + expectedWidth + " 列");
         }
     }
 

@@ -1,5 +1,6 @@
 package com.qiqi.li.living.domain.portal;
 
+import com.qiqi.li.testutil.TestKnownContext;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -465,7 +466,7 @@ class PortalInteractHandlersTest {
         BlockPos pos = new BlockPos(214, 64, 218);
         ChestBlockEntity host = new ChestBlockEntity(pos, Blocks.CHEST.defaultBlockState());
         host.setLevel(ctx.level);
-        SimpleContainerContext real = new SimpleContainerContext(ctx.storage, null,
+        SimpleContainerContext real = new TestKnownContext(ctx.storage, null,
             List.of(pos), List.of(host), ctx.level);
         resolvedContext = real;
         assertFalse(host.hasData(LivingComponents.CONTAINER_UUID_ATTACHMENT));
@@ -493,7 +494,7 @@ class PortalInteractHandlersTest {
         ChestBlockEntity first = new ChestBlockEntity(firstPos, Blocks.CHEST.defaultBlockState());
         ChestBlockEntity second = new ChestBlockEntity(firstPos.east(), Blocks.CHEST.defaultBlockState());
         ItemStackHandler storage = new ItemStackHandler(54);
-        SimpleContainerContext real = new SimpleContainerContext(storage, null,
+        SimpleContainerContext real = new TestKnownContext(storage, null,
             List.of(firstPos, firstPos.east()), List.of(first, second), ctx.level);
         ContainerPortalData candidate = ContainerPortalData.EMPTY.withRegion(real.getWidth(), Set.of(10));
         first.setData(PortalComponents.CONTAINER_PORTAL_DATA.get(), ContainerPortalData.EMPTY);

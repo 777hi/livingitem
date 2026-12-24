@@ -54,6 +54,9 @@ import net.minecraft.world.phys.Vec3;
  */
 public class LivingToolFunction implements LivingItemFunction {
 
+    // 不依赖容器网格：布局未知时照常运行。
+    @Override public boolean requiresLayout() { return false; }
+
     public static final String ID = "living_tool";
 
     @Override

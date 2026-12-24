@@ -14,6 +14,7 @@ import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.compat.tlm.ModTlm;
 import com.qiqi.li.living.compat.tlm.TlmSoulData;
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.MoveResult;
 import com.qiqi.li.living.container.TickContext;
 
@@ -130,6 +131,7 @@ public final class LivingSoulSlabFunction implements LivingItemFunction {
 
     @Override public void tick(List<SlotEntry> entries, ContainerContext container, TickContext tick, Level level) {
         if (level.isClientSide) return;
+        Grid grid = Grid.of(container.getSize(), container.getWidth());
         long now = level.getGameTime();
         for (SlotEntry entry : entries) {
             int source = entry.slotIndex();
@@ -152,7 +154,7 @@ public final class LivingSoulSlabFunction implements LivingItemFunction {
             if (random.nextInt(clock.intervalSeconds()) != 0) continue;
 
             int direction = chooseDirection(random);
-            int target = container.grid().neighbor(source, direction);
+            int target = grid.neighbor(source, direction);
             if (target < 0 || !container.isValidSlot(target)) {
                 adjustClock(container, source, false);
                 continue;

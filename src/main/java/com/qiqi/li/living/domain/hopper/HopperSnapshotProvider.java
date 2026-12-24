@@ -21,6 +21,7 @@ public class HopperSnapshotProvider implements SnapshotProvider {
 
     @Override
     public void contribute(ContainerContext ctx, TickContext tick, int containerSize, int width, MutableSnapshot builder) {
+        if (width <= 0) return;   // 布局未知：不计算源/目标槽（保持 -1），过滤链留空
         Grid grid = Grid.of(containerSize, width);
         for (int slot = 0; slot < containerSize; slot++) {
             ItemStack stack = ctx.getItem(slot);

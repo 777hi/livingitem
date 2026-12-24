@@ -243,6 +243,18 @@ public interface LivingItemFunction {
         return false;
     }
 
+    /**
+     * 是否需要已确认的容器网格才能 tick（阶段 2 功能 tick 与阶段 3 容器级数据共用）。
+     *
+     * <p>默认 {@code true}：布局未知（{@code ContainerContext#getWidth() <= 0}）时框架直接跳过，
+     * 不调用本功能的 tick / tickContainerData —— 不 tick 即保留物品组件与容器级数据，
+     * 不猜列数、不把未知当越界。新增功能默认保守；只有完全不读行列 / 邻居 / 网格的功能
+     * 才覆写 {@code false} 声明豁免。</p>
+     */
+    default boolean requiresLayout() {
+        return true;
+    }
+
     // ==================================================================
     // 活化时机钩子（2026-10-04 收编，契约见 docs/system-design/api-contract.md §1.5）
     //

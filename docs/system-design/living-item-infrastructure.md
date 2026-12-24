@@ -1081,21 +1081,24 @@ ContainerCompatibilityConfig.java 为不同容器类型定义槽位解析规则�
 > IRON 54/9、COPPER 45/9、GOLD 81/9、DIAMOND 108/12、CRYSTAL 108/12、OBSIDIAN 108/12。
 > 命名空间常量为 `ironchest`（`IronChestsItems.MODID`），该模组**不存在 silver 箱子**。
 
-**自动生成规则**：
+**不再自动生成规则**（P4，2026-12-25）：
 
-对于未注册的容器类型，`findOrGenerateRule()` 会根据槽位数自动推断标准矩形布局：
+未注册且未学习 / 无内建家族的容器类型 ⇒ `ContainerLayoutResolver` 返回 `ContainerLayout.UNKNOWN`
+（不按槽数生成方向映射）。旧的 `findOrGenerateRule(int)` 已标 `@Deprecated`，仅供诊断与旧测试，
+**不得**用来产生生效规则：
 
 ```java
-public static ContainerRule findOrGenerateRule(int containerSize) {
-    return findRuleBySize(containerSize)
-        .orElseGet(() -> generateStandardRule(containerSize));
-}
+// 已弃用（主解析链不调用）：未登记容器一律走 UNKNOWN
+public static ContainerRule findOrGenerateRule(int containerSize) { ... }
 ```
 
-> ⚠️ **启发式的结构性缺陷**：`resolveColumns(int)` 按 `commonWidths = {9,10,12,13,8,...}` 顺序取
+`ContainerRuleConfig` 加载时拒绝 `containerSize <= 0 || columns <= 0` 的规则（忽略并 WARN，
+不再用启发式补列数）⇒ 手写规则必须显式给出列数。
+
+> ⚠️ **旧启发式的结构性缺陷（为何不猜）**：`resolveColumns(int)` 按 `commonWidths = {9,10,12,13,8,...}` 顺序取
 > **第一个能整除**槽位数的宽度。108 槽时 `108 % 9 == 0` 先命中 ⇒ 一律猜 **9 列**，
 > 而铁箱子族的钻石/水晶/黑曜石箱真值是 **12 列** ⇒ 方向映射（UP/DOWN = `±columns`）整片错位。
-> 这类容器**必须靠内置规则或玩家注册覆盖**，不能依赖推断。
+> 这类容器**必须靠内置规则、自动学习或玩家注册提供列数**，不再依赖推断。
 
 #### 5.2.1 配置分层与开发期导出通道
 
@@ -1326,9 +1329,10 @@ if (hostContainer != null) {
 `size + width` 默认按连续、行优先槽号计算邻接；逻辑槽/物理槽跨边界必须走 I-C10 的映射，
 几何量必须满足 I-C11（列数 ≥1，空容器跳过）。
 
-纯启发式是最后一道兜底：按候选宽度 `9,10,12,13,8,7,6,11,5,4,3,2,1`，
-找首个不超过槽数且整除的值；不能命中则返回 1。它不是观测事实。例：40→10、
-108→9、120→10、47→1。实际解析还包含更高优先级来源，不能只凭启发式判断生效值。
+按槽数推得的候选列数（`9,10,12,13,8,7,6,11,5,4,3,2,1` 找首个不超过槽数且整除的值，否则 1）
+**只用于诊断建议**（`ContainerLayoutResolver.suggestedColumns` / 容器信息与命令提示），
+**不再是生效布局**。规则 / 学习 / 家族都没命中 ⇒ `ContainerLayout.UNKNOWN`（列 0、无网格），
+依赖几何的玩法本拍暂停、保留已存状态；玩家可用 `/livingitem container register` 登记规则或开箱学习恢复。
 
 ### 6.2 SimpleContainerContext.getWidth() 的宽解析
 
@@ -1343,7 +1347,10 @@ BE、玩家库存、宿主实体或内容来源的实例列数，不再在子类
 3. **Tier 1.5 自动学习**：目前仅按关联 `(BE id, 存储槽数)` 查有效观察记录。
 4. **Tier 2 内建布局约定**：`BuiltInContainerLayouts` 收口方块家族、原版车船、玩家库存/
    末影箱及退化单槽。方块保留 instanceof 家族语义，不以精确 ID 表替代对子类的支持。
-5. **Tier 3 启发式**：没有答案才推测，不把未知布局当作停工条件。
+5. **未命中 = 布局未知**：不按槽数猜。`getLayout()` 返回 `ContainerLayout.UNKNOWN`（列数 0），
+   `gridOrNull()` 为 `null`；`ContainerLivingItemHandler` 两个阶段按
+   `LivingItemFunction#requiresLayout()`（默认 true）统一跳过依赖几何的功能，不 tick 即保留状态；
+   非 tick 路径（机械压送接收、快照贡献、交互 / 同步包）保留专门守卫。
 
 **为什么读服务端自己的菜单，不做客户端上报**：`Slot` 带 `x`/`y`，`addSlot` 是**双端都会跑**
 的构造逻辑 ⇒ 服务端 `player.containerMenu.slots` 里已有完整布局；客户端菜单副本用同一套

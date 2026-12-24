@@ -27,7 +27,7 @@ public final class PortalStructure {
         int size = ctx.getSize();
         int width = ctx.getWidth();
         if (size <= 0 || width <= 0 || start < 0 || start >= size || isFrame(ctx.getItem(start))) {
-            return Set.of();
+            return Set.of();   // 布局未知（width ≤ 0）⇒ 无法判定围闭
         }
         Grid grid = Grid.of(size, width);
         Set<Integer> visited = new LinkedHashSet<>();
@@ -87,6 +87,7 @@ public final class PortalStructure {
 
     public static boolean validate(ContainerContext ctx, ContainerPortalData.PortalRegion region,
                                    IntPredicate hasFluid) {
-        return region.width() == ctx.getWidth() && validate(ctx, region.slots(), hasFluid);
+        int width = ctx.getWidth();
+        return width > 0 && region.width() == width && validate(ctx, region.slots(), hasFluid);
     }
 }

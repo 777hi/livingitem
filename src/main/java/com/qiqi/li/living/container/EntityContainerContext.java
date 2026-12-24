@@ -25,7 +25,8 @@ import java.util.List;
  * <h3>为什么继承 {@link SimpleContainerContext} 而不是新写</h3>
  * <p>实体容器与方块容器在 tick 管线里<b>只需要三处不同</b>：身份键（{@code entity_<uuid>}）、
  * 持久宿主（实体附件而非 BE 附件）、方块性（它不是方块）。其余全部相同 ——
- * 列数启发式、槽位读写、脏槽同步、容器级数据 peek/create 都是复用。</p>
+ * 列数解析链（{@code ContainerLayoutResolver}，未命中即未知）、槽位读写、脏槽同步、
+ * 容器级数据 peek/create 都是复用。</p>
  *
  * <h3>三个关键决策</h3>
  * <ol>

@@ -115,7 +115,7 @@
 - **禁止**直接用它的槽位编号读写：多方块容器的 `Container` 与合并后的 `IItemHandler`
   可能整体错位 ⇒ 必须先过槽位体系探针（[living-item-infrastructure.md](living-item-infrastructure.md) §10.25）。
 - **现状**：✅ 探针已存在；`getWidth` 的 Tier 2 类型表以 `Container` 为门槛属**合法用法**
-  （该表只描述原版容器类型，非 `Container` 容器本来就不在表内）⇒ 走规则表或启发式。
+  （该表只描述原版容器类型，非 `Container` 容器本来就不在表内）⇒ 走规则表 / 学习 / 家族；全不命中 = 布局未知。
   2026-10-18（S4）起精妙背包六档容量已进内置规则表（27/45/54/81 = 9 列，108/120 = 12 列）。
 
 ### I-C3 写回 ≠ 插入
@@ -235,9 +235,9 @@
   （按类型 extract/insert），**不是**给 `ContainerContext` 加池实现。
   后者等于给「没有几何的东西」编造几何——那正是 I-C7 说的「不得静默继续」的反面。
 - ✅ **实体宿主是格容器**（2026-10-21）：船 / 矿车 / 驴骡的槽位有编号、有列，满足「能回答槽 i 的
-  右邻居是谁」。但「格」的**几何来源不同**：方块宿主靠坐标 + 规则表/启发式，实体宿主靠
-  **实体自己的布局 API**（马/驴/骡直接问原版 `getInventoryColumns()`）或启发式，**与
-  `getBlockPos()` 无关**（它恒 null，见 I-C5）。⇒ 新增实体宿主时，「列数从哪来」必须能回答，
+  右邻居是谁」。但「格」的**几何来源不同**：方块宿主靠坐标 + 规则表 / 学习 / 家族，实体宿主靠
+  **实体自己的布局 API**（马/驴/骡直接问原版 `getInventoryColumns()`）或已登记来源，**与
+  `getBlockPos()` 无关**（它恒 null，见 I-C5）；都没有 = 布局未知（不猜）。⇒ 新增实体宿主时，「列数从哪来」必须能回答，
   答案不能是「它站的那一格」。
 
 ### I-C9 容器级持久数据跨形态，只对「内容随物品走」的容器
@@ -375,19 +375,24 @@
 
 ---
 
-### I-C11 几何量是除数：列数必须 ≥ 1，空容器必须被跳过
+### I-C11 几何量是除数：已知列数必须 ≥ 1；未知布局必须显式暂停
 
-`getWidth()` 不是装饰值 —— 红石网格、流体层、应力、信标列扫描都拿它做**除法或取模**。两条：
+`getWidth()` 是除数/取模输入 —— 红石网格、流体层、应力、信标列扫描都依赖它。三条：
 
-1. **任何 `getWidth()` 实现都必须返回 ≥ 1。** 原版会答 0：`AbstractChestedHorse#getInventoryColumns()`
-   是 `hasChest() ? 5 : 0` ⇒ 无箱（或箱子刚被摘）时为 0。实现方拿不到权威值就回落到按槽数推。
-   ⚠️ **接口不给默认值**（2026-10-25，`SlotInfoProvider#getWidth()` 改为抽象）：原默认值是 `9`，
-   而 9 是"看着对"的值 —— 漏覆写不报错、只是静默按 9 列解析。它不是理论风险：
-   `ItemEntityContainerContext`（掉落物形态，单槽）**真的一直在错误沿用那个默认 9**，
-   改抽象时被编译期抓出来，显式答 1。列数这种"错了也看不出来"的值，不能有默认答案。
-2. **容器可能在 tick 中途变空。** `processContext` 的阶段顺序是「函数 tick → 容器级数据」：
+1. **已知布局列数必须 ≥ 1。** 原版会答 0：`AbstractChestedHorse#getInventoryColumns()`
+   是 `hasChest() ? 5 : 0` ⇒ 无箱（或箱子刚被摘）时为 0。实现方拿不到权威值不再回落到按槽数猜，
+   `ContainerLayoutResolver` 返回 `ContainerLayout.UNKNOWN`（列 0）。
+   ⚠️ **接口不给默认值**（2026-10-25，`SlotInfoProvider#getWidth()` 改为抽象）：列数这种"错了也看不出来"
+   的值不能有默认答案；`ItemEntityContainerContext` 单槽显式答 1。
+2. **未知布局 = 列 0 + 无网格。** `getWidth()` 返回 0、`gridOrNull()` 返回 `null`。
+   框架在 `ContainerLivingItemHandler` 的功能 tick 与容器级数据两个阶段统一判未知，
+   按 `LivingItemFunction#requiresLayout()`（默认 `true`，非几何功能显式豁免）**跳过依赖几何的功能**，
+   不 tick 即保留已存组件与容器级数据；不得把 0 当除数、未知当越界或默认 9 列。
+   非 tick 路径（机械压送接收、快照贡献、信标喂锭交互、结构校验 / 交互 / 同步包）与数据自足方法
+   各自保留专门守卫，确保直接调用也不崩。
+3. **容器可能在 tick 中途变空。** `processContext` 的阶段顺序是「函数 tick → 容器级数据」：
    阶段 2 里活 TNT 炸死宿主 ⇒ `dropEquipment()` 摘掉箱子 ⇒ 到阶段 3 时存储格与列数**同时归零**。
-   下游必须把「空」当合法状态跳过（`ContainerStressData#calculate` 早有此守卫，
+   下游必须把「空 / 未知」当合法状态跳过（`ContainerStressData#calculate` 早有此守卫，
    `ContainerRedstoneData#calculate` 2026-10-24 补上）。
 
 > 🔴 **2026-10-24 真机**：带箱驴里引爆活 TNT ⇒ 服务端 `ArithmeticException: / by zero` 崩服

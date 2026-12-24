@@ -20,7 +20,9 @@ public record ContainerMenuInfo(Status status, ContainerKind kind, int size,
         }
     }
 
+    /** 行数；布局未知（无可用列数）返回 0，不除零。 */
     public long rows() {
-        return layout == null ? 0 : ((long) size + layout.columns() - 1) / layout.columns();
+        if (layout == null || !layout.isKnown()) return 0;
+        return ((long) size + layout.columns() - 1) / layout.columns();
     }
 }

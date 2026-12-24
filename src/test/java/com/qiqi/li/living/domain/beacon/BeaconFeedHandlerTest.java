@@ -98,4 +98,16 @@ class BeaconFeedHandlerTest {
         assertEquals(MobEffects.JUMP, OreType.EMERALD.effect);
         assertEquals(MobEffects.DAMAGE_BOOST, OreType.NETHERITE.effect);
     }
+
+    @Test
+    @DisplayName("未知布局：列归属全为不存在（不猜 9 列）")
+    void columnSlots_unknownLayoutAllAbsent() {
+        ContainerContext ctx = mock(ContainerContext.class);
+        when(ctx.getWidth()).thenReturn(0);
+
+        int[] slots = BeaconFeedHandler.columnSlotsFor(ctx, 0);
+
+        assertEquals(BeaconPyramid.COLUMNS, slots.length);
+        for (int slot : slots) assertEquals(-1, slot, "布局未知时没有任何列可判");
+    }
 }

@@ -60,7 +60,7 @@ public class ContainerStressData implements com.qiqi.li.living.api.StressSource 
     public void calculate(ContainerFluidData fluidData, ContainerContext ctx, Set<Integer> waterWheelSlots) {
         int containerSize = ctx.getSize();
         int width = ctx.getWidth();
-        if (containerSize <= 0 || width <= 0) return;
+        if (containerSize <= 0 || width <= 0) return;   // 空容器 / 布局未知：本拍不算应力
 
         netCWStress = 0;
         netCCWStress = 0;

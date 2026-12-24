@@ -1,5 +1,6 @@
 package com.qiqi.li.living.container;
 
+import javax.annotation.Nullable;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -130,18 +131,21 @@ public interface SlotInfoProvider extends LivingContainer {
      * 改成抽象方法后，漏实现是<b>编译期错误</b>。</p>
      *
      * <p>生产容器的布局选择见 {@link ContainerLayoutResolver}：实例来源、方块规则与学习、
-     * 内建约定、启发式；来源与列数由同一次解析产生。</p>
+     * 内建约定；都不命中 ⇒ 布局未知（列数 0，无网格）。来源与列数由同一次解析产生。</p>
      *
-     * @return 容器的列数（≥ 1，**不得为 0** —— 它是除数）
+     * @return 容器的列数；{@code 0} = 布局未知（不得当除数或做几何计算 —— 先问 {@link #gridOrNull()}）
      */
     int getWidth();
 
     /**
-     * 当前容器的槽位网格几何（{@code size = getSize(), columns = getWidth()}）。
-     * 热循环里应取一次复用，不要每槽构造。
+     * 当前容器的槽位网格几何（{@code size = getSize(), columns = getWidth()}）；
+     * 布局未知（列数 ≤ 0）返回 {@code null}。几何计算必须先判空并暂停本节拍，
+     * 不得把未知当成 0 列、1 列或默认列数。热循环里应取一次复用，不要每槽构造。
      */
-    default Grid grid() {
-        return Grid.of(getSize(), getWidth());
+    @Nullable
+    default Grid gridOrNull() {
+        int width = getWidth();
+        return width <= 0 ? null : Grid.of(getSize(), width);
     }
 
     /** 未声明来源的实现仍保留其列数，但不得被 UI 当作已核验来源。 */

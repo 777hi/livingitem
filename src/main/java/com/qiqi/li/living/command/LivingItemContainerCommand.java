@@ -6,6 +6,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.qiqi.li.living.container.ContainerLayout;
+import com.qiqi.li.living.container.ContainerLayoutResolver;
 import com.qiqi.li.living.container.ContainerLivingItemHandler;
 import com.qiqi.li.living.container.LearnedLayouts;
 import com.qiqi.li.living.transfer.ContainerCompatibilityConfig;
@@ -220,12 +221,18 @@ public class LivingItemContainerCommand {
         }
         int actualSize = containerContext.getSize();
         var layout = containerContext.getLayout();
-        int columns = layout.columns();
-        long rows = ((long) actualSize + columns - 1) / columns;
         source.sendSuccess(() -> Component.literal(
             String.format("  §7槽位: §f%d§r", actualSize)), false);
-        source.sendSuccess(() -> Component.literal(
-            String.format("  §7生效列数: §f%d (%d行)§r", columns, rows)), false);
+        if (layout.isKnown()) {
+            int columns = layout.columns();
+            long rows = ((long) actualSize + columns - 1) / columns;
+            source.sendSuccess(() -> Component.literal(
+                String.format("  §7生效列数: §f%d (%d行)§r", columns, rows)), false);
+        } else {
+            source.sendSuccess(() -> Component.literal(
+                String.format("  §e生效布局: 未知（候选 %d 列，未生效）§r",
+                    ContainerLayoutResolver.suggestedColumns(actualSize))), false);
+        }
         source.sendSuccess(() -> Component.translatable(
             "command.livingitem.inspect_source", sourceName(layout.source())), false);
 

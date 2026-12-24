@@ -192,20 +192,22 @@ class EntityContainersTest {
     }
 
     @Test
-    @DisplayName("列数：27 格船 → 启发式 9（Tier3；候选宽度顺序 9,10,12… 命中）")
-    void widthFromHeuristic_chestBoat() {
-        assertEquals(9, boatContext(boatEntity(new ItemStackHandler(27))).getWidth());
+    @DisplayName("列数：未登记实体 27 格船 → 布局未知（不猜 9）")
+    void unknownVehicle_hasUnknownLayout() {
+        var ctx = boatContext(boatEntity(new ItemStackHandler(27)));
+        assertEquals(ContainerLayout.UNKNOWN, ctx.getLayout());
+        assertEquals(0, ctx.getWidth(), "未知布局不返回虚构列数");
     }
 
     @Test
-    @DisplayName("列数：5 格漏斗矿车 → 5；15 格带箱驴 → 5（启发式全对，无需求助规则表）")
-    void widthFromHeuristic_hopperAndDonkey() {
-        assertEquals(5, boatContext(boatEntity(new ItemStackHandler(5))).getWidth(),
-            "漏斗矿车 5 格：9/10/12/13/8/7/6/11 都试过，落到 5");
+    @DisplayName("列数：未登记 5 格实体 → 未知；15 格带箱驴 → 5（Live 原版 API）")
+    void unknownVehicle_andDonkeyLiveColumns() {
+        assertEquals(ContainerLayout.UNKNOWN, boatContext(boatEntity(new ItemStackHandler(5))).getLayout(),
+            "未登记实体不按槽数猜 5 列");
         assertEquals(15, boatContext(donkeyEntity()).getSize(),
             "带箱驴 16 槽去掉鞍槽 = 15 存储格（GUI 5×3）");
         assertEquals(5, boatContext(donkeyEntity()).getWidth(),
-            "列数问原版 API（getInventoryColumns() = 5）—— 启发式对 16 槽会算 8（16%8=0），这是真机实测的错");
+            "列数问原版 API（getInventoryColumns() = 5）");
     }
 
     @Test
@@ -269,7 +271,7 @@ class EntityContainersTest {
     void boatHasNoOffset() {
         var ctx = boatContext(boatEntity(new ItemStackHandler(27)));
         assertEquals(27, ctx.getSize());
-        assertEquals(9, ctx.getWidth(), "船仍走启发式（27 % 9 = 0）");
+        assertEquals(ContainerLayout.UNKNOWN, ctx.getLayout(), "未登记船无布局，不影响槽位映射");
     }
 
     @Test
@@ -340,10 +342,10 @@ class EntityContainersTest {
 
     @Test
     @DisplayName("未知实体不因容量相同而获得原版固定布局")
-    void foreignVehicle_remainsHeuristic() {
+    void foreignVehicle_remainsUnknownLayout() {
         var entity = boatEntity(new ItemStackHandler(27));
         org.mockito.Mockito.doReturn(net.minecraft.world.entity.EntityType.BOAT).when(entity).getType();
-        assertEquals(new ContainerLayout(9, ContainerLayout.Source.HEURISTIC), boatContext(entity).getLayout());
+        assertEquals(ContainerLayout.UNKNOWN, boatContext(entity).getLayout());
     }
 
     @Test
@@ -351,7 +353,7 @@ class EntityContainersTest {
     void resizedVehicle_doesNotBorrowVanillaLayout() {
         var entity = boatEntity(new ItemStackHandler(30));
         org.mockito.Mockito.doReturn(net.minecraft.world.entity.EntityType.CHEST_MINECART).when(entity).getType();
-        assertEquals(new ContainerLayout(10, ContainerLayout.Source.HEURISTIC), boatContext(entity).getLayout());
+        assertEquals(ContainerLayout.UNKNOWN, boatContext(entity).getLayout());
     }
 
     @Test

@@ -46,16 +46,15 @@ public final class ItemFormContainers {
         IItemHandler contentHandler(ItemStack stack);
 
         /**
-         * **权威列数**（每行多少个存储格）；不知道返回 {@code 0}（⇒ ctx 回落到启发式）。
+         * **权威列数**（每行多少个存储格）；不知道返回 {@code 0}（⇒ 布局未知，不猜）。
          *
          * <p>为什么需要它：物品形态容器没有 BE / 没有菜单 / 没注册规则 ⇒
-         * {@code SimpleContainerContext#getWidth()} 三层推断全不命中，只能靠
-         * {@code resolveColumns(slotCount)} 启发式猜。而那个启发式会猜错 ——
-         * 背包装上占列升级（电池 / 流体罐，各占 2 列）后存储槽变成
-         * {@code 行数 × (9 − 占列数)}，54 格被压成 30 格 ⇒ 启发式选 10，真值 5
-         * ⇒ 邻居判定 / 流体渲染 / 漏斗传输全线错位。</p>
+         * {@code SimpleContainerContext#getWidth()} 的布局链全不命中 ⇒ 布局未知，
+         * 依赖网格的玩法暂停。历史事故：背包装上占列升级（电池 / 流体罐，各占 2 列）后
+         * 存储槽变成 {@code 行数 × (9 − 占列数)}，54 格被压成 30 格 ⇒ 旧版按槽数猜成 10，
+         * 真值 5 ⇒ 邻居判定 / 流体渲染 / 漏斗传输全线错位。</p>
          *
-         * <p>⇒ 能给出权威值的来源就该给，别让核心猜。</p>
+         * <p>⇒ 能给出权威值的来源就该给，别把未知留给核心。</p>
          */
         default int columns(ItemStack stack) {
             return 0;
@@ -67,14 +66,14 @@ public final class ItemFormContainers {
          * <p>同一个物理容器有两种形态：<b>物品</b>（在某个槽位里）与<b>方块</b>（在地上）。
          * {@link #columns(ItemStack)} 答前者，本方法答后者。列数同样随升级变化
          * （储罐 / 电池各占 2 列），而方块形态拿不到 {@link #columns(ItemStack)} 这条路 ——
-         * {@code SimpleContainerContext#getWidth()} 的规则表 / 已知类型表 / 启发式三层
-         * 对第三方 BE 全不命中 ⇒ 放置态一律掉到启发式，装了储罐的背包 30 槽被猜成
-         * 10 列（真值 5）⇒ 邻居判定 / 流体渲染 / 漏斗传输全线错位。</p>
+         * {@code SimpleContainerContext#getWidth()} 的布局链
+         * 对第三方 BE 全不命中 ⇒ 放置态为布局未知（几何玩法暂停）。历史事故：装了储罐的
+         * 背包 30 槽被旧版启发式猜成 10 列（真值 5）⇒ 邻居判定 / 流体渲染 / 漏斗传输全线错位。</p>
          *
          * <p>⇒ 与 {@link #columns(ItemStack)} 同一条原则：能给出权威值的来源就给，
-         * 别让核心猜。实现通常就是同一个 wrapper，同一套「存储槽数 ÷ 行数」。</p>
+         * 不留未知。实现通常就是同一个 wrapper，同一套「存储槽数 ÷ 行数」。</p>
          *
-         * @return 权威列数；{@code 0} = 不是我的 / 拿不到（调用方继续走规则表与启发式）
+         * @return 权威列数；{@code 0} = 不是我的 / 拿不到（不认领 ⇒ 布局未知，不猜）
          */
         default int columnsOfBlockEntity(BlockEntity blockEntity) {
             return 0;

@@ -164,6 +164,7 @@ src/test/java/com/qiqi/li/
 │   ├── debug/
 │   │   └── ContainerMonitorCommandPerfLinkTest.java  # 性能报告导出后的聊天栏提示：集成服可点击打开文件，专用服退回复制路径。
 │   ├── domain/
+│   │   ├── UnknownLayoutBehaviorTest.java  # P4：布局未知（未登记容器 / 实体）时，几何玩法暂停且保留状态，不猜列数。
 │   │   ├── backpack/
 │   │   │   ├── LivingBackpackFunctionTest.java  # LivingBackpackFunction 的守卫（2026-10-22）。
 │   │   │   ├── LivingBackpackTickTest.java  # ⚠️ 源码无类注释
@@ -400,6 +401,7 @@ src/test/java/com/qiqi/li/
 │   └── ServerPacketHandlerInventorySafetyTest.java  # 「满背包不丢物」守卫(2026-10-27 审查 P0)。
 └── testutil/
     ├── FakeContainerContext.java  # 【辅助类·非测试】内存容器上下文 —— 单元测试用的 ContainerContext 替身。
-    └── FakeHoe.java  # 【辅助类·非测试】模组锄头替身 —— 不继承 HoeItem，只声明 HOE_TILL 能力。
+    ├── FakeHoe.java  # 【辅助类·非测试】模组锄头替身 —— 不继承 HoeItem，只声明 HOE_TILL 能力。
+    └── TestKnownContext.java  # 【辅助类·非测试】测试夹具：显式把「按槽数推得的常见列数」作为已知列数（LIVE）注入， 复现旧测试夹具隐含的 9 / 10 / 12 列几何，而不依赖生产层的布局猜测。
 ```
 <!-- test-map:end -->

@@ -1,5 +1,6 @@
 package com.qiqi.li.living.domain.power;
 import com.qiqi.li.living.domain.power.LivingWaxedChiseledData;
+import com.qiqi.li.testutil.TestKnownContext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -83,7 +84,7 @@ class PhaseInterpretationTest {
     /** 驱动场景：t ≤ lastInjectTick 时向槽 1 的 LEFT 边注入 φ=0 方波 */
     private static Scenario run(ItemStack[] slots, List<LivingItemFunction.SlotEntry> entries,
             int totalTicks, int lastInjectTick) {
-        SimpleContainerContext ctx = new SimpleContainerContext(new FakeHandler(slots));
+        SimpleContainerContext ctx = new TestKnownContext(new FakeHandler(slots));
         ContainerRedstoneData redstone = ctx.getOrCreateContainerData(ContainerRedstoneData.KEY);
         // 首拍热身（2026-09-09 根修对齐）：真实游戏容器已跑多 tick 才有振荡；
         // 红石账本首拍 hasEdgeHistory=false 跳过边检测——测试须先空跑一拍建立历史
@@ -100,7 +101,7 @@ class PhaseInterpretationTest {
     /** 同 run()，但逐 tick 累计发电量（drain 语义），用于冻结验证 */
     private static long runTotal(ItemStack[] slots, List<LivingItemFunction.SlotEntry> entries,
             int totalTicks, int lastInjectTick) {
-        SimpleContainerContext ctx = new SimpleContainerContext(new FakeHandler(slots));
+        SimpleContainerContext ctx = new TestKnownContext(new FakeHandler(slots));
         ContainerRedstoneData redstone = ctx.getOrCreateContainerData(ContainerRedstoneData.KEY);
         function.tickContainerData(entries, ctx, new TickContext(ctx));   // 首拍热身（同上）
         long total = 0;
@@ -153,7 +154,7 @@ class PhaseInterpretationTest {
         List<LivingItemFunction.SlotEntry> entries = new ArrayList<>();
         for (int idx : new int[] {3, 4, 5}) entries.add(new LivingItemFunction.SlotEntry(idx, slots[idx]));
 
-        SimpleContainerContext ctx = new SimpleContainerContext(new FakeHandler(slots));
+        SimpleContainerContext ctx = new TestKnownContext(new FakeHandler(slots));
         ContainerRedstoneData redstone = ctx.getOrCreateContainerData(ContainerRedstoneData.KEY);
         // 首拍热身（根修对齐）：先空跑一拍建立边历史（该测试断言 n=0，热身不注入不破坏语义）
         function.tickContainerData(entries, ctx, new TickContext(ctx));
@@ -207,7 +208,7 @@ class PhaseInterpretationTest {
         entries.add(new LivingItemFunction.SlotEntry(2, slots[2]));
 
         // 完全无注入：环上成员的输入边都是蜡-蜡死边，无种子
-        SimpleContainerContext ctx = new SimpleContainerContext(new FakeHandler(slots));
+        SimpleContainerContext ctx = new TestKnownContext(new FakeHandler(slots));
         for (long t = 0; t < 24; t++) {
             function.tickContainerData(entries, ctx, new TickContext(ctx));
         }
@@ -272,7 +273,7 @@ class PhaseInterpretationTest {
         List<LivingItemFunction.SlotEntry> entries = new ArrayList<>();
         entries.add(new LivingItemFunction.SlotEntry(1, slots[1]));
 
-        SimpleContainerContext ctx = new SimpleContainerContext(new FakeHandler(slots));
+        SimpleContainerContext ctx = new TestKnownContext(new FakeHandler(slots));
         ContainerRedstoneData redstone = ctx.getOrCreateContainerData(ContainerRedstoneData.KEY);
         for (long t = 0; t < 24; t++) {
             inject(redstone, 1, ContainerRedstoneData.EDGE_LEFT, t, 1);   // φ=1
@@ -298,7 +299,7 @@ class PhaseInterpretationTest {
         List<LivingItemFunction.SlotEntry> entries = new ArrayList<>();
         entries.add(new LivingItemFunction.SlotEntry(1, slots[1]));
 
-        SimpleContainerContext ctx = new SimpleContainerContext(new FakeHandler(slots));
+        SimpleContainerContext ctx = new TestKnownContext(new FakeHandler(slots));
         ContainerRedstoneData redstone = ctx.getOrCreateContainerData(ContainerRedstoneData.KEY);
         for (long t = 0; t < 24; t++) {
             inject(redstone, 1, ContainerRedstoneData.EDGE_LEFT, t, 0);   // φ=0

@@ -77,6 +77,7 @@ public class BeaconFunction implements LivingItemFunction {
         if (level.isClientSide) {
             return;
         }
+        Grid grid = Grid.of(context.getSize(), context.getWidth());
 
         for (SlotEntry entry : entries) {
             int slot = entry.slotIndex();
@@ -86,7 +87,7 @@ public class BeaconFunction implements LivingItemFunction {
 
             ItemStack stack = entry.stack();
             // 柱高与列存在性共用同一次槽位解析（2026-10-18 审查：原先各解析一次）
-            int[] columnSlots = resolveColumnSlots(slot, context.getSize(), context.getWidth());
+            int[] columnSlots = resolveColumnSlots(slot, grid);
             long[] heights = heightsFrom(context, columnSlots);
             boolean[] exists = columnExistsFrom(columnSlots);
             int pyramidLevel = BeaconPyramid.resolveLevel(heights);
@@ -133,7 +134,7 @@ public class BeaconFunction implements LivingItemFunction {
                         BlockPos beamPos = resolveBeamPosition(context, slot, hostBlockPos);
                         // 信标同列向上的容器玻璃色（客户端不开 GUI 读不到容器内容 ⇒ 随包下发）
                         List<Integer> glassColors = BeaconGlassColor.scanColumn(
-                            slot, context.getSize(), context.getWidth(), context::getItem);
+                            slot, grid, context::getItem);
                         // 每枚信标一条宿主（2026-10-18 用户定「同容器多枚每枚一条」）：
                         // 键 = 容器 + 槽位 ⇒ 各自的等级 / 玻璃色 / 光束互不覆盖
                         BeaconChestHost.report(level.dimension().location(), context.getCacheKey(),
@@ -149,16 +150,13 @@ public class BeaconFunction implements LivingItemFunction {
                     //     **物品形态容器的内容在服务端 SavedData**，客户端读不到 ⇒ 必须发自己
                     //     （2026-10-26 真机：背包背在身上时活信标没有光束，放箱子里却有）。
                     BeaconPlayerHostSync.report(at.player().getUUID(), context.getContainerUuid(),
-                        pyramidLevel,
-                        BeaconGlassColor.scanColumn(slot, context.getSize(), context.getWidth(),
-                            context::getItem));
+                        pyramidLevel, BeaconGlassColor.scanColumn(slot, grid, context::getItem));
                 } else if (anchor instanceof ContainerAnchor.AtEntity entityAnchor) {
                     // 实体宿主（船 / 矿车 / 生物背包 / 掉落物）：buff 已在 hostPos = 实体位置施加；
                     // 光束 / 联机走实体键通道——没有「自己那份不发」（主人物品栏里没有信标，
                     // 所有跟踪者含主人都靠包，D-container-25）
                     BeaconEntityHostSync.report(entityAnchor.entity().getUUID(), pyramidLevel,
-                        BeaconGlassColor.scanColumn(slot, context.getSize(), context.getWidth(),
-                            context::getItem));
+                        BeaconGlassColor.scanColumn(slot, grid, context::getItem));
                 }
             }
         }
@@ -310,7 +308,11 @@ public class BeaconFunction implements LivingItemFunction {
      * <p>Slot 索引口径 9 列网格（背包 hotbar 第 0 行、主区 1~3 行）。</p>
      */
     static int[] resolveColumnSlots(int slot, int size, int width) {
-        Grid grid = Grid.of(size, width);
+        return resolveColumnSlots(slot, Grid.of(size, width));
+    }
+
+    /** 复用已建网格的版本（tick 热路径每拍建一次）。 */
+    static int[] resolveColumnSlots(int slot, Grid grid) {
         int[] targets = new int[BeaconPyramid.COLUMNS];
         for (int offset = -BeaconPyramid.CENTER; offset <= BeaconPyramid.CENTER; offset++) {
             targets[offset + BeaconPyramid.CENTER] = grid.offset(slot, offset, 1);

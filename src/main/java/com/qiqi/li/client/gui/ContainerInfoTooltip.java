@@ -2,7 +2,6 @@ package com.qiqi.li.client.gui;
 
 import java.util.ArrayList;
 import java.util.List;
-import com.qiqi.li.living.container.ContainerLayout;
 import com.qiqi.li.living.container.ContainerMenuInfo;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -26,12 +25,13 @@ public final class ContainerInfoTooltip {
         out.add(Component.translatable("text.livingitem.container_info.kind",
             Component.translatable("text.livingitem.container_info.kind." + kind)));
         out.add(Component.translatable("text.livingitem.container_info.size", info.size()).withStyle(ChatFormatting.GRAY));
-        out.add(Component.translatable("text.livingitem.container_info.layout",
-            info.layout().columns(), info.rows()).withStyle(ChatFormatting.GRAY));
-        if (info.layout().source() == ContainerLayout.Source.HEURISTIC) {
-            out.add(Component.translatable("text.livingitem.container_info.heuristic").withStyle(ChatFormatting.YELLOW));
+        if (info.layout().isKnown()) {
+            out.add(Component.translatable("text.livingitem.container_info.layout",
+                info.layout().columns(), info.rows()).withStyle(ChatFormatting.GRAY));
+        } else {
+            out.add(Component.translatable("text.livingitem.container_info.layout_unknown").withStyle(ChatFormatting.YELLOW));
             if (info.kind() == com.qiqi.li.living.container.ContainerKind.WORLD_BLOCK) {
-                out.add(Component.translatable("text.livingitem.container_info.calibrate").withStyle(ChatFormatting.GRAY));
+                out.add(Component.translatable("text.livingitem.container_info.unknown_hint").withStyle(ChatFormatting.GRAY));
             }
         }
         if (advanced) {

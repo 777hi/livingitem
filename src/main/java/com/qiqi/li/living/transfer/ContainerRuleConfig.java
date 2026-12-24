@@ -261,6 +261,11 @@ public final class ContainerRuleConfig {
                 }
                 // 已被玩家移除的条目，以 removed 为准
                 if (isRemovedTier(id, entry.containerSize)) continue;
+                if (entry.containerSize <= 0 || entry.columns <= 0) {
+                    LOGGER.warn("Ignoring rule '{}' with non-positive size/columns ({} / {})",
+                        id, entry.containerSize, entry.columns);
+                    continue;
+                }
 
                 ContainerRule rule = buildRule(entry);
 
@@ -391,6 +396,11 @@ public final class ContainerRuleConfig {
                 continue;
             }
 
+            if (entry.containerSize <= 0 || entry.columns <= 0) {
+                LOGGER.warn("[{}] Ignoring rule '{}' with non-positive size/columns ({} / {})",
+                    source, id, entry.containerSize, entry.columns);
+                continue;
+            }
             ContainerRule rule = buildRule(entry);
             ContainerCompatibilityConfig.register(id, rule);
             loaded++;
@@ -745,7 +755,7 @@ public final class ContainerRuleConfig {
      * <p>自动生成标准的方向映射和边界行为。</p>
      */
     private static ContainerRule buildRule(RuleEntry entry) {
-        int cols = entry.columns > 0 ? entry.columns : ContainerCompatibilityConfig.resolveColumns(entry.containerSize);
+        int cols = entry.columns;
         String desc = (entry.description != null && !entry.description.isBlank())
             ? entry.description : "自定义注册 " + entry.containerId;
 

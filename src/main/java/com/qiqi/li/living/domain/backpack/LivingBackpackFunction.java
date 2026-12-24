@@ -56,6 +56,9 @@ import com.qiqi.li.logging.ModLog;
  */
 public final class LivingBackpackFunction implements LivingItemFunction {
 
+    // 不依赖容器网格：布局未知时照常运行。
+    @Override public boolean requiresLayout() { return false; }
+
     /** 递归深度上限（含第 0 层）。先写死 1，等活潜影箱立项再放开。 */
     private static final int MAX_DEPTH = 1;
 

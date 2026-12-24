@@ -49,9 +49,9 @@ public final class StorageSlots {
      *  「货发到哪」与「小苗画在哪」，不是同一个问题。</p>
      */
     public static int upper(ContainerContext ctx, int slot) {
-        int above = ctx.isValidSlot(slot)
-            ? ctx.grid().neighbor(slot, ContainerContext.E_UP)
-            : -1;
+        if (!ctx.isValidSlot(slot)) return -1;
+        Grid grid = Grid.of(ctx.getSize(), ctx.getWidth());   // 无布局时抛异常，不静默当越界
+        int above = grid.neighbor(slot, ContainerContext.E_UP);
         return above >= 0 && isStorage(ctx, above) ? above : -1;
     }
 

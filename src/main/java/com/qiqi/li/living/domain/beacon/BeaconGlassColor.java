@@ -113,7 +113,11 @@ public final class BeaconGlassColor {
      */
     public static List<Integer> scanColumn(int slot, int size, int width,
                                            IntFunction<ItemStack> getter) {
-        Grid grid = Grid.of(size, width);
+        return scanColumn(slot, Grid.of(size, width), getter);
+    }
+
+    /** 复用已建网格的版本（tick 热路径每拍建一次）。 */
+    public static List<Integer> scanColumn(int slot, Grid grid, IntFunction<ItemStack> getter) {
         List<Integer> colors = new ArrayList<>(4);
         for (int delta = 1; delta <= grid.rowOf(slot); delta++) {
             int target = grid.offset(slot, 0, -delta);

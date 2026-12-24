@@ -64,8 +64,7 @@ public final class LivingPortalFunction implements LivingItemFunction, HasContai
         boolean hasPosition = PortalPositionResolver.resolve(ctx).isPresent();
         IntPredicate fluid = fluidAt(tick);
         for (var region : before.regions()) {
-            if (!hasPosition || region.width() != ctx.getWidth()
-                    || !PortalStructure.validate(ctx, region.slots(), fluid)) {
+            if (!hasPosition || !PortalStructure.validate(ctx, region, fluid)) {
                 after = after.withoutRegion(region);
             }
         }

@@ -26,11 +26,15 @@ class ContainerInfoTooltipTest {
             && t.getKey().endsWith(".layout")).findFirst().orElseThrow().getContents();
         assertArrayEquals(new Object[] {3, 4L}, geometry.getArgs());
     }
-    @Test void heuristicWarning_isVisibleWithoutAdvancedTooltips() {
-        var lines = ContainerInfoTooltip.lines(info(ContainerLayout.Source.HEURISTIC), false);
-        assertTrue(hasKey(lines, "heuristic"));
-        assertTrue(hasKey(lines, "calibrate"));
-        assertFalse(hasKey(ContainerInfoTooltip.lines(info(ContainerLayout.Source.RULE), false), "heuristic"));
+    @Test void unknownLayout_showsHintWithoutGeometry() {
+        var unknown = new ContainerMenuInfo(ContainerMenuInfo.Status.AVAILABLE, ContainerKind.WORLD_BLOCK,
+            10, ContainerLayout.UNKNOWN, "test:container");
+        var lines = ContainerInfoTooltip.lines(unknown, false);
+        assertTrue(hasKey(lines, "layout_unknown"));
+        assertTrue(hasKey(lines, "unknown_hint"));
+        assertFalse(hasKey(lines, "layout"));
+        assertEquals(0L, unknown.rows());
+        assertFalse(hasKey(ContainerInfoTooltip.lines(info(ContainerLayout.Source.RULE), false), "layout_unknown"));
     }
     @Test void unavailableDoesNotClaimNonHost() {
         var lines = ContainerInfoTooltip.lines(ContainerMenuInfo.UNAVAILABLE, true);

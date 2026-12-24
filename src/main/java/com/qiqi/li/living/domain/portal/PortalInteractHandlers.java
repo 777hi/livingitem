@@ -65,7 +65,7 @@ public final class PortalInteractHandlers {
         ItemStack carried = player.containerMenu.getCarried();
         if (!isIgniter(carried) || !slot.getItem().isEmpty()) return;
         ContainerContext ctx = context(player, slot);
-        if (ctx == null || PortalPositionResolver.resolve(ctx).isEmpty()) return;
+        if (ctx == null || ctx.getWidth() <= 0 || PortalPositionResolver.resolve(ctx).isEmpty()) return;
         int logical = ctx.toLogicalSlot(slot.getContainerSlot());
         TickContext tick = new TickContext(ctx);
         ContainerPortalData data = LivingPortalFunction.maintain(ctx, tick);

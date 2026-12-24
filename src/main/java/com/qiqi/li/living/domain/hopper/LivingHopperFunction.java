@@ -310,6 +310,7 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
         tooltipAdder.accept(Component.translatable("tooltip.livingitem.hopper.advanced.container.title")
             .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
 
+        if (slotInfo.containerWidth() <= 0) return;   // 布局未知：无几何信息可展示
         Grid grid = Grid.of(slotInfo.containerSize(), slotInfo.containerWidth());
         tooltipAdder.accept(Component.translatable(
             "tooltip.livingitem.hopper.advanced.container.size",

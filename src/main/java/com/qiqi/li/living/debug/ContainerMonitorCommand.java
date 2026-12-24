@@ -29,6 +29,7 @@ import net.neoforged.neoforge.items.IItemHandler;
 import com.qiqi.li.living.api.LivingItemFunction;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerChunkCache;
+import com.qiqi.li.living.container.ContainerLayoutResolver;
 import com.qiqi.li.living.container.ContainerLivingItemHandler;
 import com.qiqi.li.living.container.ItemFormContainers;
 import com.qiqi.li.living.container.MenuSlotOwners;
@@ -189,9 +190,14 @@ public class ContainerMonitorCommand {
         lines.add(String.format("[Inspect] 身份: 关联位置=%s 双箱半位find=%s",
                 context.getAssociatedBlockPositions(), halves));
         var layout = context.getLayout();
-        lines.add(String.format("[Inspect] 布局: 槽位=%d 列=%d 行=%d 来源=%s",
-                context.getSize(), layout.columns(), Math.ceilDiv(context.getSize(), layout.columns()),
-                layout.source()));
+        if (layout.isKnown()) {
+            lines.add(String.format("[Inspect] 布局: 槽位=%d 列=%d 行=%d 来源=%s",
+                    context.getSize(), layout.columns(), Math.ceilDiv(context.getSize(), layout.columns()),
+                    layout.source()));
+        } else {
+            lines.add(String.format("[Inspect] 布局: 槽位=%d 列=未知 行=未知 来源=%s（候选提示 %d 列，未生效）",
+                    context.getSize(), layout.source(), ContainerLayoutResolver.suggestedColumns(context.getSize())));
+        }
         for (BlockEntity half : context.getAssociatedBlockEntities()) {
             String halfType = half.getBlockState().hasProperty(BlockStateProperties.CHEST_TYPE)
                     ? String.valueOf(half.getBlockState().getValue(BlockStateProperties.CHEST_TYPE)) : "-";

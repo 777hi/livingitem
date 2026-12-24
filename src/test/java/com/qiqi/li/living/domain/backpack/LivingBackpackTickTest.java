@@ -83,6 +83,8 @@ class LivingBackpackTickTest {
             return "test_probe";
         }
 
+        @Override public boolean requiresLayout() { return false; }
+
         @Override
         public void tick(List<SlotEntry> entries, ContainerContext context, TickContext tick, Level level) {
             hostAnchors.add(context.getHostAnchor());
