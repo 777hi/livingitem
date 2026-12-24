@@ -3,6 +3,7 @@ package com.qiqi.li.living.domain.battle;
 import java.util.HashMap;
 import java.util.Map;
 
+import com.qiqi.li.living.container.ContainerLivingItemHandler;
 import com.qiqi.li.living.util.StaticCacheRegistry;
 
 /**
@@ -17,6 +18,8 @@ public final class BattleDamageLedger {
 
     static {
         StaticCacheRegistry.onServerStop(server -> PENDING.clear());
+        // 整键失效：战局键即容器缓存键，容器销毁 / 回收时清掉未结算的伤害
+        ContainerLivingItemHandler.onKeyInvalidated(PENDING::remove);
     }
 
     private BattleDamageLedger() {}
@@ -32,5 +35,10 @@ public final class BattleDamageLedger {
         if (battleKey == null) return Map.of();
         Map<Integer, Float> pending = PENDING.remove(battleKey);
         return pending == null ? Map.of() : pending;
+    }
+
+    /** 测试用：该战局键是否仍有未结算伤害。 */
+    static boolean holds(String battleKey) {
+        return battleKey != null && PENDING.containsKey(battleKey);
     }
 }

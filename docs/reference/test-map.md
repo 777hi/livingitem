@@ -171,6 +171,7 @@ src/test/java/com/qiqi/li/
 │   │   │   └── LivingBackpackTooltipTest.java  # 活背包 tooltip 的 容器 ID 行 （2026-10-26，用户定）。
 │   │   ├── battle/
 │   │   │   ├── BattleEventFeedTest.java  # ⚠️ 源码无类注释
+│   │   │   ├── BattleKeyInvalidationTest.java  # 战局旁表随整键失效清理：容器销毁 / 回收后同键重建不得沿用旧战局的事件与伤害。
 │   │   │   └── BattleMathTest.java  # ⚠️ 源码无类注释
 │   │   ├── beacon/
 │   │   │   ├── BeaconBaseBlocksTest.java  # 底座判定的可测部分：isBase 真值表 + 非方块 / 空栈拒绝。

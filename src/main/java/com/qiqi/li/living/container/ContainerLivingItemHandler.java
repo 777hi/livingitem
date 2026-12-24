@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -137,11 +138,23 @@ public class ContainerLivingItemHandler {
     private static BiConsumer<String, Set<Integer>> runtimeSlotInvalidator = (key, slots) -> {};
     private static Consumer<String> runtimeContainerInvalidator = key -> {};
 
+    /**
+     * 整键失效监听：旁表（同步记录、战局事件队列等）随 {@link #removeDataByKey} 清理。
+     * 缓存类在自己的 static 块里登记；监听在调用线程同步执行，只能改内存表，
+     * 不得查世界 / 能力、不得发包；某一项抛错只记日志，不阻断其余监听。
+     */
+    private static final List<Consumer<String>> KEY_INVALIDATION_LISTENERS = new CopyOnWriteArrayList<>();
+
     /** common setup 接线；两个回调都必须同步作废缓存，不发送网络包。 */
     public static void setRuntimeInvalidators(BiConsumer<String, Set<Integer>> slots,
                                               Consumer<String> container) {
         runtimeSlotInvalidator = java.util.Objects.requireNonNull(slots);
         runtimeContainerInvalidator = java.util.Objects.requireNonNull(container);
+    }
+
+    /** 登记一个按缓存键的失效清理项（显式删除与超时回收都经过 {@link #removeDataByKey}）。 */
+    public static void onKeyInvalidated(Consumer<String> listener) {
+        KEY_INVALIDATION_LISTENERS.add(java.util.Objects.requireNonNull(listener));
     }
 
     /** 维度 + 坐标，作为位置索引的键（含维度，避免跨维度同坐标冲突） */
@@ -239,6 +252,13 @@ public class ContainerLivingItemHandler {
         POS_TO_CACHE_KEY.values().removeIf(cacheKey::equals);
         LIVING_SLOT_ITEMS.remove(cacheKey);
         runtimeContainerInvalidator.accept(cacheKey);
+        for (Consumer<String> listener : KEY_INVALIDATION_LISTENERS) {
+            try {
+                listener.accept(cacheKey);
+            } catch (RuntimeException e) {
+                LOGGER.warn("容器失效监听失败 key={}", cacheKey, e);
+            }
+        }
     }
 
     // ==================== 运行时缓存生命周期（方案 A，2026-10-11） ====================

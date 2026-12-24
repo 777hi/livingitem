@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.qiqi.li.living.container.ContainerLivingItemHandler;
 import com.qiqi.li.living.util.StaticCacheRegistry;
 
 /**
@@ -24,6 +25,8 @@ public final class BattleEventFeed {
 
     static {
         StaticCacheRegistry.onServerStop(server -> FEED.clear());
+        // 整键失效：战局键即容器缓存键，容器销毁 / 回收时清掉未取走的队列
+        ContainerLivingItemHandler.onKeyInvalidated(FEED::remove);
     }
 
     private BattleEventFeed() {}
@@ -49,5 +52,10 @@ public final class BattleEventFeed {
 
     public static void clear(String battleKey) {
         if (battleKey != null) FEED.remove(battleKey);
+    }
+
+    /** 测试用：该战局键是否仍有条目（含空队列）。 */
+    static boolean holds(String battleKey) {
+        return battleKey != null && FEED.containsKey(battleKey);
     }
 }

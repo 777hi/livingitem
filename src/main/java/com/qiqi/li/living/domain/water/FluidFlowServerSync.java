@@ -20,6 +20,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
+import com.qiqi.li.living.container.ContainerLivingItemHandler;
 import com.qiqi.li.living.container.ContainerViewers;
 import com.qiqi.li.living.container.TickableContainerContext;
 import com.qiqi.li.living.util.StaticCacheRegistry;
@@ -54,6 +55,8 @@ public final class FluidFlowServerSync {
     static {
         // static 缓存清理：登记与 clearRuntimeState() 同文件（见 StaticCacheRegistry 类注释「登记位置」）
         StaticCacheRegistry.onServerStop(s -> FluidFlowServerSync.clearRuntimeState());
+        // 整键失效：容器销毁 / 回收后同键重建不得沿用旧的已同步记录
+        ContainerLivingItemHandler.onKeyInvalidated(CLIENT_ACTIVE::remove);
     }
 
     private FluidFlowServerSync() {}

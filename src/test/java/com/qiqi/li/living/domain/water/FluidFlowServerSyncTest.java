@@ -109,6 +109,22 @@ class FluidFlowServerSyncTest {
     }
 
     @Test
+    @DisplayName("整键失效：容器销毁后同键重建不沿用旧的已同步记录")
+    void keyInvalidated_clearsClientActive() {
+        String removed = "minecraft:overworld|chest_1_1_1";
+        String kept = "minecraft:overworld|chest_2_2_2";
+        FluidFlowServerSync.markActiveAndCheckClear(removed, true);
+        FluidFlowServerSync.markActiveAndCheckClear(kept, true);
+
+        ContainerLivingItemHandler.removeDataByKey(removed);
+
+        assertFalse(FluidFlowServerSync.markActiveAndCheckClear(removed, false),
+            "旧记录已随整键失效清掉 ⇒ 新容器无数据时不该发清空包");
+        assertTrue(FluidFlowServerSync.markActiveAndCheckClear(kept, false),
+            "其它键的已同步记录不受影响");
+    }
+
+    @Test
     @DisplayName("真实单箱：稳定非空流体连续两拍都实际发包，只发给本箱查看者")
     void realChest_unchangedFlows_sendOnEveryTick() {
         SingleChestFixture fixture = singleChest();

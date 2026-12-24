@@ -25,7 +25,7 @@
 | `BeaconEntityHostSync` | 登记 | `current` |
 | `BeaconPlayerHostSync` | 登记 | `current` |
 | `ContainerChunkCache` | 登记 | `INSTANCE` |
-| `ContainerLivingItemHandler` | 登记 | `CONTAINER_DATA` `LAST_SEEN` `LIVING_SLOT_ITEMS` `POS_TO_CACHE_KEY` |
+| `ContainerLivingItemHandler` | 登记 | `CONTAINER_DATA` `KEY_INVALIDATION_LISTENERS` `LAST_SEEN` `LIVING_SLOT_ITEMS` `POS_TO_CACHE_KEY` |
 | `ContainerRuntimeCache` | 登记 | `dirtyContainers` `store` |
 | `DoubleChestResolvers` | ⚠️ 本类无清理入口 | `RESOLVERS` |
 | `EntityContainers` | ⚠️ 本类无清理入口 | `PROVIDERS` |
@@ -77,13 +77,13 @@
 | J4 | `removeSlot` 删空内层后**连外层键一起删**（2026-11-01）；⚠️ 要断言这件事只能用 `holdsContainer(key)`，**不能用 `getSnapshot`** | `ContainerRuntimeCache#removeSlot`（空 ⇒ `store.remove`）· 判据测试 `ContainerCacheSweepTest.removeSlot_lastSlot_deletesOuterKey` | `getSnapshot` 对「无键」和「有键但空壳」都返回空 map ⇒ 用它断言等于没断言（这正是当初空壳能活下来的原因：没人看得见） |
 | J5 | `ItemFormLiveViews#VIEWS` 有**两条**回收路：`find()` 命中过期的惰性删 + 容器层 sweep 的 `evictExpired(nowMs)` 主动删（2026-11-01） | `ItemFormLiveViews#find` / `#evictExpired` · 判据测试 `ItemFormLiveViewsTest.evictExpired_removesStaleEntriesWithoutAnyQuery` | 以为惰性过期够用 ⇒ 背包停 tick 且再无人按该 UUID 取货时条目常驻到停服，并强引用第三方 `IItemHandler`（没人查询就没人回收的「惰性回收」陷阱） |
 | J6 | **卸载事件里不得查世界 / 能力，但可以直接改 tick 线程的表**（主线程） | `D-container-22` · 推导链见 [event-threading.md](event-threading.md) §2 | 两个方向都错过：① 把它当异步线程，去写「只入队 + drain」的无谓改造（已作废一次）；② 在卸载事件里查能力 ⇒ 再入触发区块加载 |
-| J6 | **卸载事件里不得查世界 / 能力，但可以直接改 tick 线程的表**（主线程） | `D-container-22` · 推导链见 [event-threading.md](event-threading.md) §2 | 两个方向都错过：① 把它当异步线程，去写「只入队 + drain」的无谓改造（已作废一次）；② 在卸载事件里查能力 ⇒ 再入触发区块加载 |
 | J7 | 跨维度广播表（`BeaconPlayerHostSync` / `BeaconChestHost` / `LivingToolHostSync`）的当 tick 快照**只能在 tick 头 `beginTick` 清，不能在逐维度 flush 里清** | flush 是 per-level 调用（`LivingItem#onServerTick` 各 flush 点）· `BroadcastDedup.java:41`「⚠️ 不是本维度的：用本维度会误删其它维度玩家的记录」 | 在第二个维度的 flush 里清空 ⇒ 第一个维度刚算出的记录被抹掉 ⇒ 联机玩家看不到对方 |
 | J8 | `LearnedLayouts` **落盘**（`config/living_item/…json`） | 该类 load/save 路径 | 以为清内存就清掉了学习结果；测试要调 `clearForTest`，否则单例污染下一个用例 |
 | J9 | 「哪些表没有停服清理」目前的答案是 **0 项**：`FailureThrottle` 与 `MapUpdateSkipHelper` 已在 2026-11-01 补登记；名单区剩下的三个 ⚠️ 都不是缺口（见 §3） | 两个类的 `static { StaticCacheRegistry.onServerStop(...) }` · 判据测试 `FailureThrottleTest.serverStopCleanup_isRegistered` / `MapUpdateSkipHelperTest.serverStopCleanup_isRegistered` | 换存档时的**漏报**与**永久跳过刷新**（不是内存问题）：旧存档的失败 key 会吃掉新存档的首条完整栈；`getTickCount()` 从 0 重来，旧 `cooldowns` / `lastUpdateTick` 让 `currentTick - lastTick < 20` 恒真 ⇒ 新存档里活地图刷新被永久跳过且无报错 |
 | J10 | 清理钩子必须登记在**缓存类自己的文件**里（`StaticCacheRegistry.onServerStop` 出现在该类 static 块） | `StaticCacheRegistry` 类头约定 · 名单区「清理入口」列之所以能机器推，靠的就是这条约定 | 登记写在别处 ⇒ 名单把它判成「无清理入口」，读该类的人也看不到「会不会被清」；新表漏登记的失败模式正是这套机制要防的（`LivingToolPlayerSync` 一例见 §3） |
 | J11 | `LivingItemManager#APPLICABLE_CACHE`、`LearnedLayouts#LEARNED/AMBIGUOUS` 显示「⚠️ 本类无清理入口」但**不是缺口** | 前者按 `Item` 类型有界且启动后基本只读（`LivingItemManager#APPLICABLE_CACHE` 声明处）；后者**故意落盘**（`config/living_item/…json`，见 J8），用户侧可经 `container remove learned ...` 清除，但仍刻意不挂停服钩子 | 误当泄漏去加停服清理 ⇒ 反而把跨存档的学习结果清掉，或为一个不增长的缓存白加一层清理 |
 | J12 | `LAST_SEEN` 只由正常 tick 的 `trackLivingSlots` 续期；首次 `entry` 创建以 `putIfAbsent` 补登记，查询不续期；整键删除同步清时间记录。唯一过期回收口是 `sweepUnseenContainers` | `D-container-23` · [生命周期契约](container-data-lifecycle.md) §2 · 判据测试 `ContainerCacheSweepTest` | ① 按领域账本年龄删活跃条目 ⇒ 海绵能力假边沿；② 仅查询创建不登记 ⇒ 无人回收；③ 显式删除留下旧章 ⇒ 同键重建误收；④ 按空 store 删索引 ⇒ 活物品-only 容器破坏清理打空 |
+| J13 | 按缓存键的旁表（`FluidFlowServerSync#CLIENT_ACTIVE`、`BattleDamageLedger#PENDING`、`BattleEventFeed#FEED`）随整键失效清理 | `ContainerLivingItemHandler#removeDataByKey` 末尾结清 `onKeyInvalidated` 监听 · 各表在自己 static 块登记 · 判据测试 `FluidFlowServerSyncTest.keyInvalidated_clearsClientActive` / `BattleKeyInvalidationTest` | 不登记 ⇒ 容器销毁 / 回收后同键重建沿用旧记录（旧的「已下发」边沿误发空快照、旧战局伤害或事件串入新容器），要到停服才清 |
 
 ---
 
