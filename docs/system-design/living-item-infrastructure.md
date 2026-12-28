@@ -2028,7 +2028,7 @@ SlotInteractions.java
 是活漏斗传输层继 SlotAccessor 之后的第二个扩展点：
 
 ```java
-// 注册（内置条目在 SlotInteractions 静态块）
+// 注册（领域在各自 *Registration 里调用；transfer 不设内置条目）
 SlotInteractions.register(new FarmlandBonemealInteraction());   // 骨粉 → 活耕地 = 施肥
 
 // 两个分发入口 —— 三处传输分支只调这两个，与具体交互无关
@@ -2049,6 +2049,7 @@ SlotInteractions.tryInteractFromNeighbor(handler, pos, targetStack, level, filte
 | 调用点 | 容器内 `TransferPipeline.executeInContainer` / 跨容器推送 `tryPushToNeighbor` / 跨容器拉取 `pullFromNeighbor` |
 | 源槽 Accessor | 三处都用既有工厂入口（容器内/推送 `create`、拉取 `createForNeighbor`）；非箱类活物品在 `create` 处返回 null，与准入规则同口径 |
 | 扩展成本 | 新增交互 = 1 个实现类 + 1 行注册，**零传输代码改动** |
+| 顺序与兜底 | 按 `SlotInteraction#priority()` 升序**稳定排序**（默认 0，同优先级保持注册顺序；注册时重建不可变快照）；未命中 / 命中但不生效 / 模拟提取为空 ⇒ 返回 false（不扣货不设冷却），由调用方回落通用传输。守卫 `SlotInteractionOrderTest` |
 | 相关文档 | [living-hopper-tech.md §6.2.1](../tech/living-hopper-tech.md)（三处调用点与扩展方式）、§6.2.2（跨容器能力覆盖矩阵） |
 
 > **边界**：`SlotAccessor` / `SlotInteractions` 只覆盖**容器内**的传输与槽位交互。

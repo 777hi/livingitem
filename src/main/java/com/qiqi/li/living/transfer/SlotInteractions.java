@@ -1,8 +1,9 @@
 package com.qiqi.li.living.transfer;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 import javax.annotation.Nullable;
 
@@ -45,31 +46,67 @@ import net.neoforged.neoforge.items.IItemHandler;
  * （活箱子/活末影箱除外）。施肥属传输语义，故<b>活骨粉（活物品）不会被漏斗施肥</b>；
  * 活骨粉的手动用途在 GUI 右键（那里本就要求活化）。</p>
  *
+ * <h3>顺序与未命中兜底</h3>
+ * <p>注册表按 {@link SlotInteraction#priority()} 升序**稳定排序**（数值小的先匹配，相同
+ * 优先级保持注册顺序）⇒ 不同优先级的匹配结果与注册先后无关；注册表在注册时重建为不可变
+ * 快照，热路径迭代无锁。</p>
+ * <p>未命中 / 命中但 {@code interact} 返回 false / 源槽模拟提取为空 ⇒ 三个入口都返回
+ * {@code false}（不扣货、不设冷却、不产生其它副作用），由调用方回落各自的通用传输路径
+ * 兜底（容器内通用插入、跨容器推送通用插入、跨容器拉取通用拉取）——分发器不在这里重做插入。</p>
+ *
  * <h3>扩展方式</h3>
  * <pre>{@code
  * // 1. 实现 SlotInteraction（matches 纯谓词 + interact 就地改 target + equals 零空转）
- * // 2. 注册（内置条目在下方静态块，模组自己的可放 commonSetup）
+ * // 2. 注册（领域在自己的 *Registration 里调用，不设内置静态块）
  * SlotInteractions.register(new MyInteraction());
  * }</pre>
  */
 public final class SlotInteractions {
 
-    /** 注册的交互条目（按注册顺序匹配，先注册者优先——同一组合不应注册多条）。 */
-    private static final List<SlotInteraction> INTERACTIONS =
-        Collections.synchronizedList(new ArrayList<>());
+    /** 交互条目：按 priority 升序稳定排序后重建的不可变快照（热路径无锁迭代）。 */
+    private static final Object ORDER_LOCK = new Object();
+    private static volatile List<SlotInteraction> ORDERED = List.of();
+    private static final Comparator<SlotInteraction> ORDER =
+        Comparator.comparingInt(SlotInteraction::priority);
 
     static {
-        // ⚠️ 领域交互（骨粉 → 活耕地）**不在这里注册**（2026-10-08：transfer 不再认识领域）——
-        // 由 FarmlandRegistration 调 register(...) 登记。
+        // ⚠️ 领域交互（骨粉 → 活耕地 / 活树苗）**不在这里注册**（2026-10-08：transfer 不再认识领域）——
+        // 由 FarmlandRegistration / SaplingRegistration 调 register(...) 登记。
     }
 
     private SlotInteractions() {}
 
     /**
-     * 注册一条槽位交互。重复注册同一组合时先注册者优先（调用方无需去重）。
+     * 注册一条槽位交互。重复注册同一组合时按 {@link SlotInteraction#priority()} 与注册顺序
+     * 先到者优先（调用方无需去重）。
      */
     public static void register(SlotInteraction interaction) {
-        INTERACTIONS.add(interaction);
+        Objects.requireNonNull(interaction, "interaction");
+        synchronized (ORDER_LOCK) {
+            List<SlotInteraction> next = new ArrayList<>(ORDERED);
+            next.add(interaction);
+            next.sort(ORDER);
+            ORDERED = List.copyOf(next);
+        }
+    }
+
+    /** 稳定排序：数值小的在前，相同优先级保持注册顺序（包级可见供测试）。 */
+    static List<SlotInteraction> sortByPriority(List<SlotInteraction> input) {
+        List<SlotInteraction> copy = new ArrayList<>(input);
+        copy.sort(ORDER);
+        return copy;
+    }
+
+    /** 测试专用：当前注册表快照（按生效顺序，不可变）。 */
+    static List<SlotInteraction> snapshotForTest() {
+        return ORDERED;
+    }
+
+    /** 测试专用：替换注册表内容（隔离 / 恢复，避免静态表跨测试污染；同样按优先级排序）。 */
+    static void replaceForTest(List<SlotInteraction> interactions) {
+        synchronized (ORDER_LOCK) {
+            ORDERED = List.copyOf(sortByPriority(interactions));
+        }
     }
 
     /**
@@ -110,7 +147,7 @@ public final class SlotInteractions {
     public static boolean canInteract(ItemStack cargo, ItemStack target) {
         if (cargo.isEmpty() || target.isEmpty()) return false;
         if (!isEligibleCargo(cargo)) return false;
-        for (SlotInteraction interaction : INTERACTIONS) {
+        for (SlotInteraction interaction : ORDERED) {
             if (interaction.matches(cargo, target)) return true;
         }
         return false;
@@ -125,6 +162,10 @@ public final class SlotInteractions {
      *
      * <p>调用方若需避免无谓的 Accessor 分配，可先用 {@link #canInteract} 做廉价筛选。</p>
      *
+     * <p>按优先级稳定顺序尝试：命中但 {@code interact} 返回 false / 源槽模拟提取为空 ⇒
+     * 继续下一条；全部未命中或不生效 ⇒ 返回 false（不扣货、不设冷却），<b>由调用方回落
+     * 通用传输</b>。</p>
+     *
      * @param source 源槽 Accessor（承载模拟优先协议；过滤器已在其内部生效）
      * @param cargo  源槽货物（真实槽位物品，用于 matches 筛选）
      * @param target 目标槽物品（BE 容器实时引用，交互就地修改）
@@ -138,7 +179,7 @@ public final class SlotInteractions {
         if (!(level instanceof ServerLevel serverLevel)) return false;
         if (origin == null) return false;
 
-        for (SlotInteraction interaction : INTERACTIONS) {
+        for (SlotInteraction interaction : ORDERED) {
             if (!interaction.matches(cargo, target)) continue;
             int amount = interaction.consumeAmount();
             // 模拟优先：先试算，交互生效才真扣（源不足/被过滤 → 空栈 → 交给下一条）

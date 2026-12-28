@@ -135,7 +135,6 @@
 
 1. ⏳ **规则 JSON 挂原版 reload 钩子 / 迁 `data/living_item/`**：4 个规则 JSON 仍在 `assets/living_item/`，`data/living_item/` 不存在；`AddReloadListenerEvent` 全库 0 命中，现靠 `commonSetup` 装载 + 4 个命令 reload。触发门见路线图 §4.5；「非标准 JSON 不被原版解析」须实机验证。
 2. ⏳ **落盘结构留 `version` 字段**：4 个配置 JSON 已有；Codec / SavedData（`ContainerFluidData` / `FilterData` / `LearnedLayouts` / `ContainerDataSavedData`）无 version。1.0 前必须在位（路线图 §4.4），alpha 不做旧存档兼容。
-3. ⏳ **`SlotInteractions` 加确定性排序 + 未命中兜底**：当前仍是注册顺序 List、未命中静默返回 false；`LivingItemManager.sortFunctionsByPriority` + `TickOrderTest` 是现成参照。
 5. ⏳ **Q12：分层违规报告是否接进 `doc_check.py`**：CI 现独立跑 `check_layers.py`（`build.yml:56`），`doc_check` 的检查项里没有分层。
 
 ## 文档系统维护（2026-11-22 登记）

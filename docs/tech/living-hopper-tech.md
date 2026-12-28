@@ -235,7 +235,7 @@
 | `LivingChestAccessor` | `domain/chest/LivingChestAccessor.java` | 活箱子访问器，通过 LivingChestFunction API 操作虚拟存储 |
 | `SlotAccessorFactory` | `transfer/SlotAccessorFactory.java` | 工厂类，根据槽位物品类型创建对应 SlotAccessor 实例 |
 | `SlotInteraction` | `transfer/SlotInteraction.java` | 槽位交互接口：「货物 × 目标槽」替代语义（matches 纯谓词 + interact 就地改 target + consumeAmount） |
-| `SlotInteractions` | `transfer/SlotInteractions.java` | 槽位交互注册表 + 分发器（`tryInteract` 已知货物 / `tryInteractFromNeighbor` 拉取方向）+ **货物准入唯一定义点 `isEligibleCargo`**，三处传输分支唯一入口 |
+| `SlotInteractions` | `transfer/SlotInteractions.java` | 槽位交互注册表 + 分发器（`tryInteract` 已知货物 / `tryInteractFromNeighbor` 拉取方向；priority 稳定排序，未命中由调用方兜底）+ **货物准入唯一定义点 `isEligibleCargo`**，三处传输分支唯一入口 |
 | `FarmlandBonemealInteraction` | `domain/farmland/FarmlandBonemealInteraction.java` | 内置交互：骨粉 → 活耕地 = 施肥 |
 | `ContainerCompatibilityConfig` | `transfer/ContainerCompatibilityConfig.java` | 容器兼容性规则注册表，支持配置不同模组容器的布局参数 |
 | `SlotMapping` | `model/SlotMapping.java` | 不可变槽位映射模型，12种预设方向 |
@@ -1041,6 +1041,11 @@ ContainerContext 维护一个 Set<Integer> transferredTargetSlots
 2. **equals 零空转**：耕地无实际变化（如已冻结的成熟耕地）返回 false → 不烧骨粉。
 3. **只动 target**：实现方就地改目标槽组件；同步由调用方负责。
 
+**顺序与未命中兜底（2026-12-25）**：条目按 `SlotInteraction#priority()` 升序**稳定排序**
+（默认 0，同优先级保持注册顺序；注册时重建不可变快照，热路径无锁）——不同优先级的匹配结果
+与注册先后无关。全部未命中 / 命中但 `interact` 返回 false / 源槽模拟提取为空 ⇒ 返回 false
+（不扣货、不设冷却、不触碰源槽），由调用方回落各自的通用传输兜底。守卫：`SlotInteractionOrderTest`。
+
 **货物准入：活物品不作货物（隔离规则，唯一定义点 `SlotInteractions.isEligibleCargo`）**
 
 > 📄 本段是**漏斗域特有**的落地方式（骨粉施肥真值表 / 入口为何收在交互层）。
@@ -1114,7 +1119,7 @@ public class MyInteraction implements SlotInteraction {
     @Override public boolean interact(ItemStack cargo, ItemStack target, ServerLevel level, BlockPos origin) { ... }  // 只改 target；需要掷骰时用 origin
     // 可选：consumeAmount() 默认 1
 }
-SlotInteractions.register(new MyInteraction());   // 内置条目在 SlotInteractions 静态块注册
+SlotInteractions.register(new MyInteraction());   // 领域在各自 *Registration 注册；可选 priority() 默认 0
 ```
 
 **其余要点**（三处共用）：

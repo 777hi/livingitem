@@ -31,7 +31,8 @@ import net.minecraft.world.item.ItemStack;
  * </ol>
  *
  * <p>注册入口见 {@link SlotInteractions#register}——领域交互由各领域 Registration 自行
- * 登记（transfer 不认识领域），不设内置条目。</p>
+ * 登记（transfer 不认识领域），不设内置条目。多条交互可命中同一组合时按
+ * {@link #priority()} 升序稳定排序（同优先级保持注册顺序）。</p>
  */
 public interface SlotInteraction {
 
@@ -64,5 +65,15 @@ public interface SlotInteraction {
      */
     default int consumeAmount() {
         return 1;
+    }
+
+    /**
+     * 匹配优先级：数值小的先匹配（默认 0）；相同优先级保持注册顺序。
+     *
+     * <p>只用于两条以上交互可能命中同一「货物 × 目标槽」组合时的确定性排序
+     * （与 {@code LivingItemFunction#getTickPriority()} 同款稳定排序）。</p>
+     */
+    default int priority() {
+        return 0;
     }
 }

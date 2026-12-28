@@ -87,7 +87,7 @@ default Set<DataComponentType<?>> getOwnedComponentTypes() { return Set.of(); }
 | 可选接口 `RouteRegistrar`（标记） | `living/api/` | ✅（2026-11-01）实现者的槽位可作跨容器路由注册方（当前活漏斗）；路由表按能力自查注册方是否离场，不 import 注册方域 |
 | `TransferTargetPolicies.register` | `living/transfer/` | ✅（2026-11-01）传输目标接管策略：目标槽在 canPlaceItem 模拟之后、Accessor 级分发的「改目的地」语义（形状对齐 `SlotInteractions`；两者分发阶段不可互换） |
 | `MechanicalReceivers.register` | `living/transfer/` | ✅（2026-11-03）机械施压接收端：共享层提供原始本体源 + 实际交付量 q，领域只认中立请求；首个 matches 独占（返回0也不回落）。当前实现者：活漏斗；common setup 注册，按类去重 |
-| `SlotInteractions.register` | `SlotInteractions.java` | ⚠️ public，但全仓仅 1 处调用（内置静态块）——**从未被外部验证** |
+| `SlotInteractions.register` | `SlotInteractions.java` | ✅（2026-12-25）槽位交互扩展点：`SlotInteraction#priority()` 升序稳定排序（默认 0，同优先级保持注册顺序）；未命中 / 不生效返回 false，由调用方回落通用传输。当前 2 处领域注册（活耕地 / 活树苗）；守卫 `SlotInteractionOrderTest` |
 | `LivingIconRegistry.register` | `LivingIconRegistry.java` | ⚠️ public，但内置调用时机在 mod 构造函数，无时序契约 |
 | `ContainerHandoff.registerMover` | `living/container/ContainerHandoff.java` | ✅ 容器级数据跨形态搬运方向注册（`Mover` 两方向都要实现；内置水 / 门 / 电领域注册） |
 | `ItemFormContainers.register` | `living/container/ItemFormContainers.java` | ✅ 物品形态容器来源注册（第三方背包物品接入；内置 `SophisticatedBackpackSource`） |
@@ -113,7 +113,7 @@ default Set<DataComponentType<?>> getOwnedComponentTypes() { return Set.of(); }
 |---|---|
 | `registerFunction` | `FMLCommonSetupEvent` |
 | `MechanicalReceivers.register` | `FMLCommonSetupEvent`（各领域 `*Registration.register`；按实现类去重） |
-| `SlotInteractions.register` | **静态块** |
+| `SlotInteractions.register` | `FMLCommonSetupEvent`（领域 `*Registration`） |
 | `LivingIconRegistry.registerAll` | **mod 构造函数** |
 
 ⇒ 第三方若想给自己的活物品配图标，必须在 `LivingIconRegistry.onRegisterAdditionalModels`
@@ -343,5 +343,5 @@ jar 不在此限。引入例外只有一个前提：许可证允许再分发且�
 ## 2. 验证入口
 
 - 注册与组件：`LivingItemRegistrationTest`、`ComponentOwnershipTest`、`ActivationHookTest`；夹具隔离见 [测试指南](../guides/unit-testing.md)。
-- 执行次序：`TickOrderTest` 只验证功能列表；容器执行阶段与同拍移动 / 撤销由 `ContainerTickOrderIntegrationTest` 与 `ContainerMoveStackTest` 固定，漏斗红石锁定由 `HopperRedstoneLockTest` 固定。
+- 执行次序：`TickOrderTest` 只验证功能列表；容器执行阶段与同拍移动 / 撤销由 `ContainerTickOrderIntegrationTest` 与 `ContainerMoveStackTest` 固定，漏斗红石锁定由 `HopperRedstoneLockTest` 固定；槽位交互优先级排序与未命中回落由 `SlotInteractionOrderTest` 固定。
 - 领域注册归各自 `*Registration`，本体保留显式装配目录；规则数据与代码处理器分开，见 [交互规则](../guides/interaction-rules.md)。`python tools/check_layers.py` 核对纳入清单的注册入口，不能证明独立附属已可接入。

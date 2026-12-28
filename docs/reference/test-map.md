@@ -385,6 +385,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── PlainSlotAccessorTest.java  # PlainSlotAccessor 的回滚契约：只回原槽；装不下/被占就报告，不找其它槽、不落地。
 │   │   ├── SlotAccessorTransferConservationTest.java  # SlotAccessor#transfer 的守恒不变量测试。
 │   │   ├── SlotInteractionCargoGateTest.java  # 货物准入规则回归守卫（2026-09-15 用户定案：漏斗只认普通骨粉）。
+│   │   ├── SlotInteractionOrderTest.java  # SlotInteractions 顺序与兜底守卫（对照 LivingItemManager.sortFunctionsByPriority + TickOrderTest）： 内置交互默认 prior…
 │   │   └── TransferTargetPolicyDispatchTest.java  # TransferTargetPolicies 分发语义（纯桩策略，不涉及具体领域）： 目标无策略接管 → 源侧探测触发 + CONTINUE（回落通用传输） 目标被策略 REJECT → 探测不触发（…
 │   └── util/
 │       ├── BroadcastDedupTest.java  # 定向广播去重表的跨维度合并不变量（2026-10-23 定，2026-10-26 抽成共享工具）。
