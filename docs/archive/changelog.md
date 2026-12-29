@@ -15,6 +15,10 @@
 
 ---
 
+## 2026-12-29
+
+- 🐛 **活漏斗黑白名单链改回单向传播（按条目的有向可达）** —— 76aca393 起的「双层继承」把指向我的邻居整份累积 FilterData 直接 merge（`ensureFilterBuilt` memo 递归），链上条目会被绕圈并回：2 段链 `[A][H1→][H2→][B]` 双方都变成黑[A]+白[B]（期望 H1 只白[B]、H2 只黑[A]），互相指向变并集。`HopperFilterBuilder` 重写为按条目的有向可达传播：source 槽货物注册黑名单、target 槽货物注册白名单（级别取注册漏斗堆叠数，转发不改级），每条名单从注册漏斗沿 source/target 指向的活漏斗做 BFS（已访问集合含注册漏斗自身），写入全部可达漏斗；不回流、不绕环、注册方不持有自己发出的条目（删 `buildForSlot`/`inheritFilter`/`ensureFilterBuilt`/`mergeFilterData`，新增 `reachableFrom`/`isCargo` 与槽位累积器）。测试：新增 `HopperFilterChainTest`（2 段链 / 3 段链 / 互指 / 4 环 / 分叉中继 / 级别随注册方堆叠数 / 注册方不持有自己条目）。文档：`living-hopper-tech.md` §2.4.1 / §2.4.2 / §2.4.5 / §2.4.6 / §2.4.6a / §2.4.7 / §7.1 / §7.6 / §12.3；同次清理该文档历史段现状漂移（§10 读法声明、§10.22 瘦身留决策、v7/v8 变更注、§2.4.6a 精简、§7.7 / §11.2 过期方法与排查项）与 `living-piston-tech.md` 一处旧措辞。
+
 ## 2026-12-25
 
 - 🔀 **槽位交互注册表收尾：确定性排序 + 未命中兜底** —— `SlotInteraction` 新增 `priority()`（默认 0）；`SlotInteractions` 注册时按 `priority` 升序稳定排序并重建不可变快照（热路径无锁迭代），不同优先级的匹配顺序与注册先后无关、同优先级保持注册顺序；未命中 / 命中但 `interact` 返回 false / 模拟提取为空时返回 false（不扣货、不设冷却、不触碰源槽），由调用方回落通用传输兜底。守卫 `SlotInteractionOrderTest`（内置交互默认 0、稳定排序、注册重排、分发短路、命中未生效继续、未命中不触源槽、拉取入口回落）。文档：`living-item-infrastructure` §9.7、`living-hopper-tech` §6.2.1、`api-contract` 扩展点表与注册时机（同步纠正为领域 `*Registration` 注册，移除过期的「静态块」口径）。

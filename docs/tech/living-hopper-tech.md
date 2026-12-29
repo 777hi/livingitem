@@ -143,7 +143,7 @@
 | 1 统一入口 · 2 冷却 · 3 级联 · 4 自环 | §12.1「基础传输」验证清单 |
 | 5 活物品不作货物 | `SlotInteractions.isEligibleCargo`（货物准入**唯一定义点**） |
 | 6 方向 / 越界 | `CrossContainerTransferFaceSelectionTest` · §12.2 验证清单 |
-| 7 过滤 | `HopperFilterSyncTest` · §12.3「链式传递」 |
+| 7 过滤 | `HopperFilterSyncTest` · `HopperFilterChainTest` · §12.3「链式传递」 |
 | 8 跨容器 · 施肥 | `CrossContainerTransfer*Test` · `CrossContainerTransferFertilizeTest` |
 | 9 多批搬运 | `HopperBatchLoopTest`（钳 64 后端多批 / 预算封顶 / 批数硬上限 / 目标满即停） |
 
@@ -211,8 +211,8 @@
 │  │  (过滤链构建)        │  │     (槽位解析器)         │         │
 │  │                      │  │                          │         │
 │  │ • buildAll()         │  │ • 相对方向→绝对槽位索引  │         │
-│  │ • buildForSlot()     │  │ • 9列网格布局计算        │         │
-│  │ • inheritFilter()    │  │ • 边界检查               │         │
+│  │ • reachableFrom()    │  │ • 9列网格布局计算        │         │
+│  │ • 条目有向可达传递    │  │ • 边界检查               │         │
 │  └──────────────────────┘  └──────────────────────────┘         │
 └──────────────────────────────────────────────────────────────────┘
 ```
@@ -411,8 +411,8 @@ TransferPipeline.execute(ctx, level, hostSlot, sourceSlot, targetSlot, ...)
 **数量按精确值选模式，不是递增档位**：仅 2 对应 NBT、仅 3 对应 Tag，其余为 ID。
 判据为 `ItemFilterComponent.normalizeMode()`；回归入口为 `FilteredSlotAccessorTest`。
 
-**模式属于被读取的漏斗**：构建我的规则时读取邻居漏斗的堆叠数；沿链继续穿透时，
-每段改用该段漏斗自身的堆叠数，而不是沿用最初调用者的模式。
+**模式属于注册条目的漏斗**：条目级别（ID/NBT/Tag）取注册该条目的漏斗（`source`/`target` 槽放
+货物的那个漏斗）的堆叠数；沿链转发时原样保留，中继漏斗自身的堆叠数不改变条目级别。
 
 #### 2.4.2 过滤规则构建
 
@@ -439,48 +439,36 @@ TransferPipeline.execute(ctx, level, hostSlot, sourceSlot, targetSlot, ...)
 > 持久化没有正确性价值（玩家能打开 GUI 前，容器必然已 tick 重建过），反而徒增存档
 > 体积与脏写。组件照常随槽位同步包到达客户端，tooltip 展示链路不变。
 
-**过滤规则语义**：
+**过滤规则语义（注册 + 有向传递）**：
 
 ```
-邻居活漏斗的 target 指向我 → 邻居的 source 物品 = 我的黑名单
-邻居活漏斗的 source 指向我 → 邻居的 target 物品 = 我的白名单
+注册：活漏斗的 source 槽放普通货物 X → 注册一条黑名单条目 X
+      活漏斗的 target 槽放普通货物 Y → 注册一条白名单条目 Y
+传递：每条名单从注册漏斗出发，沿 source/target 指向的活漏斗逐跳传递；
+      到达的漏斗收下后继续沿自己指向的端传下去
+不回流：每条名单不重复经过已访问过的漏斗（注册漏斗本身也算已访问）——
+        注册方不持有自己发出的条目，互相指向 / 环自然止步，不并集
 ```
 
 **设计意图**：
-- 邻居向我推送物品（target 指向我）→ 我**黑名单**邻居的 source 物品，避免从源重复拉取相同物品
-- 邻居从我取物品（source 指向我）→ 我**白名单**邻居的 target 物品，确保我只拉取邻居需要的物品给它
+- 邻居向我推送物品（target 指向我）→ 邻居的 source 物品进我**黑名单**，避免从源重复拉取相同物品
+- 邻居从我取物品（source 指向我）→ 邻居的 target 物品进我**白名单**，确保我只拉取邻居需要的物品给它
+- 链式：名单沿指向链单向传播，不区分黑白名单走哪一端；中间漏斗同时拿到上游黑名单与下游白名单
 
-**buildFilterForSlot() 工作流程**（在 `HopperFilterBuilder.buildForSlot()` 中实现，由 `ContainerSnapshot.capture()` 委托调用）：
+**HopperFilterBuilder.buildAll() 工作流程**（由 `ContainerSnapshot.capture()` 经 `HopperSnapshotProvider` 调用）：
 
 ```java
-// HopperFilterBuilder.buildForSlot() — 容器级预计算（由 ContainerSnapshot 委托）
-// sourceOf/targetOf 数组已在 capture() 前半段计算完成
-for (int i = 0; i < containerSize; i++) {
-    if (i == mySlot) continue;
+// HopperFilterBuilder.buildAll() — 容器级预计算
+for (int origin = 0; origin < containerSize; origin++) {
+    if (!isLivingHopper(origin)) continue;
 
-    int neighborSourceSlot = sourceOf[i];
-    int neighborTargetSlot = targetOf[i];
-
-    // 非活漏斗槽位（sourceOf 和 targetOf 都为 -1）直接跳过
-    if (neighborSourceSlot == -1 && neighborTargetSlot == -1) continue;
-
-    // 读取邻居堆叠数确定过滤模式（无需调用 isLivingHopper/getHopperData/SlotResolver）
-    ItemStack neighborStack = ctx.getItem(i);
-    int mode = ItemFilterComponent.normalizeMode(neighborStack.getCount());
-
-    // 邻居向我传输 → 邻居的 source 物品 = 我的黑名单
-    if (neighborTargetSlot == mySlot) {
-        addToFilter(mode, filterItem, blacklist, blComposites, blTags, ...);
-    }
-
-    // 邻居从我取物 → 邻居的 target 物品 = 我的白名单
-    if (neighborSourceSlot == mySlot) {
-        addToFilter(mode, filterItem, whitelist, wlComposites, wlTags, ...);
-    }
+    // 注册种子：source 货物 = 黑名单，target 货物 = 白名单（级别用 origin 的堆叠数）
+    // 沿 origin 的 source/target 指向边做有向 BFS（visited 含 origin 自身）
+    // 把种子写入所有可达活漏斗的 FilterData；origin 自己不持有
 }
 ```
 
-**addToFilter() 辅助方法**：根据模式将物品添加到对应的数据集，同时记录来源槽位：
+**Accumulator.add()**：按条目级别将货物添加到对应的数据集，同时记录来源槽位（注册漏斗的 source/target 槽）：
 
 ```java
 switch (mode) {
@@ -496,7 +484,7 @@ switch (mode) {
 }
 ```
 
-根据当前过滤模式，同一物品会被记录到不同级别的数据集中：
+根据条目级别，同一物品会被记录到不同级别的数据集中：
 
 ```
 ID 模式:   blacklist/whitelist + blacklist_slots/whitelist_slots (物品ID集合 + 槽位)
@@ -586,134 +574,59 @@ allowsByPriority(item):
 | `bl_tag_slots` | ListTag\<Int\> | 黑名单Tag级对应槽位 |
 | `wl_tag_slots` | ListTag\<Int\> | 白名单Tag级对应槽位 |
 
-> **注意**：`mode` 不再作为 NBT 键持久化存储。模式由扫描时读取邻居活漏斗的堆叠数动态计算，不写入状态。
+> **注意**：`mode` 不再作为 NBT 键持久化存储。模式由注册条目的活漏斗的堆叠数动态计算（§2.4.1），不写入状态。
 
 > **v8 注意**：以上 FilterData 字段由 `HopperFilterBuilder.buildAll()` 每 tick 预计算后写回 DataComponent，而非由活漏斗自身构建。存档中可能包含旧数据，但每 tick 会被覆盖为最新值。
 
-#### 2.4.6 链式传递机制（双层继承 + 穿透混合模式）
+#### 2.4.6 链式传递机制（按条目的有向可达传播）
 
-在 v8 架构下，`HopperFilterBuilder.buildForSlot()` 为每个活漏斗独立构建过滤规则。链式传递由**两层机制**协同完成：
+`HopperFilterBuilder.buildAll()` 在快照重建时一次算完所有漏斗的过滤数据。链式传递不是
+“邻居整份 FilterData 合并”，而是**每条名单从注册漏斗出发沿指向边做有向可达传播**：
 
-**第一层：buildFilterForSlot 中的邻居继承**（在遍历邻居时触发）
+1. **注册（种子）**：活漏斗的 `source` 槽放普通货物 X → 黑名单条目 X；`target` 槽放普通货物 Y
+   → 白名单条目 Y。级别取注册漏斗自身的堆叠数（§2.4.1）；活物品不算货物。
+2. **有向边**：活漏斗的 `source` / `target` 指向的槽位若也是活漏斗，就是一条出边。
+3. **传播**：从注册漏斗出发沿出边逐跳 BFS；到达的漏斗把该条目写进自己的 FilterData，
+   并继续沿自己的出边转发。不区分黑白名单：`source` / `target` 任一端对着活漏斗都传。
+4. **不回流**：每条条目带自己的已访问集合（注册漏斗本身也算已访问），不再经过已访问的漏斗。
+   互相指向、环因此自然止步——不需要单独的环检测分支；注册漏斗不持有自己发出的条目。
 
-当邻居活漏斗指向我时，**先继承该活漏斗自身的完整 FilterData（黑白名单全部），再处理其直接 source/target 物品**：
+**为什么不能“读邻居的 FilterData 整份合并”？** 邻居的 FilterData 是累积后的结果，里面分不出
+哪些条目是绕回来的；整份合并会让条目在互相指向的漏斗之间来回合并成并集。有向可达把路径记在
+每条条目自己身上：直链、分叉、互指、环只是同一张有向图的不同形状，同一个 BFS 给出结果。
 
-```
-buildFilterForSlot(mySlot):
-  for each neighbor i:
-    if neighborTargetSlot == mySlot:           ← 邻居向我推送
-      if 邻居是活漏斗:
-        neighborFilter = ensureFilterBuilt(i)   ← 获取邻居的完整累积FilterData
-        mergeFilterData(neighborFilter, 黑名单)  ← 继承邻居的黑名单
-        mergeFilterData(neighborFilter, 白名单)  ← 继承邻居的白名单
-      inheritFilter(neighborSourceSlot, ...)    ← 处理邻居的直接source物品
-
-    if neighborSourceSlot == mySlot:            ← 邻居从我取物
-      if 邻居是活漏斗:
-        neighborFilter = ensureFilterBuilt(i)
-        mergeFilterData(neighborFilter, 黑名单)
-        mergeFilterData(neighborFilter, 白名单)
-      inheritFilter(neighborTargetSlot, ...)    ← 处理邻居的直接target物品
-```
-
-**为什么需要双层继承？** 活漏斗链不是"首尾相连"的——每个活漏斗的 source/target 指向的是物品槽位，而不是链上的前/后活漏斗。例如：
+**示例**（§12.3）：
 
 ```
-[钻石]  [漏斗1(source=钻石, target=漏斗2)]  [漏斗2(source=铁锭, target=漏斗3)]  [漏斗3]
+[A] [H1 左→右] [H2 左→右] [H3 左→右] [B]
+H1 的 source 放 A → 黑[A] 沿 H1.target → H2 → H3
+H3 的 target 放 B → 白[B] 沿 H3.source → H2 → H1
+结果：H1 = 白[B]；H2 = 黑[A] + 白[B]；H3 = 黑[A]
 ```
 
-漏斗2 的 source 指向铁锭（不是漏斗1），target 指向漏斗3。如果只追踪 `sourceOf[漏斗2]`，只会找到铁锭，找不到漏斗1传来的钻石。**必须通过继承漏斗2的完整 FilterData** 才能获得漏斗1传来的累积数据。
+**转发不改变条目级别**：条目在注册时已按注册漏斗的堆叠数定级（ID/NBT/Tag），中继漏斗的
+堆叠数不参与已有效条目的定级。
 
-**第二层：inheritFilter 中的穿透递归**（处理链上活漏斗的 source/target 方向）
+> **沿革**：(1) `collectFilterItems` 沿链单向穿透找非活物品（每段用相邻漏斗的 mode 重新分类）
+> →(2) `inheritFilter` 只合并邻居 FilterData（漏斗链不是首尾相连，多跳传递失败）
+> →(3) 76aca393 双层继承 + 穿透（合并邻居**整份累积** FilterData，修了多跳但引入反向/循环传播，
+> 链上所有漏斗变成并集）→(4) 现行：按条目的有向可达（BFS + 已访问集合），单向不回流。
 
-`inheritFilter()` 遇到活漏斗时，先继承其 FilterData，再沿其 source/target 方向穿透继续查找：
+#### 2.4.6a 为什么在快照重建时一次算完
 
-```
-inheritFilter(slot, mode, isBlacklist, ...):
-  if slot 越界 or 已访问 → return
-  标记已访问
-
-  item = ctx.getItem(slot)
-  if item 为空 → return
-
-  if item 是活漏斗:
-    1. ensureFilterBuilt(slot) → 获取该活漏斗的完整 FilterData
-    2. mergeFilterData(neighborFilter, isBlacklist, ...) → 合并到当前列表
-    3. nextSlot = isBlacklist ? sourceOf[slot] : targetOf[slot]  ← 穿透方向
-    4. hopperMode = normalizeMode(item.getCount())  ← 用该活漏斗自身的mode
-    5. inheritFilter(nextSlot, hopperMode, isBlacklist, ...)  ← 递归穿透
-    return
-
-  if item 是其他活物品 → return  ← 不穿透
-
-  addToFilter(mode, item, ...)  ← 非活物品，加入过滤规则
-```
-
-**穿透时使用活漏斗自身的 mode**，而非调用者的 mode。这样链上每个活漏斗的过滤精度都被保留：
-
-```
-场景：三段漏斗链（不同过滤模式）
-
-  [钻石]  [漏斗1(堆叠1=ID)]  [漏斗2(堆叠2=NBT)]  [漏斗3]
-              →→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→→
-
-  旧版（穿透模式）：
-    漏斗3 的黑名单 = NBT级(钻石)  ← 只保留漏斗2的模式，丢失漏斗1的ID级
-
-  新版（双层继承 + 穿透）：
-    漏斗3 → buildFilterForSlot:
-      邻居漏斗2的target指向漏斗3 →
-        1. ensureFilterBuilt(漏斗2) → 漏斗2的FilterData已包含[ID(钻石)]
-        2. mergeFilterData(漏斗2的黑名单+白名单) → 漏斗3得到[ID(钻石)] ✅
-        3. inheritFilter(sourceOf[漏斗2]=铁锭, ...) → 额外物品也加入
-    漏斗3 黑名单 = [ID(钻石)] + 铁锭相关规则 ✅
-```
-
-**递归构建与循环防护**：
-- `ensureFilterBuilt()` 的 `building` 集合：检测循环依赖（A→B→A），返回 `FilterData.EMPTY` 阻断
-- `inheritFilter()` 的 `visited` 集合：防止同一链路重复访问
-- 双重防护确保任意拓扑结构下不会无限递归
-
-> **v7 变更**：链式传递经历了三次迭代：(1)"穿透模式"（`collectFilterItems` 沿链递归找非活物品，用邻居mode重新分类）→(2)"继承模式"（`inheritFilter` 只合并邻居FilterData，但漏斗链不是首尾相连导致多跳传递失败）→(3)"双层继承+穿透混合模式"（`buildFilterForSlot` 中先继承邻居活漏斗的完整FilterData，`inheritFilter` 中再沿source/target穿透继续查找），既保留了链上每个活漏斗的过滤精度，又解决了非首尾相连链的多跳传递问题。
-
-#### 2.4.6a 新旧架构链式传递对比
-
-**旧架构（组件模式）**：时序传播，每 tick 传播一跳。
-
-旧架构的 `inheritFilter()` 读取邻居活漏斗**上一 tick 写入的 ComponentState**，因此过滤规则沿链逐 tick 传播：
-
-```
-Tick 1: 漏斗1 构建 → 黑名单=[ID(钻石)]  ← 写入 ComponentState
-Tick 2: 漏斗2 继承漏斗1(上一tick的状态) → 黑名单=[ID(钻石)]  ← 写入 ComponentState
-Tick 3: 漏斗3 继承漏斗2(上一tick的状态) → 黑名单=[ID(钻石)]
-```
-
-旧架构的 `inheritFilter` 还有一个条件：`sourceOf[hostSlot] != slot && targetOf[hostSlot] != slot`，即**只继承非我方向的邻居活漏斗**。这看似限制了传播，但实际上每个活漏斗在 tick 中同时处理黑名单和白名单两个分支，每个分支都会触发继承，因此链上所有方向都能传播。
-
-**新架构（ContainerSnapshot）**：即时传播，1 tick 内递归穿透完成。
-
-新架构的 `inheritFilter()` 在 `ContainerSnapshot.capture()` 阶段递归构建，遇到活漏斗时先继承其 FilterData，再沿 source/target 穿透继续查找，1 tick 内整条链的过滤规则全部构建完成。
-
-| 维度 | 旧架构（时序传播） | 新架构（即时传播） |
-|------|-------------------|-------------------|
-| **传播方式** | 每 tick 读上一 tick 的 ComponentState | 递归穿透，1 tick 内完成 |
-| **N 段链延迟** | N ticks（链越长延迟越大） | 0 ticks（始终即时） |
-| **数据来源** | 邻居的 ComponentState（上一 tick 写入） | ContainerSnapshot 实时递归构建 |
-| **循环风险** | 无（天然隔 tick 隔离） | 需 visited + building 双重防护 |
-| **一致性** | 可能短暂不一致（链中间还没传播到） | 始终一致 |
-| **穿透能力** | 依赖时序累积，每跳只看邻居上一 tick 的结果 | 递归穿透，一次构建完整链 |
-
-**新架构的关键进步**：消除了传播延迟。旧架构中，新放入一个活漏斗后，需要等待 N 个 tick 才能让过滤规则传播到链末端。新架构中，下一个 tick 所有活漏斗就能获得完整的过滤规则。
+组件模式时期，活漏斗 tick 时读邻居**上一 tick 写进其组件**的 FilterData 来继承规则，
+链长 N 段要 N 个 tick 才传到末端，且中途各漏斗的规则短暂不一致。
+现行改为快照重建时由 `HopperFilterBuilder.buildAll()` 一次算完整条链（§2.4.6）：
+任意链长在同一快照内拿到最终规则，没有逐 tick 的传播延迟。
 
 #### 2.4.7 关键方法
 
 **HopperFilterBuilder 中的过滤方法**：
-- `buildAll()` — 容器级预计算入口，遍历所有活漏斗槽位调用 `buildForSlot()`
-- `buildForSlot()` — 为单个活漏斗构建完整 FilterData。当邻居活漏斗指向我时，先通过 `ensureFilterBuilt()` 继承其完整 FilterData（黑白名单全部），再通过 `inheritFilter()` 处理其直接 source/target 物品
-- `inheritFilter()` — 遇到活漏斗时：先通过 `ensureFilterBuilt()` 获取其 FilterData 并合并（`mergeFilterData`），再沿该活漏斗的 source/target 方向穿透递归（用该活漏斗自身的 mode 分类）；遇到非活物品时通过 `addToFilter()` 加入过滤规则
-- `ensureFilterBuilt()` — 确保指定槽位的 FilterData 已构建，支持递归构建和循环依赖检测
-- `mergeFilterData()` — 将源 FilterData 的黑白名单数据合并到目标列表，去重
-- `addToFilter()` — 根据过滤模式将物品添加到对应数据集，同时记录来源槽位
+- `buildAll()` — 容器级预计算入口：识别活漏斗节点，对每个注册漏斗（source/target 槽放货物）沿指向边做有向可达传播，产出各槽位 FilterData
+- `reachableFrom()` — 从注册漏斗沿 source/target 指向边做有向 BFS（visited 含注册漏斗自身），返回可达的活漏斗
+- `isCargo()` — 槽位是否放有可作名单条目的普通货物（活物品不算）
+- `Accumulator.add()` — 按条目级别把货物写入对应数据集，同时记录来源槽位（去重）
+- `Accumulator.toFilterData()` — 产出不可变 FilterData（无规则时回退 `FilterData.EMPTY`）
 
 **ItemFilterComponent 中的判定方法**：
 - `allows(FilterData, ItemStack)` — 静态方法，统一优先级判定，判断物品是否允许通过
@@ -783,6 +696,10 @@ LivingHopperFunction.tick()                                 [每 tick]
 ```
 
 **关键变化**（v8 → v9）：
+
+> 以下是 v8（2026-08-16）/ v9（2026-08-17）当时的变更记录；其中组件名与方法名此后已演进
+> （过滤组件现为独立的 `LIVING_HOPPER_FILTER`，读写走 `FilterData.of/set`，算法见 §2.4.6），
+> 现状以 §2.4.6 / §2.4.7 为准。
 
 **v9 变化**（2026-08-17）：
 - **Container 接口模拟玩家操作**：`executeInContainer()` 新增 `Container.canTakeItem()` 和 `Container.canPlaceItem()` 检查（步骤 [6] 和 [10]），通过 `ContainerContext.getContainer()` 获取容器实例（旧名 `CrossContainerTransfer.getNeighborContainer()`，已废弃），利用原版 Container 接口模拟玩家取出/放入逻辑，过滤不可交互的槽位（如幽灵槽、输出槽等），解决跨模组容器兼容性问题
@@ -1278,10 +1195,11 @@ GUI右(RIGHT) → 世界西(WEST)   → 旋转后
 
 过滤规则由**相邻活漏斗的布局**自动推导，无需手动配置：
 
-- 如果邻居活漏斗**向我传输**（邻居的 target 指向我），邻居的 source 物品就是我的黑名单
-- 如果邻居活漏斗**从我取物**（邻居的 source 指向我），邻居的 target 物品就是我的白名单
+- 活漏斗的 `source` 槽放普通货物 → 注册一条**黑名单**条目；`target` 槽放普通货物 → 注册一条**白名单**条目
+- 名单从注册漏斗出发沿 `source`/`target` 指向的活漏斗逐跳单向传递（§2.4.6）：不回流、
+  不绕环，注册漏斗不持有自己发出的条目
 
-过滤的精细程度由活漏斗堆叠数量决定（详见 2.4.1 过滤模式）。
+过滤的精细程度由**注册条目的活漏斗**的堆叠数量决定（详见 2.4.1 过滤模式）。
 
 ### 7.2 过滤规则构建（ContainerSnapshot 预计算 + DataComponent 写回）
 
@@ -1330,22 +1248,19 @@ allowsByPriority(item):
 
 ### 7.6 互相指向防护 (NEW 2026-07-22)
 
-当两个活漏斗互相指向时（A→B 且 B→A），`inheritFilter()` 和 `ensureFilterBuilt()` 协同防止无限递归：
+互相指向（A→B 且 B→A）时，现行传播模型靠每条条目的已访问集合自然止步，不需要额外的环检测：
 
 ```
-A→B 且 B→A 时：
-  对 A 构建过滤规则：
-    邻居 B 的 target 指向 A → 黑名单分支 → inheritFilter 遇到活漏斗 B
-    → ensureFilterBuilt(B) → B 在 building 集合中 → 返回 FilterData.EMPTY
-    → 无过滤规则
-  对 B 构建过滤规则：
-    邻居 A 的 target 指向 B → 黑名单分支 → inheritFilter 遇到活漏斗 A
-    → ensureFilterBuilt(A) → A 在 building 集合中 → 返回 FilterData.EMPTY
-    → 无过滤规则
-  → 互相指向时双方均无过滤规则，名单物品拿走后自然消失
+A.target=B 且 B.target=A（各自 source 槽放货物）：
+  A 注册的条目出发：A → B（写入 B）→ B 的出边要么指向货物、要么回到已访问的 A → 停
+  B 注册的条目出发：B → A（写入 A）→ 同理停
+  → 双方各自只收到对方注册的条目，不绕圈、不并集
 ```
 
-> **v7 变更**：互相指向时由 `ensureFilterBuilt()` 的 `building` 集合检测循环依赖并阻断，`inheritFilter()` 的 `visited` 集合防止同一链路重复访问。双重防护确保无无限递归。
+> **沿革**：2026-07-22 版用 `ensureFilterBuilt()` 的 `building` 集合 + `inheritFilter()` 的
+> `visited` 集合阻断递归；76aca393 双层继承后它们挡不住邻居的整份累积 FilterData 并回来
+> （双方并集成并集）；现行按条目的有向可达传播（§2.4.6）后，已访问集合就是传播语义本身，
+> 不再需要单独的防护逻辑。
 
 ### 7.7 角落活漏斗过滤修复 (NEW 2026-08-16)
 
@@ -1375,6 +1290,9 @@ if (sourceOf[slot] == -1 && targetOf[slot] == -1) {
 |---|--------|--------|
 | a 的 filter | EMPTY（跳过构建） | 正常构建，继承 b 的规则 |
 | b 的黑白名单能否传到 a | ❌ | ✅ |
+
+> 现状注：上述跳过条件与 `buildAllFilters()` 已随按条目的有向可达传播重写删除；约束仍成立——
+> 角落活漏斗（自身 source/target 双越界）照常接收其他漏斗指向它的名单（`isHopper[]` 只判是否活漏斗，不看自身越界）。
 
 ---
 
@@ -1512,6 +1430,9 @@ result = (baseRow + direction.y) * containerWidth + (baseCol + direction.x)
 ---
 
 ## 10. 已知问题与修复记录
+
+> **读法**：本章是历史踩坑档案——条目里的方法名、类名、字段与代码示例都按**当时**口径记录，
+> 不少已被删除或改名，**不读作现状**。现行实现与口径以 §2.4.6 / §2.4.7 等现状章节为准。
 
 ### 10.1 已修复：过滤器拦截导致无限循环
 
@@ -1700,7 +1621,8 @@ result = (baseRow + direction.y) * containerWidth + (baseCol + direction.x)
 
 **背景**：原 `ItemFilterComponent.tick()` 负责扫描邻居活漏斗构建黑白名单，但组件架构下组件间状态传递复杂，且过滤规则需要与传输逻辑紧密配合。
 
-**重构方案**：将过滤链构建逻辑移至 `HopperFilterBuilder.buildForSlot()`，在 `capture()` 阶段统一预计算：
+**重构方案**：将过滤链构建逻辑移至 `HopperFilterBuilder`，在 `capture()` 阶段统一预计算
+（当时的单漏斗入口 buildForSlot() 已删除，现行实现为 §2.4.6 的按条目有向可达传播）：
 
 **新增方法**（`HopperFilterBuilder`）：
 - `buildAll(ctx, containerSize, sourceOf, targetOf)` — 容器级预计算入口，遍历所有活漏斗槽位
@@ -1893,24 +1815,15 @@ public static void postTickSync(ContainerContext ctx, ContainerFluidData fluidDa
 
 **10.22 FilterData 容器级预计算 + DataComponent 写回（架构优化）**
 
-**问题**：`FilterData` 作为衍生数据存储在物品 NBT 中，存在数据一致性风险（过期、覆盖），且每个活漏斗 tick 都需重复构建过滤链。
+**问题**：`FilterData` 作为衍生数据存放在物品 NBT 中，存在数据一致性风险（过期、覆盖），且每个活漏斗 tick 都需重复构建过滤链。
 
-**方案演进**：
+**方案取舍**（2026-07-27；具体实现此后多次迭代，现状见 §2.4.6 / §2.4.7）：
 
-1. **v6 方案**（已废弃）：将 `FilterData` 从 NBT 完全移除，由 `ContainerSnapshot` 预计算后通过自定义 `FilterSyncPacket` 同步到客户端 `FilterDisplayCache`。
-   - 问题：tooltip 在物品不在容器中时无法显示（光标上、地上、聊天框），自定义同步机制不如 Minecraft 内置 DataComponent 同步可靠，为 tooltip 花费了过多复杂度。
+1. **v6 方案**（已否决）：把 `FilterData` 从 NBT 完全移除，由容器快照预计算后通过自定义 `FilterSyncPacket` 同步到客户端 `FilterDisplayCache`。
+   - 否决理由：tooltip 在物品不在容器中时无法显示（光标上、地上、聊天框）；自定义同步机制不如 Minecraft 内置 DataComponent 同步可靠，为 tooltip 花过多复杂度。
+2. **v7 方案**（拍板）：**计算归容器，展示归物品**。过滤规则在容器快照内预计算（保留性能优势），结果写回物品 DataComponent，利用 Minecraft 内置同步机制推送到客户端；`FilterSyncPacket` / `FilterDisplayCache` 等自定义同步机制不再保留。
 
-2. **v7 方案**（当前）：**计算归容器，展示归物品**。`FilterData` 仍由 `ContainerSnapshot` 容器级预计算（保留性能优势），但计算完后写回 `LivingHopperData.filter`（DataComponent），利用 Minecraft 内置同步机制推送到客户端。
-
-**当前实现**：
-- `ContainerSnapshot.capture()` 中新增 `buildAllFilters()`，一次性预计算所有活漏斗的过滤规则
-- `buildFilterForSlot()` 为每个活漏斗构建过滤规则，遇到活漏斗时通过 `inheritFilter()` 继承其完整 FilterData
-- `inheritFilter()` 遇到活漏斗时通过 `ensureFilterBuilt()` 获取其 FilterData 并合并，遇到非活物品时通过 `addToFilter()` 加入过滤规则
-- `LivingHopperFunction.tick()` 从 `tick.snapshot.getFilterOf(slot)` 读取过滤规则，写回 `data.withFilter(filter).withTransfer(transfer)`
-- `LivingHopperData` 保留 `FilterData filter` 字段，tooltip 直接从 `data.filter()` 读取
-- 删除 `FilterSyncPacket`、`FilterDisplayCache`、`syncFilterData()`、`LAST_FILTER_CACHE` 等自定义同步机制
-
-**核心认知**："配置数据归物品，衍生数据归容器"说的是**计算归属**，不是**存储归属**。FilterData 的**计算**归容器（ContainerSnapshot 预计算），但**展示**仍然可以借助物品的 DataComponent 通道同步到客户端。不重复造轮子。
+**核心认知**："配置数据归物品，衍生数据归容器"说的是**计算归属**，不是**存储归属**。FilterData 的**计算**归容器预计算，**展示**借助物品的 DataComponent 通道同步到客户端，不重复造轮子。
 
 ### 10.23 已优化：容器内传输逻辑重构 + Container 接口兼容 (NEW 2026-08-17)
 
@@ -2094,10 +2007,8 @@ LOGGER.info("Cooldown: {} ticks remaining", cooldown);
 | 物品被错误过滤 | 黑白名单解析错误 | 邻居活漏斗的 source/target 是否指向正确 |
 | 跨容器不工作 | 方向转换错误 | 方块朝向与 GUI 方向的对应关系 |
 | 级联传输（物品瞬间穿过链） | 级联防护失效 | `transferredTargetSlots` 是否正确维护 |
-| 黑白名单永久残留 | 互相指向循环反馈 | 活漏斗是否成对互相指向 |
 | 活末影箱路由不注册 | 跨容器越界分支跳过 | target 是否在越界分支前被检查 |
-| 黑白名单不生效但功能正常 | data 局部变量未更新 | `data.withFilter()` 后是否更新了 `data` 变量 |
-| 过滤链始终为空 | ContainerSnapshot 跳过 DEFAULT | `capture()` 是否跳过了未配置方向的活漏斗 |
+| 过滤链始终为空 | 容器布局未知（列数为 0） | `HopperSnapshotProvider.contribute` 在 width <= 0 时直接返回（不解析 source/target、不建链） |
 | 玩家背包中活漏斗崩溃 | `getNeighborContainer` NPE | `getBlockPos()` 返回 null 时是否安全处理 |
 | 跨模组容器物品复制 | 未过滤不可交互槽位 | `Container.canTakeItem/canPlaceItem` 检查是否生效 |
 | 容器内传输物品错位 | `IItemHandler.insertItem` 忽略 slot 参数 | `SimpleContainerContext.setItem` 是否优先使用了 `Container.setItem` |
@@ -2120,7 +2031,7 @@ LOGGER.info("Cooldown: {} ticks remaining", cooldown);
 
 > **文档维护者**: Living Item Mod Team  
 > **下次更新建议**: 多功能模式（PUSH/PULL/COLLECT/DISTRIBUTE）实现后同步更新第 8 章  
-> **v7 变更**: FilterData 由 ContainerSnapshot 容器级预计算但写回 DataComponent、删除 FilterSyncPacket/FilterDisplayCache 自定义同步机制、核心原则修正为"计算归容器，展示归物品"、链式传递采用双层继承+穿透混合模式（buildFilterForSlot 先继承邻居活漏斗完整 FilterData，inheritFilter 再沿 source/target 穿透递归）
+> **v7 变更**: FilterData 由容器快照预计算后写回 DataComponent、删除 FilterSyncPacket/FilterDisplayCache 自定义同步机制、核心原则修正为"计算归容器，展示归物品"（链式传递在当时为双层继承，已由 §2.4.6 的按条目有向可达传播取代）
 
 ---
 
@@ -2146,11 +2057,14 @@ LOGGER.info("Cooldown: {} ticks remaining", cooldown);
 
 ### 12.3 链式传递
 
-- [ ] 2段链：`[物品A]→[漏斗1]→[漏斗2]→[物品B]`，漏斗2黑名单含A，漏斗1白名单含B
+- [ ] 2段链：`[物品A]→[漏斗1]→[漏斗2]→[物品B]`，漏斗2黑名单只含A（白名单空），漏斗1白名单只含B（黑名单空）
 - [ ] 3段链：`[物品A]→[漏斗1]→[漏斗2]→[漏斗3]→[物品B]`，漏斗3黑名单含A，漏斗1白名单含B
 - [ ] 混搭链：链上黑名单漏斗和白名单漏斗交替，名单不中断（→ 10.5）
-- [ ] 互相指向：A→B 且 B→A 时，双方均无过滤规则，不循环反馈（→ 10.8）
+- [ ] 互相指向：A→B 且 B→A 时，双方各自只收到对方注册的条目（各一条就停），不并集、不循环反馈（→ 10.8）
 - [ ] 链中间漏斗同时获得上游黑名单和下游白名单
+- [ ] 分叉：中继漏斗收到条目后沿自己两端继续传给两个分支漏斗
+- [ ] 不反向传染：注册漏斗不持有自己发出的条目，链条不会绕回来变成并集
+- [ ] 级别跟随注册漏斗：中继漏斗的堆叠数不改变已有效条目的级别（ID/NBT/Tag）
 
 ### 12.4 过滤级别
 

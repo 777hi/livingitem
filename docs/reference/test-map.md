@@ -234,6 +234,7 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── HopperBatchLoopTest.java  # 节拍内批次循环回归（living-hopper-tech.md §3.4）： 本轮预算 = 漏斗自身堆叠数：一批吃不下的余额在同节拍内多批吃完； 单批仍按后端契约（标准容器钳 64），循环只增加批次数…
 │   │   │   ├── HopperCooldownTest.java  # 漏斗冷却设置时机回归测试：除本容器内源槽为空外，传输成败都设冷却（A 口径）。
 │   │   │   ├── HopperEnderRouteMultiBatchTest.java  # 末影箱路由源的多批搬运回归（living-hopper-tech.md §3.4）。
+│   │   │   ├── HopperFilterChainTest.java  # 活漏斗过滤链传递回归（living-hopper-tech.md §2.4.6 / §12.3）。
 │   │   │   ├── HopperFilterSyncTest.java  # 漏斗过滤链回写回归测试（黑白名单 tooltip 展示数据源）。
 │   │   │   ├── HopperMechanicalReceiverTest.java  # ⚠️ 源码无类注释
 │   │   │   └── HopperRedstoneLockTest.java  # 活漏斗红石锁定：信号 > 0 跳过搬运与冷却倒计时，信号消失后恢复。
