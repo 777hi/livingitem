@@ -18,6 +18,8 @@
 ## 2026-12-29
 
 - 🐛 **活漏斗黑白名单链改回单向传播（按条目的有向可达）** —— 76aca393 起的「双层继承」把指向我的邻居整份累积 FilterData 直接 merge（`ensureFilterBuilt` memo 递归），链上条目会被绕圈并回：2 段链 `[A][H1→][H2→][B]` 双方都变成黑[A]+白[B]（期望 H1 只白[B]、H2 只黑[A]），互相指向变并集。`HopperFilterBuilder` 重写为按条目的有向可达传播：source 槽货物注册黑名单、target 槽货物注册白名单（级别取注册漏斗堆叠数，转发不改级），每条名单从注册漏斗沿 source/target 指向的活漏斗做 BFS（已访问集合含注册漏斗自身），写入全部可达漏斗；不回流、不绕环、注册方不持有自己发出的条目（删 `buildForSlot`/`inheritFilter`/`ensureFilterBuilt`/`mergeFilterData`，新增 `reachableFrom`/`isCargo` 与槽位累积器）。测试：新增 `HopperFilterChainTest`（2 段链 / 3 段链 / 互指 / 4 环 / 分叉中继 / 级别随注册方堆叠数 / 注册方不持有自己条目）。文档：`living-hopper-tech.md` §2.4.1 / §2.4.2 / §2.4.5 / §2.4.6 / §2.4.6a / §2.4.7 / §7.1 / §7.6 / §12.3；同次清理该文档历史段现状漂移（§10 读法声明、§10.22 瘦身留决策、v7/v8 变更注、§2.4.6a 精简、§7.7 / §11.2 过期方法与排查项）与 `living-piston-tech.md` 一处旧措辞。
+- 🐞 **创造背包方向配置改不了朝向（WASD 无反应）** —— 2026-11-16 创造背包 INVENTORY 页重新启用活按钮时只接通了活化 / 槽位交互的虚拟光标协议，`HopperDirectionPacket` / `SlotDirectionPacket` 仍只读服务端空 carried（服务端在创造背包时容器菜单是空光标的 `InventoryMenu`），且 `ClientboundContainerSetSlotPacket(-1)` 被原版创造界面跳过。修复：两包增加 `carriedTag + menuId + requestId`；`SlotDirectionPacket` 的多键完成输入全部槽位打包为一条 entries 批量（共用一次借入 / 回包）；服务端新增 `CreativeCarriedRequest` 统一授权借入 / `finally` 清空 / 回包（成功回更新后的 NBT，拒绝或异常回原候选以结束客户端等待）；客户端 `CreativeActivationRequests#beginRequest` 复用活化单请求会话，等待期间沿用现有 HIGHEST 按键屏蔽。普通容器与生存路径不变。测试：新增 `DirectionPacketTest`（codec、创造借入回包、拒绝不借入、真实光标旧路径、多槽位批量）；文档：`gui-interaction-system` §4.1 / §6.1、`living-hopper-tech` §8.3。
+- 💬 **活漏斗方向配置提示补 W A S D** —— `4892b95f` 起的 `hud.livingitem.hopper.hint` 与 `text.livingitem.living_button.hopper_hint`（zh_cn / en_us）只写「第 1 键 = 源，第 2 键 = 目标」未列键位，与其它方向类活物品的 W A S D 提示不一致；四条文案补上 W A S D，不改逻辑。
 
 ## 2026-12-25
 

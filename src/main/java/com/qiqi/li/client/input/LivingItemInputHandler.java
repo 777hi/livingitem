@@ -11,6 +11,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -578,9 +580,18 @@ public class LivingItemInputHandler {
         return keyToDirection(key) != null;
     }
 
-    /** 发送方向配置网络包到服务端 */
+    /** 发送方向配置网络包到服务端；创造背包附带虚拟光标与单请求身份。 */
     private static void sendDirectionPacket(SlotMapping mapping) {
-        PacketDistributor.sendToServer(new HopperDirectionPacket(mapping.toNBT()));
+        CompoundTag mappingData = mapping.toNBT();
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof CreativeModeInventoryScreen screen) {
+            CreativeActivationRequests.CursorRequest request = CreativeActivationRequests.beginRequest(screen);
+            if (request == null) return;
+            PacketDistributor.sendToServer(new HopperDirectionPacket(
+                mappingData, request.carriedTag(), request.menuId(), request.requestId()));
+            return;
+        }
+        PacketDistributor.sendToServer(new HopperDirectionPacket(mappingData));
     }
 
     /** 检查物品是否为活漏斗 */
@@ -612,7 +623,8 @@ public class LivingItemInputHandler {
         if (direction.isDiagonal() && !dirFunc.supportsDiagonal()) return;
 
         if (dirFunc.getDirectionKeyCount() == 1) {
-            sendSlotDirectionPacket(functionId, dirFunc.getDirectionSlotNames()[0], direction);
+            sendSlotDirectionPacket(functionId, List.of(new SlotDirectionPacket.Entry(
+                dirFunc.getDirectionSlotNames()[0], direction.x(), direction.y())));
             return;
         }
 
@@ -629,26 +641,35 @@ public class LivingItemInputHandler {
         }
     }
 
-    /** 完成多键方向输入后，依次发送每个槽位的方向包 */
+    /** 完成多键方向输入后一次性发送全部槽位方向（多槽位共用一个创造虚拟光标请求）。 */
     private static void processDirectionSession(DirectionSession session, String functionId, HasDirection dirFunc) {
         String[] slotNames = dirFunc.getDirectionSlotNames();
         String keys = session.getRawInput();
+        List<SlotDirectionPacket.Entry> entries = new ArrayList<>();
 
         for (int i = 0; i < slotNames.length && i < keys.length(); i++) {
             Pos2D direction = keyToDirection(keys.charAt(i));
             if (direction != null) {
-                sendSlotDirectionPacket(functionId, slotNames[i], direction);
+                entries.add(new SlotDirectionPacket.Entry(slotNames[i], direction.x(), direction.y()));
             }
         }
+        if (!entries.isEmpty()) sendSlotDirectionPacket(functionId, entries);
 
         LOGGER.debug("Updated direction: {} total={}", keys, slotNames.length);
         activeHud = null;
     }
 
-    /** 发送槽位方向配置网络包到服务端 */
-    private static void sendSlotDirectionPacket(String functionId, String slotName, Pos2D direction) {
-        PacketDistributor.sendToServer(new SlotDirectionPacket(
-            functionId, slotName, direction.x(), direction.y()));
+    /** 发送槽位方向配置网络包到服务端；创造背包附带虚拟光标与单请求身份。 */
+    private static void sendSlotDirectionPacket(String functionId, List<SlotDirectionPacket.Entry> entries) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof CreativeModeInventoryScreen screen) {
+            CreativeActivationRequests.CursorRequest request = CreativeActivationRequests.beginRequest(screen);
+            if (request == null) return;
+            PacketDistributor.sendToServer(new SlotDirectionPacket(
+                functionId, entries, request.carriedTag(), request.menuId(), request.requestId()));
+            return;
+        }
+        PacketDistributor.sendToServer(new SlotDirectionPacket(functionId, entries));
     }
 
     /**

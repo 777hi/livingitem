@@ -1349,6 +1349,7 @@ LivingItemInputHandler（客户端）→ InputSession 收集
   （输入法提交、无键码的软键盘）；同一次按键只计一次，见
   [gui-interaction-system.md §6.1](../system-design/gui-interaction-system.md)
 - **不设超时**：会话存活由「光标是否仍在活按钮上」决定（`LevelTickEvent.Post` 里重置）
+- **创造背包虚拟光标**：`CreativeModeInventoryScreen` 下方向包附带 `carriedTag + menuId + requestId`，与活化共用单请求会话；服务端仅在创造身份 + 真实 `inventoryMenu` + 空光标时临时借入、`finally` 清空并回传 `CarriedUpdatePacket`（见 [gui-interaction-system.md §4.1](../system-design/gui-interaction-system.md)）。普通容器 / 生存仍走服务端真实光标
 
 ---
 

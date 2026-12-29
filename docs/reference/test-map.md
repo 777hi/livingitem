@@ -396,6 +396,7 @@ src/test/java/com/qiqi/li/
 ├── network/
 │   ├── ContainerMenuInfoPacketTest.java  # ⚠️ 源码无类注释
 │   ├── ContainerPassiveScanTogglePacketTest.java  # 被动扫描切换包：主动扫描全覆盖时必须早退，不登记、不写附件。
+│   ├── DirectionPacketTest.java  # 方向包：真实光标旧路径不回归；创造虚拟光标借入、回包与非授权拒绝。
 │   ├── GuiInteractionDispatchTest.java  # 真实服务端分发与桶源账本；世界门面维护在静态边界隔离。
 │   ├── GuiInteractionPacketTest.java  # 精确菜单槽身份及去皮请求的分发、访问、真实库存写回接缝。
 │   ├── GuiInteractionTargetGuardTest.java  # GUI 交互包的 服务端目标身份复验 （2026-10-27 审查 P3-2）。

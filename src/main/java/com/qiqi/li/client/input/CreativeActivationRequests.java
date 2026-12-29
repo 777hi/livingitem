@@ -5,6 +5,7 @@ import com.qiqi.li.client.gui.CreativeActivationSession;
 import com.qiqi.li.network.CarriedUpdatePacket;
 import com.qiqi.li.network.LivingTagPacket;
 import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
@@ -35,6 +36,15 @@ public final class CreativeActivationRequests {
             session = new CreativeActivationSession(player.inventoryMenu.containerId);
         }
         return session.begin(screen.getMenu().getCarried(), GuiInteractionHelper.resolveCarriedTag(screen.getMenu()));
+    }
+
+    /** 一次创造虚拟光标请求的关联身份；活化 / 槽位交互 / 方向配置共用同一会话。 */
+    public record CursorRequest(int menuId, CompoundTag carriedTag, long requestId) {}
+
+    /** 方向配置等非活化请求：申请一次与活化共用的单请求会话，拿不到（非创造 / 非背包页 / 已在等待）返回 null。 */
+    public static CursorRequest beginRequest(CreativeModeInventoryScreen screen) {
+        LivingTagPacket request = begin(screen);
+        return request == null ? null : new CursorRequest(request.menuId(), request.carriedTag(), request.requestId());
     }
 
     public static boolean pending(Screen screen) {

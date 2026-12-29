@@ -1,5 +1,8 @@
 package com.qiqi.li.network;
 
+import java.util.List;
+import java.util.function.Consumer;
+
 import com.qiqi.li.living.domain.chest.LivingChestFunction;
 import com.qiqi.li.living.domain.tools.LivingToolMemory;
 import com.qiqi.li.living.domain.tools.LivingToolRecorder;
@@ -72,9 +75,23 @@ public class ServerPacketHandler {
         player.inventoryMenu.broadcastChanges();
     }
 
-    public static void handleHopperDirection(ServerPlayer player, HopperDirectionPacket payload) {
-        if (player == null || player.containerMenu == null
-                || !player.containerMenu.stillValid(player)) return;
+    public static void handleHopperDirection(ServerPlayer player, HopperDirectionPacket payload,
+                                             Consumer<CarriedUpdatePacket> reply) {
+        if (player == null) return;
+
+        if (payload.carriedTag() != null) {
+            CreativeCarriedRequest.handle(player, payload.carriedTag(), payload.menuId(), payload.requestId(),
+                (menu, carried) -> {
+                    SlotMapping newMapping = SlotMapping.fromNBT(payload.mappingData());
+                    if (newMapping == null) return false;
+                    if (!carried.is(net.minecraft.world.item.Items.HOPPER)
+                            || !LivingItemManager.isLivingItem(carried)) return false;
+                    return LivingHopperFunction.updateTransferMapping(carried, newMapping);
+                }, reply);
+            return;
+        }
+
+        if (player.containerMenu == null || !player.containerMenu.stillValid(player)) return;
 
         CompoundTag mappingData = payload.mappingData();
 
@@ -109,9 +126,17 @@ public class ServerPacketHandler {
             player.getName().getString(), newMapping.displayName());
     }
 
-    public static void handleSlotDirection(ServerPlayer player, SlotDirectionPacket payload) {
-        if (player == null || player.containerMenu == null
-                || !player.containerMenu.stillValid(player)) return;
+    public static void handleSlotDirection(ServerPlayer player, SlotDirectionPacket payload,
+                                           Consumer<CarriedUpdatePacket> reply) {
+        if (player == null) return;
+
+        if (payload.carriedTag() != null) {
+            CreativeCarriedRequest.handle(player, payload.carriedTag(), payload.menuId(), payload.requestId(),
+                (menu, carried) -> applySlotDirections(carried, payload.functionId(), payload.entries()), reply);
+            return;
+        }
+
+        if (player.containerMenu == null || !player.containerMenu.stillValid(player)) return;
 
         ItemStack carried = player.containerMenu.getCarried();
         if (carried.isEmpty()) {
@@ -124,19 +149,9 @@ public class ServerPacketHandler {
             return;
         }
 
-        Pos2D direction = new Pos2D(payload.directionX(), payload.directionY());
-        boolean success = false;
-
-        for (LivingItemFunction func : LivingItemManager.getApplicableFunctions(carried)) {
-            if (func instanceof HasDirection dir) {
-                success = dir.updateSlotDirection(carried, payload.slotName(), direction);
-                break;
-            }
-        }
-
-        if (!success) {
-            LOGGER.warn("Failed to update slot direction for player {}: slot={} dir={}",
-                player.getName().getString(), payload.slotName(), direction);
+        if (!applySlotDirections(carried, payload.functionId(), payload.entries())) {
+            LOGGER.warn("Failed to update slot direction for player {}: function={} entries={}",
+                player.getName().getString(), payload.functionId(), payload.entries());
             return;
         }
 
@@ -144,8 +159,34 @@ public class ServerPacketHandler {
         player.connection.send(new ClientboundContainerSetSlotPacket(
             -1, stateId, -1, carried.copy()));
 
-        LOGGER.debug("Updated slot direction for player {}: {} = {}",
-            player.getName().getString(), payload.slotName(), direction.getSymbol());
+        LOGGER.debug("Updated slot direction for player {}: function={} entries={}",
+            player.getName().getString(), payload.functionId(), payload.entries());
+    }
+
+    /** 先把整批槽位校验完再写入，避免非法项造成半套改动。 */
+    private static boolean applySlotDirections(ItemStack carried, String functionId,
+                                               List<SlotDirectionPacket.Entry> entries) {
+        if (entries == null || entries.isEmpty()) return false;
+        for (LivingItemFunction func : LivingItemManager.getApplicableFunctions(carried)) {
+            if (!(func instanceof HasDirection dir)) continue;
+            if (functionId != null && !functionId.equals(func.getFunctionId())) return false;
+            String[] slotNames = dir.getDirectionSlotNames();
+            for (SlotDirectionPacket.Entry entry : entries) {
+                if (entry == null || entry.slotName() == null) return false;
+                boolean declared = false;
+                for (String name : slotNames) {
+                    if (name.equals(entry.slotName())) { declared = true; break; }
+                }
+                if (!declared) return false;
+            }
+            boolean success = true;
+            for (SlotDirectionPacket.Entry entry : entries) {
+                success &= dir.updateSlotDirection(carried, entry.slotName(),
+                    new Pos2D(entry.directionX(), entry.directionY()));
+            }
+            return success;
+        }
+        return false;
     }
 
     public static void handleLivingChestAccess(ServerPlayer player, LivingChestAccessPacket packet) {

@@ -1,5 +1,7 @@
 package com.qiqi.li.network;
 
+import javax.annotation.Nullable;
+
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -22,6 +24,9 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * - symbol：显示符号（如 "↑→↓"）
  * - name：显示名称（如 "上传下"）
  *
+ * 创造背包里光标物品只存在于客户端：该界面下额外携带 {@code carriedTag + menuId + requestId}，
+ * 服务端临时借入后回发 {@link CarriedUpdatePacket} 结束客户端单请求等待。
+ *
  * 通信流程：
  *   客户端 LivingItemInputHandler → PacketDistributor.sendToServer()
  * → 服务端 ServerPacketHandler.handleHopperDirection()
@@ -33,8 +38,15 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * - 只更新光标物品，不信任客户端传来的其他数据
  */
 public record HopperDirectionPacket(
-    CompoundTag mappingData
+    CompoundTag mappingData,
+    @Nullable CompoundTag carriedTag,
+    int menuId,
+    long requestId
 ) implements CustomPacketPayload {
+
+    public HopperDirectionPacket(CompoundTag mappingData) {
+        this(mappingData, null, 0, 0);
+    }
 
     /** 包类型标识符 */
     public static final Type<HopperDirectionPacket> TYPE =
@@ -46,12 +58,18 @@ public record HopperDirectionPacket(
             @Override
             public HopperDirectionPacket decode(FriendlyByteBuf buf) {
                 CompoundTag tag = buf.readNbt();
-                return new HopperDirectionPacket(tag != null ? tag : new CompoundTag());
+                CompoundTag carried = buf.readBoolean() ? buf.readNbt() : null;
+                return new HopperDirectionPacket(
+                    tag != null ? tag : new CompoundTag(), carried, buf.readVarInt(), buf.readLong());
             }
 
             @Override
             public void encode(FriendlyByteBuf buf, HopperDirectionPacket pkt) {
                 buf.writeNbt(pkt.mappingData());
+                buf.writeBoolean(pkt.carriedTag() != null);
+                if (pkt.carriedTag() != null) buf.writeNbt(pkt.carriedTag());
+                buf.writeVarInt(pkt.menuId());
+                buf.writeLong(pkt.requestId());
             }
         };
 
@@ -73,7 +91,7 @@ public record HopperDirectionPacket(
     public static void handle(HopperDirectionPacket payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
-                ServerPacketHandler.handleHopperDirection(serverPlayer, payload);
+                ServerPacketHandler.handleHopperDirection(serverPlayer, payload, context::reply);
             }
         });
     }

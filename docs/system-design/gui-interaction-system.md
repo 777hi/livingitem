@@ -103,7 +103,8 @@ CarriedUpdatePacket.handle() (客户端)
 
 解决方案分两层：
 - **客户端→服务端**：`GuiInteractionPacket` 携带 `carriedTag`（光标物品NBT），仅在 `CreativeModeInventoryScreen` 下发送；服务端仅在当前真实 `inventoryMenu` 中校验候选，通过授权后临时恢复光标，执行结束恢复原服务端光标
-- **服务端→客户端**：`CarriedUpdatePacket` 绕过原版排除逻辑。活按钮结果按菜单/请求编号交付发起会话并复验预期光标；已有槽位交互保持无关联调用，创造活化等待期间不接受无关联回包。
+- **方向配置同走该协议**：`HopperDirectionPacket` / `SlotDirectionPacket` 在创造背包下同样携带 `carriedTag + menuId + requestId`，与活化 / 槽位交互共用 `CreativeActivationSession` 单请求会话；服务端由 `CreativeCarriedRequest` 统一借入（仅创造身份 + 当前真实 `inventoryMenu` + 精确菜单ID + 正请求号 + 空真实光标）、`finally` 清空并回传结果。`SlotDirectionPacket` 一次完成的多键输入全部槽位打包成一条 entries 列表，共用一次借入 / 一次回包（避免逐槽覆盖同一虚拟光标）
+- **服务端→客户端**：`CarriedUpdatePacket` 绕过原版排除逻辑。创造虚拟光标上的槽位交互、活按钮与方向配置结果均按菜单/请求编号交付发起会话并复验预期光标；普通容器（无 `carriedTag`）的槽位交互仍为无关联调用。方向请求无论成功、拒绝或异常都回包（成功回更新后的 NBT，其余回原候选）以结束等待
 
 注意：创造模式打开容器（箱子等）时使用普通容器界面，光标由服务端管理，不需要 `carriedTag`。`resolveCarriedTag()` 仅在 `CreativeModeInventoryScreen` 下返回非空。
 
@@ -184,6 +185,7 @@ CropClassifier::isSeedPlantableOnFarmland)`）；**只有真·任意光标自交
   （活酿造台返回 `true`）。未声明者：对角键**既不屏蔽也不认**（`Q`/`E` 保持原版行为），
   HUD 与按钮提示只显示 `W A S D`。
 - **HUD 生命周期**：悬停活按钮即显示（预览态）；**鼠标离开按钮即重置**（无超时 —— 取代早期的 3 秒超时）。
+- **创造背包方向配置**：INVENTORY 页悬停活按钮时方向包走创造虚拟光标协议（见 §4.1），客户端与活化共用 `CreativeActivationRequests#beginRequest` 领请求号；服务端 `finally` 清空借入光标并回 `CarriedUpdatePacket`，客户端会话校验后 `setCarried` 刷新 HUD。等待回包期间按键按现有单请求会话屏蔽（一个 RTT 串行），不并发第二个方向包。非创造界面（含创造模式打开箱子等真实容器）仍发送无关联普通包。
 - **HUD 渲染必须走 `renderTooltip`**：自绘 `fill` 默认 **z=0**（比物品 z≈150 远）会被深度裁掉
   （表现为「被物品图标挡住」），而 `flush()` 只改绘制顺序、改不了深度 ⇒ 救不了。
   机制详见 [icon-system.md](icon-system.md) 的 z 深度订正。
