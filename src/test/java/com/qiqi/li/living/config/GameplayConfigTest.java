@@ -1,5 +1,6 @@
 package com.qiqi.li.living.config;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -71,6 +72,56 @@ class GameplayConfigTest {
     @DisplayName("宿主位置开关基准状态全开")
     void allHostAnchorSwitchesDefaultOn() {
         assertAll(true, true, true, true, true);
+        assertEquals(64L, GameplayConfig.tntNormalMaxTnt(), "普通模式上限默认 64");
+        assertEquals(3456L, GameplayConfig.tntHighYieldMaxTnt(), "高当量模式上限默认 3456");
+        assertEquals(0L, GameplayConfig.tntMaxExplosionTnt(), "最大爆炸当量默认 0（不限）");
+    }
+
+    @Test
+    @DisplayName("活 TNT 爆炸参数已注册，默认 64 / 3456 / 0")
+    void tntExplosionOptionsAreRegisteredWithDefaults() {
+        ModConfigSpec.LongValue normalMax = GameplayConfig.SPEC.getValues()
+            .getRaw(List.of("tnt", "normal_max_tnt"));
+        ModConfigSpec.LongValue highYieldMax = GameplayConfig.SPEC.getValues()
+            .getRaw(List.of("tnt", "high_yield_max_tnt"));
+        ModConfigSpec.LongValue maxExplosion = GameplayConfig.SPEC.getValues()
+            .getRaw(List.of("tnt", "max_explosion_tnt"));
+        assertNotNull(normalMax, "tnt.normal_max_tnt 未注册");
+        assertNotNull(highYieldMax, "tnt.high_yield_max_tnt 未注册");
+        assertNotNull(maxExplosion, "tnt.max_explosion_tnt 未注册");
+        assertEquals(64L, normalMax.getDefault());
+        assertEquals(3456L, highYieldMax.getDefault());
+        assertEquals(0L, maxExplosion.getDefault());
+        assertEquals(64L, GameplayConfig.tntNormalMaxTnt());
+        assertEquals(3456L, GameplayConfig.tntHighYieldMaxTnt());
+        assertEquals(0L, GameplayConfig.tntMaxExplosionTnt());
+    }
+
+    @Test
+    @DisplayName("Reloading：活 TNT 分界与最大爆炸当量随热重载刷新")
+    void reloading_refreshesTntExplosionOptions() {
+        install(new Values(true, true, true, true, true), true, 128L, 1000L, 500L);
+        bus.post(new ModConfigEvent.Reloading(ownConfig));
+
+        assertEquals(128L, GameplayConfig.tntNormalMaxTnt());
+        assertEquals(1000L, GameplayConfig.tntHighYieldMaxTnt());
+        assertEquals(500L, GameplayConfig.tntMaxExplosionTnt());
+    }
+
+    @Test
+    @DisplayName("分界顺序非法：normal_max >= high_yield_max 时回退默认 64 / 3456，其余项照常生效")
+    void invalidTntThresholdOrder_fallsBackToDefaults() {
+        install(new Values(true, true, true, true, true), true, 200L, 100L, 500L);
+        bus.post(new ModConfigEvent.Loading(ownConfig));
+
+        assertEquals(64L, GameplayConfig.tntNormalMaxTnt(), "非法顺序必须回退默认普通上限");
+        assertEquals(3456L, GameplayConfig.tntHighYieldMaxTnt(), "非法顺序必须回退默认高当量上限");
+        assertEquals(500L, GameplayConfig.tntMaxExplosionTnt(), "回退只影响两项分界，不重置上限");
+
+        install(new Values(true, true, true, true, true), true, 100L, 100L, 0L);
+        bus.post(new ModConfigEvent.Reloading(ownConfig));
+        assertEquals(64L, GameplayConfig.tntNormalMaxTnt(), "相等也非法");
+        assertEquals(3456L, GameplayConfig.tntHighYieldMaxTnt(), "相等也非法");
     }
 
     @Test
@@ -137,8 +188,17 @@ class GameplayConfigTest {
     }
 
     private static void install(Values values, boolean scanBlockContainers) {
+        install(values, scanBlockContainers, GameplayConfig.DEFAULT_TNT_NORMAL_MAX,
+            GameplayConfig.DEFAULT_TNT_HIGH_YIELD_MAX, GameplayConfig.DEFAULT_TNT_MAX_EXPLOSION);
+    }
+
+    private static void install(Values values, boolean scanBlockContainers,
+                                long tntNormalMax, long tntHighYieldMax, long tntMaxExplosion) {
         CommentedConfig config = CommentedConfig.inMemory();
         GameplayConfig.SPEC.correct(config);   // 先补完整结构/注释，acceptConfig 不再走自动纠正+save
+        config.set(List.of("tnt", "normal_max_tnt"), tntNormalMax);
+        config.set(List.of("tnt", "high_yield_max_tnt"), tntHighYieldMax);
+        config.set(List.of("tnt", "max_explosion_tnt"), tntMaxExplosion);
         config.set(List.of("host_anchor", "tnt"), values.tnt());
         config.set(List.of("host_anchor", "water_wheel"), values.waterWheel());
         config.set(List.of("host_anchor", "tool_and_weapon"), values.toolAndWeapon());

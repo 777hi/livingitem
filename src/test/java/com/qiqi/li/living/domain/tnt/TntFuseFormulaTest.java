@@ -4,9 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Field;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.qiqi.li.living.config.GameplayConfig;
 import com.qiqi.li.living.domain.tnt.ExplosionParams.Mode;
 
 /**
@@ -70,6 +73,52 @@ class TntFuseFormulaTest {
         assertEquals(Mode.HIGH_YIELD, ExplosionComponent.modeFor(65));
         assertEquals(Mode.HIGH_YIELD, ExplosionComponent.modeFor(3456));
         assertEquals(Mode.SUPER, ExplosionComponent.modeFor(3457));
+    }
+
+    @Test
+    @DisplayName("模式分界读取配置：同时移动 normal_max 与 high_yield_max")
+    void modeBoundariesFollowConfigThresholds() {
+        setTntConfig("tntNormalMax", 10L);
+        setTntConfig("tntHighYieldMax", 100L);
+        try {
+            assertEquals(Mode.NORMAL, ExplosionComponent.modeFor(10));
+            assertEquals(Mode.HIGH_YIELD, ExplosionComponent.modeFor(11));
+            assertEquals(Mode.HIGH_YIELD, ExplosionComponent.modeFor(100));
+            assertEquals(Mode.SUPER, ExplosionComponent.modeFor(101));
+        } finally {
+            restoreDefaultTntConfig();
+        }
+    }
+
+    @Test
+    @DisplayName("最大爆炸当量上限：严格大于才超限，0 = 不限")
+    void explosionLimitBoundary() {
+        try {
+            assertFalse(ExplosionComponent.exceedsExplosionLimit(Long.MAX_VALUE), "默认 0 表示不限");
+            setTntConfig("tntMaxExplosion", 100L);
+            assertFalse(ExplosionComponent.exceedsExplosionLimit(100), "等于上限允许爆炸");
+            assertTrue(ExplosionComponent.exceedsExplosionLimit(101), "严格大于上限才取消爆炸");
+            setTntConfig("tntMaxExplosion", 0L);
+            assertFalse(ExplosionComponent.exceedsExplosionLimit(101), "0 = 不限制");
+        } finally {
+            restoreDefaultTntConfig();
+        }
+    }
+
+    private static void setTntConfig(String fieldName, long value) {
+        try {
+            Field field = GameplayConfig.class.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            field.setLong(null, value);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("无法设置 GameplayConfig." + fieldName, e);
+        }
+    }
+
+    private static void restoreDefaultTntConfig() {
+        setTntConfig("tntNormalMax", GameplayConfig.DEFAULT_TNT_NORMAL_MAX);
+        setTntConfig("tntHighYieldMax", GameplayConfig.DEFAULT_TNT_HIGH_YIELD_MAX);
+        setTntConfig("tntMaxExplosion", GameplayConfig.DEFAULT_TNT_MAX_EXPLOSION);
     }
 
     @Test

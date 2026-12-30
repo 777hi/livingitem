@@ -6,11 +6,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import com.mojang.datafixers.util.Pair;
 import com.qiqi.li.living.api.LivingItemManager;
+import com.qiqi.li.living.config.GameplayConfig;
 import com.qiqi.li.living.container.PendingBlockEntityAccess;
 import com.qiqi.li.living.perf.PerfMetrics;
+import com.qiqi.li.living.util.FailureThrottle;
 import it.unimi.dsi.fastutil.shorts.ShortOpenHashSet;
 import it.unimi.dsi.fastutil.shorts.ShortSet;
 import net.minecraft.core.BlockPos;
@@ -77,9 +80,9 @@ import com.qiqi.li.living.container.ContainerContext;
  * ║  详见 docs/system-design/living-item-infrastructure.md §3.2.2 ║
  * ║                                                            ║
  * ║  三种模式的区别只在"怎么破坏一个区块"：                       ║
- * ║  - NORMAL      ≤64 TNT：逐个 setBlock，有掉落物              ║
- * ║  - HIGH_YIELD  >64 TNT：直接改 Section 数据，无掉落物         ║
- * ║  - SUPER       >3456 TNT：整区块清空                          ║
+ * ║  - NORMAL      当量 ≤ tnt.normal_max_tnt：逐个 setBlock，有掉落物  ║
+ * ║  - HIGH_YIELD  ≤ tnt.high_yield_max_tnt：直接改 Section 数据，无掉落物 ║
+ * ║  - SUPER       大于两项分界：整区块清空                        ║
  * ║                                                            ║
  * ║  ⚠️ 后两种直接改 Section 数据 ⇒ **绕过原版的方块变更回调**，   ║
  * ║  光照引擎不会自己更新 ⇒ 必须补 refreshLightAfterBulkEdit()。  ║
@@ -95,9 +98,10 @@ import com.qiqi.li.living.container.ContainerContext;
  * 造成声光与实体伤害）→ 方块破坏交给 {@link ExplosionLedger} 按区块分帧推进（已加载区块每 tick 32 个，
  * 未加载区块等其自然加载，避免 {@code getChunk} 强制加载）。</p>
  *
- * <p>按 TNT 数量分三档破坏策略：{@code NORMAL}（≤64 逐个 {@code setBlock}，有掉落物）、
- * {@code HIGH_YIELD}（&gt;64 直接改 Section 数据，无掉落物）、{@code SUPER}（&gt;3456 整区块清空）；
- * 后两档绕过原版方块变更回调，必须由 {@code refreshLightAfterBulkEdit} 补光照。</p>
+ * <p>按 TNT 数量分三档破坏策略：{@code NORMAL}（当量 ≤ {@code tnt.normal_max_tnt}，逐个 {@code setBlock}，有掉落物）、
+ * {@code HIGH_YIELD}（≤ {@code tnt.high_yield_max_tnt} 直接改 Section 数据，无掉落物）、
+ * {@code SUPER}（超过两项分界，整区块清空）；后两档绕过原版方块变更回调，必须由
+ * {@code refreshLightAfterBulkEdit} 补光照。</p>
  */
 public class ExplosionComponent {
 
@@ -106,12 +110,6 @@ public class ExplosionComponent {
     /** 生产路径的基础半径；tooltip 遥测也用它算直径，保证与 ignite 同一份。 */
     static final float DEFAULT_BASE_RADIUS = 4.0f;
     private static final boolean DEFAULT_VANILLA_DROPS = true;
-
-    /** ≤ 此数量走普通模式（逐个 setBlock）。 */
-    private static final int NORMAL_THRESHOLD = 64;
-
-    /** > 此数量走超级爆炸模式（整区块清空）。 */
-    private static final int SUPER_EXPLOSION_THRESHOLD = 54 * 64;
 
     /** 引信公式基数 = 原版 TNT 引信（{@code PrimedTnt.DEFAULT_FUSE_TIME}）。 */
     static final int BASE_FUSE_TICKS = 80;
@@ -122,12 +120,25 @@ public class ExplosionComponent {
     /**
      * 当量 → 破坏模式。**ignite 与 tooltip 遥测共用**，禁止另写一份判定。
      *
+     * <p>分界来自 {@code tnt.normal_max_tnt} / {@code tnt.high_yield_max_tnt}（含上限值）；
+     * 非法配置已在 {@link GameplayConfig} 加载时回退默认值。</p>
+     *
      * @param totalTntCount 容器内活 TNT 总堆叠数
      */
     static ExplosionParams.Mode modeFor(long totalTntCount) {
-        return totalTntCount <= NORMAL_THRESHOLD ? ExplosionParams.Mode.NORMAL
-            : totalTntCount <= SUPER_EXPLOSION_THRESHOLD ? ExplosionParams.Mode.HIGH_YIELD
+        if (totalTntCount <= GameplayConfig.tntNormalMaxTnt()) return ExplosionParams.Mode.NORMAL;
+        return totalTntCount <= GameplayConfig.tntHighYieldMaxTnt()
+            ? ExplosionParams.Mode.HIGH_YIELD
             : ExplosionParams.Mode.SUPER;
+    }
+
+    /**
+     * 当量是否超过最大爆炸当量上限（严格大于才超限；上限 0 = 不限）。
+     * **ignite 与 tooltip 遥测共用**，保证「是否不炸」的提示与服务端判定同源。
+     */
+    static boolean exceedsExplosionLimit(long totalTntCount) {
+        long limit = GameplayConfig.tntMaxExplosionTnt();
+        return limit > 0L && totalTntCount > limit;
     }
 
     /**
@@ -263,12 +274,21 @@ public class ExplosionComponent {
         }
         if (!(level instanceof ServerLevel serverLevel)) return false;
 
+        // 超过最大爆炸当量上限：在爆炸瞬间拦截，走调用方现有熄灭路径并保留全部物品。
+        // 不做点火入口预检（用户 2026-12-30 定案）：红石常亮时下一 tick 会重新点火。
+        if (exceedsExplosionLimit(totalTntCount)) {
+            FailureThrottle.warn("warn.tnt.over_limit",
+                "[活TNT] 当量超过最大爆炸当量上限，取消爆炸且保留物品：count={}, max={}",
+                totalTntCount, GameplayConfig.tntMaxExplosionTnt());
+            return false;
+        }
+
         double radius = radiusFor(totalTntCount, baseRadius);
         ExplosionParams.Mode mode = modeFor(totalTntCount);
         ExplosionParams params;
         try {
             params = new ExplosionParams(center.x, center.y, center.z, radius, mode, vanillaDrops);
-            if (mode != ExplosionParams.Mode.SUPER) params.validateBitmapLayout();
+            if (!mode.usesEpochLedger()) params.validateBitmapLayout();
         } catch (IllegalArgumentException | ArithmeticException ex) {
             com.qiqi.li.logging.ModLog.CONTAINER.warn(
                 "[活TNT] 爆炸参数不可用，放弃爆炸且保留物品：radius={}，原因={}", radius, ex.getMessage());
@@ -286,7 +306,7 @@ public class ExplosionComponent {
         applyExplosionDamage(serverLevel, center.x, center.y, center.z, radius);
 
         // ── 方块破坏：登记进账本，按区块分帧执行 ──
-        if (!ExplosionLedger.schedule(serverLevel, params) && mode != ExplosionParams.Mode.SUPER) {
+        if (!ExplosionLedger.schedule(serverLevel, params) && !mode.usesEpochLedger()) {
             // 普通档保持已加载部分降级；SUPER 降级由账本按同一预算执行。
             applyToLoadedChunks(serverLevel, params);
         }
@@ -377,6 +397,50 @@ public class ExplosionComponent {
     //
     // 立即阶段（账本 flush）与延迟阶段（区块自然加载后）都走这里，
     // 保证「同一场爆炸，无论区块什么时候加载，破坏结果一致」。
+    // 三档差异收敛为「破坏策略 + 统一 raw 收尾」：策略只改本区块并返回改动摘要，
+    // raw 写之后必须恢复的不变量（高度图 / 同步 / 光照）由 finishRawChunkEdit 一处执行。
+
+    /** 逐格判据 —— 只回答"这一格炸不炸"，不做收集与写入。 */
+    @FunctionalInterface
+    private interface BlockRule {
+        boolean destroys(ServerLevel level, ExplosionParams p, BlockPos pos, BlockState state,
+                         FluidState fluid, double dist, double distSq, float effectiveResistance);
+    }
+
+    /** 破坏策略 —— 三档各一个实例；NORMAL 返回 {@link ChunkEdit#NONE}（原版回调已自行收尾）。 */
+    @FunctionalInterface
+    private interface ChunkDestruction {
+        ChunkEdit destroy(ServerLevel level, ExplosionParams params, LevelChunk chunk);
+    }
+
+    /**
+     * raw 写改动摘要。策略只报告"改了什么"，收尾由 {@link #finishRawChunkEdit} 统一执行。
+     *
+     * <p>{@link #NONE} 是哨兵实例（按引用比较）：表示不需要 raw 收尾，不要另建等价空对象。</p>
+     *
+     * @param contentChanged              方块内容是否被改动（决定是否发包与刷光）
+     * @param pendingBlockEntitiesCleared 删除的 packed 方块实体 NBT 条数（SUPER 元数据指标）
+     * @param changedColumns              HIGH_YIELD 实际删除的列（{@code x + z*16}）；无逐列修复时为 null
+     * @param resetAllHeightmaps          SUPER 四图整体清零；否则按 {@code changedColumns} 逐列修复
+     * @param removedLightSources         被炸掉的发光方块，供光照刷新显式减光
+     * @param recordSuperStats            是否计入 SUPER 三态统计（仅 SUPER）
+     */
+    record ChunkEdit(boolean contentChanged, int pendingBlockEntitiesCleared,
+                     boolean[] changedColumns, boolean resetAllHeightmaps,
+                     List<BlockPos> removedLightSources, boolean recordSuperStats) {
+
+        static final ChunkEdit NONE =
+            new ChunkEdit(false, 0, null, false, List.of(), false);
+
+        static ChunkEdit columns(boolean[] changedColumns, List<BlockPos> removedLightSources) {
+            return new ChunkEdit(true, 0, changedColumns, false, removedLightSources, false);
+        }
+
+        /** SUPER：整区块清空 ⇒ 每个 section 都变空，旧光随空态更新丢弃，不需要逐格记录光源。 */
+        static ChunkEdit wholeChunk(boolean contentChanged, int pendingBlockEntitiesCleared) {
+            return new ChunkEdit(contentChanged, pendingBlockEntitiesCleared, null, true, List.of(), true);
+        }
+    }
 
     /**
      * 把这次爆炸作用于**指定区块**（调用方必须保证该区块已加载）。
@@ -389,11 +453,50 @@ public class ExplosionComponent {
      * @param chunk  已加载的目标区块
      */
     static void applyToChunk(ServerLevel level, ExplosionParams params, LevelChunk chunk) {
-        switch (params.mode()) {
-            case SUPER -> deleteChunkContent(level, chunk);
-            case HIGH_YIELD -> applyHighYieldToChunk(level, params, chunk);
-            case NORMAL -> applyNormalToChunk(level, params, chunk);
+        ChunkEdit edit = policyFor(params.mode()).destroy(level, params, chunk);
+        if (edit != ChunkEdit.NONE) finishRawChunkEdit(level, chunk, edit);
+    }
+
+    private static ChunkDestruction policyFor(ExplosionParams.Mode mode) {
+        return switch (mode) {
+            case NORMAL -> ExplosionComponent::applyNormalToChunk;
+            case HIGH_YIELD -> ExplosionComponent::applyHighYieldToChunk;
+            case SUPER -> (level, params, chunk) -> deleteChunkContent(level, chunk);
+        };
+    }
+
+    /**
+     * raw 写后的统一收尾：高度图修复 → SUPER 三态统计 → no-op 判定 → 标脏与整区块包 → 光照刷新。
+     *
+     * <p>⚠️ 高度图修复必须早于发包；仅高度图/元数据变化仍要发包（跳过光照）；
+     * 三态全无变化时不标脏、不发包、不刷光。</p>
+     */
+    private static void finishRawChunkEdit(ServerLevel level, LevelChunk chunk, ChunkEdit edit) {
+        boolean heightmapChanged = false;
+        if (edit.resetAllHeightmaps()) {
+            heightmapChanged = resetHeightmaps(chunk);
+        } else if (edit.changedColumns() != null) {
+            updateHeightmaps(chunk, edit.changedColumns());
         }
+
+        if (edit.recordSuperStats()) {
+            PerfMetrics.recordSuperExplosion(edit.contentChanged(), heightmapChanged,
+                edit.pendingBlockEntitiesCleared());
+        }
+
+        boolean metadataChanged = edit.pendingBlockEntitiesCleared() > 0;
+        if (!edit.contentChanged() && !heightmapChanged && !metadataChanged) return;
+
+        chunk.setUnsaved(true);
+        // ⚠️ 顺序：先发方块/渲染同步，再补光照。
+        // 方块同步是**用户直接看得见**的那件事；光照刷新是入队的、且原版随后会用
+        // ClientboundLightUpdatePacket 覆盖成正确值 ⇒ 它不该有机会挡住方块同步
+        // （万一将来光照刷新出问题，也不能连累"方块没坏"）。
+        notifyChunkClients(level, chunk.getPos(), chunk);
+        if (!edit.contentChanged()) return;
+
+        // 方块内容改变后补光照；仅高度图/元数据修复不重复触发区块光照重算。
+        refreshLightAfterBulkEdit(level, chunk, edit.removedLightSources());
     }
 
     /**
@@ -436,8 +539,40 @@ public class ExplosionComponent {
         }
     }
 
+    /**
+     * 遍历「球体 ∩ 指定区块」中非空气的方块，按 {@link BlockRule} 判定，命中的交给 {@code hit}。
+     *
+     * <p>共享的是方块/流体读取与抗性取 max 的样板；判据公式与随机数调用次序由各自规则
+     * 原样持有，不得因共用扫描而改变。</p>
+     */
+    private static void scanBlocks(ServerLevel level, ExplosionParams p, ChunkPos cp,
+                                   BlockRule rule, BiConsumer<BlockPos, BlockState> hit) {
+        int cx = p.voxelCenterX();
+        int cy = p.voxelCenterY();
+        int cz = p.voxelCenterZ();
+
+        forEachBlockInChunk(level, p, cp, pos -> {
+            double dx = pos.getX() - cx;
+            double dy = pos.getY() - cy;
+            double dz = pos.getZ() - cz;
+            double distSq = dx * dx + dy * dy + dz * dz;
+
+            BlockState state = level.getBlockState(pos);
+            if (state.isAir()) return;
+
+            FluidState fluidState = level.getFluidState(pos);
+            float blockResistance = state.getExplosionResistance(level, pos, null);
+            float fluidResistance = fluidState.getExplosionResistance();
+            float effectiveResistance = Math.max(blockResistance, fluidResistance);
+            double dist = Math.sqrt(distSq);
+
+            if (!rule.destroys(level, p, pos, state, fluidState, dist, distSq, effectiveResistance)) return;
+            hit.accept(pos, state);
+        });
+    }
+
     // ──────────────────────────────────────────────
-    //  普通模式（≤64 TNT）：逐个 setBlock，有掉落物
+    //  普通模式（默认 ≤64 TNT，分界见 tnt.normal_max_tnt）：逐个 setBlock，有掉落物
     // ──────────────────────────────────────────────
     // 掉落物有两种模式（由 vanillaDrops 控制）：
     //
@@ -454,42 +589,29 @@ public class ExplosionComponent {
     // │  调用 Block.dropResources()：每个被炸方块 100% 掉落自身       │
     // └──────────────────────────────────────────────────────────────┘
 
-    private static void applyNormalToChunk(ServerLevel level, ExplosionParams p, LevelChunk chunk) {
-        int cx = p.voxelCenterX();
-        int cy = p.voxelCenterY();
-        int cz = p.voxelCenterZ();
-
-        List<BlockPos> blocksToBlow = new ArrayList<>();
-
-        forEachBlockInChunk(level, p, chunk.getPos(), pos -> {
-            double dx = pos.getX() - cx;
-            double dy = pos.getY() - cy;
-            double dz = pos.getZ() - cz;
-            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (dist > p.radius()) return;
-
-            BlockState state = level.getBlockState(pos);
-            if (state.isAir()) return;
-
-            FluidState fluidState = level.getFluidState(pos);
-            float blockResistance = state.getExplosionResistance(level, pos, null);
-            float fluidResistance = fluidState.getExplosionResistance();
-            float effectiveResistance = Math.max(blockResistance, fluidResistance);
-
-            if (effectiveResistance >= 100.0F) return;
+    /** NORMAL 判据：单格随机衰减半径 + 抗性单次阈值；公式与随机调用次序必须保持原样。 */
+    private static final BlockRule NORMAL_RULE =
+        (level, p, pos, state, fluid, dist, distSq, effectiveResistance) -> {
+            if (dist > p.radius()) return false;
+            if (effectiveResistance >= 100.0F) return false;
 
             float effectiveRadius = (float) (p.radius() * (0.7F + level.random.nextFloat() * 0.6F));
-            if (dist > effectiveRadius && effectiveResistance > 0.0F) return;
+            if (dist > effectiveRadius && effectiveResistance > 0.0F) return false;
+            return true;
+        };
 
-            blocksToBlow.add(pos.immutable());
-        });
+    private static ChunkEdit applyNormalToChunk(ServerLevel level, ExplosionParams p, LevelChunk chunk) {
+        List<BlockPos> blocksToBlow = new ArrayList<>();
 
-        if (blocksToBlow.isEmpty()) return;
+        scanBlocks(level, p, chunk.getPos(), NORMAL_RULE, (pos, state) -> blocksToBlow.add(pos.immutable()));
+
+        if (blocksToBlow.isEmpty()) return ChunkEdit.NONE;
         if (p.vanillaDrops()) {
             destroyBlocksWithVanillaDrops(level, blocksToBlow, (float) p.radius());
         } else {
             destroyBlocksWithFullDrops(level, blocksToBlow);
         }
+        return ChunkEdit.NONE;
     }
 
     /**
@@ -550,7 +672,7 @@ public class ExplosionComponent {
     }
 
     // ══════════════════════════════════════════════
-    //  大当量模式（>64 TNT）：直接改 Section 数据
+    //  大当量模式（默认 >64 TNT，分界见 tnt.high_yield_max_tnt）：直接改 Section 数据
     // ══════════════════════════════════════════════
     //
     // 为什么不用普通模式？TNT 太多时方块太多：1728 个 TNT 半径 166，
@@ -569,37 +691,24 @@ public class ExplosionComponent {
     // │    index = sectionY - chunk.getMinSection()    │
     // └──────────────────────────────────────────────┘
 
-    private static void applyHighYieldToChunk(ServerLevel level, ExplosionParams p, LevelChunk chunk) {
-        int cx = p.voxelCenterX();
-        int cy = p.voxelCenterY();
-        int cz = p.voxelCenterZ();
-        double r2 = p.radius() * p.radius();
+    /** HIGH_YIELD 判据：距离衰减能量与抗性比大小；公式必须保持原样。 */
+    private static final BlockRule HIGH_YIELD_RULE =
+        (level, p, pos, state, fluid, dist, distSq, effectiveResistance) -> {
+            double r2 = p.radius() * p.radius();
+            if (distSq > r2) return false;
 
+            float power = (float) (p.radius() * (1.0 - dist / p.radius()) * 2.0);
+            return power > effectiveResistance;
+        };
+
+    private static ChunkEdit applyHighYieldToChunk(ServerLevel level, ExplosionParams p, LevelChunk chunk) {
         // ── 阶段1：收集（只扫本区块）──
         Map<SectionPos, ShortSet> sectionUpdates = new HashMap<>();
         // 被炸掉的"发光方块"（火把/萤石/岩浆…）：光照引擎需要显式给它们减光，
         // 因为下面的 propagateLightSources 只负责"增光"。此处顺手记录，零额外扫描成本。
         List<BlockPos> removedLightSources = new ArrayList<>();
 
-        forEachBlockInChunk(level, p, chunk.getPos(), pos -> {
-            double dx = pos.getX() - cx;
-            double dy = pos.getY() - cy;
-            double dz = pos.getZ() - cz;
-            double distSq = dx * dx + dy * dy + dz * dz;
-            if (distSq > r2) return;
-
-            BlockState state = level.getBlockState(pos);
-            if (state.isAir()) return;
-
-            FluidState fluidState = level.getFluidState(pos);
-            float blockResistance = state.getExplosionResistance(level, pos, null);
-            float fluidResistance = fluidState.getExplosionResistance();
-            float effectiveResistance = Math.max(blockResistance, fluidResistance);
-
-            double dist = Math.sqrt(distSq);
-            float power = (float) (p.radius() * (1.0 - dist / p.radius()) * 2.0);
-            if (power <= effectiveResistance) return;
-
+        scanBlocks(level, p, chunk.getPos(), HIGH_YIELD_RULE, (pos, state) -> {
             if (state.getLightEmission(level, pos) > 0) {
                 removedLightSources.add(pos.immutable());
             }
@@ -611,9 +720,9 @@ public class ExplosionComponent {
             sectionUpdates.computeIfAbsent(sectionPos, k -> new ShortOpenHashSet()).add(packedPos);
         });
 
-        if (sectionUpdates.isEmpty()) return;
+        if (sectionUpdates.isEmpty()) return ChunkEdit.NONE;
 
-        // ── 阶段2：批量修改 + 通知客户端 ──
+        // ── 阶段2：批量修改（收尾由 finishRawChunkEdit 统一执行）──
         // setBlockState 只改内存中的方块数据，不触发任何回调/光照更新/客户端同步
         BlockState airState = Blocks.AIR.defaultBlockState();
         int minSection = chunk.getMinSection();
@@ -645,28 +754,23 @@ public class ExplosionComponent {
             }
         }
 
-        updateHeightmaps(chunk, changedColumns);
-        chunk.setUnsaved(true);
-        // ⚠️ 顺序：先发方块/渲染同步，再补光照。
-        // 方块同步是**用户直接看得见**的那件事；光照刷新是入队的、且原版随后会用
-        // ClientboundLightUpdatePacket 覆盖成正确值 ⇒ 它不该有机会挡住方块同步
-        // （万一将来光照刷新出问题，也不能连累"方块没坏"）。
-        notifyChunkClients(level, chunk.getPos(), chunk);
-        refreshLightAfterBulkEdit(level, chunk, removedLightSources);
+        return ChunkEdit.columns(changedColumns, removedLightSources);
     }
 
     // ══════════════════════════════════════════════
-    //  超级爆炸模式（>3456 TNT）：整区块清空
+    //  超级爆炸模式（默认 >3456 TNT，分界见 tnt.high_yield_max_tnt）：整区块清空
     // ══════════════════════════════════════════════
     //
-    // 超过 54×64 个 TNT 时启用。半径可达 235 格（31×31 = 961 区块），
+    // 默认超过 54×64 个 TNT 时启用。半径可达 235 格（31×31 = 961 区块），
     // 一次性清除会卡死服务器 —— 由账本按区块分帧推进（每 tick 32 个区块），
     // 从爆炸中心向外扩散。
 
     /**
      * 清空整区块 —— 调用方保证 {@code chunk} 已加载（避免重复查一次区块）。
+     *
+     * <p>高度图重置、三态 no-op 判定、统计与发包/刷光由 {@link #finishRawChunkEdit} 统一执行。</p>
      */
-    private static void deleteChunkContent(ServerLevel level, LevelChunk chunk) {
+    private static ChunkEdit deleteChunkContent(ServerLevel level, LevelChunk chunk) {
         ChunkPos chunkPos = chunk.getPos();
         BlockState airState = Blocks.AIR.defaultBlockState();
         Set<BlockPos> blockEntityPositions = chunk.getBlockEntitiesPos();
@@ -700,19 +804,7 @@ public class ExplosionComponent {
             }
         }
 
-        boolean heightmapChanged = resetHeightmaps(chunk);
-        boolean metadataChanged = pendingBlockEntitiesCleared > 0;
-        PerfMetrics.recordSuperExplosion(blockContentChanged, heightmapChanged, pendingBlockEntitiesCleared);
-        if (!blockContentChanged && !heightmapChanged && !metadataChanged) return;
-
-        chunk.setUnsaved(true);
-        notifyChunkClients(level, chunkPos, chunk);
-        if (!blockContentChanged) return;
-
-        // 方块内容改变后补光照；仅高度图修复不重复触发区块光照重算。
-        // 超级爆炸把**整区块**清空 ⇒ 每个 section 都变成"空"，
-        // 旧光数据会随 section 状态更新被丢弃，不需要逐个记录被炸掉的光源。
-        refreshLightAfterBulkEdit(level, chunk, List.of());
+        return ChunkEdit.wholeChunk(blockContentChanged, pendingBlockEntitiesCleared);
     }
 
     private static void removePoiIfNeeded(ServerLevel level, BlockPos pos,

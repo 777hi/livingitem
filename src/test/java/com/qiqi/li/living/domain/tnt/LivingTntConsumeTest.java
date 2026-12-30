@@ -281,4 +281,56 @@ class LivingTntConsumeTest {
             setTntHostAnchor(true);
         }
     }
+
+    // ---------- 最大爆炸当量上限（GameplayConfig.tntMaxExplosion，默认 0 不限）----------
+
+    private static void setTntMaxExplosion(long value) {
+        try {
+            Field field = GameplayConfig.class.getDeclaredField("tntMaxExplosion");
+            field.setAccessible(true);
+            field.setLong(null, value);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("无法设置 GameplayConfig.tntMaxExplosion", e);
+        }
+    }
+
+    @Test
+    @DisplayName("当量超过最大爆炸上限：爆炸瞬间取消，保留全部物品并熄灭，不写账本")
+    void overExplosionLimit_extinguishesAndKeepsItems() {
+        setTntMaxExplosion(1L);
+        try {
+            FakeContainerContext ctx = new FakeContainerContext(27, 9).withBlockPos(POS);
+            ctx.set(3, livingTnt(new ExplosionData(true, 0), 2));
+            ServerLevel level = explodingLevel();
+            ExplosionLedger ledger = ExplosionLedger.get(level);
+
+            new LivingTntFunction().tick(List.of(new SlotEntry(3, ctx.getItem(3))), ctx, new TickContext(ctx), level);
+
+            ItemStack remaining = ctx.getItem(3);
+            assertFalse(remaining.isEmpty(), "超限不消耗 TNT");
+            assertEquals(2, remaining.getCount(), "整组保留");
+            ExplosionData after = LivingTntData.of(remaining).explosion();
+            assertFalse(after.ignited(), "超限走现有熄灭路径");
+            assertEquals(0, after.fuseTimer(), "引信清零");
+            assertEquals(0, ledger.entryCount(), "不写爆炸账本");
+        } finally {
+            setTntMaxExplosion(0L);
+        }
+    }
+
+    @Test
+    @DisplayName("当量等于最大爆炸上限：允许爆炸并消耗")
+    void atExplosionLimit_explodesAndConsumes() {
+        setTntMaxExplosion(2L);
+        try {
+            FakeContainerContext ctx = new FakeContainerContext(27, 9).withBlockPos(POS);
+            ctx.set(3, livingTnt(new ExplosionData(true, 0), 2));
+
+            new LivingTntFunction().tick(List.of(new SlotEntry(3, ctx.getItem(3))), ctx, new TickContext(ctx), explodingLevel());
+
+            assertTrue(ctx.getItem(3).isEmpty(), "等于上限允许爆炸");
+        } finally {
+            setTntMaxExplosion(0L);
+        }
+    }
 }

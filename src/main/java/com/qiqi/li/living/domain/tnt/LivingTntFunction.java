@@ -66,7 +66,8 @@ public class LivingTntFunction implements LivingItemFunction {
             : new TntSegment.TntRuntime(totalTnt,
                 ExplosionComponent.modeFor(totalTnt).ordinal(),
                 ExplosionComponent.fuseTicksFor(totalTnt),
-                ExplosionComponent.radiusFor(totalTnt, ExplosionComponent.DEFAULT_BASE_RADIUS));
+                ExplosionComponent.radiusFor(totalTnt, ExplosionComponent.DEFAULT_BASE_RADIUS),
+                ExplosionComponent.exceedsExplosionLimit(totalTnt));
 
         for (SlotEntry entry : entries) {
             int slot = entry.slotIndex();
@@ -110,7 +111,7 @@ public class LivingTntFunction implements LivingItemFunction {
                     //     其余条目的槽位同样已被 ignite 清空，写回会把它们一起复活。
                     return;
                 }
-                // 引爆不了（无可用锚点）⇒ **熄灭**：清零 ignited / fuseTimer，变回未点燃的活 TNT。
+                // 引爆不了（无可用锚点 / 当量超过最大爆炸上限）⇒ **熄灭**：清零 ignited / fuseTimer，变回未点燃的活 TNT。
                 // 不保留「待爆」态 —— 否则挪到有锚点处会不点自爆（2026-10-28 用户定）。
                 // 熄灭后若所在槽位仍有红石信号，下一 tick 会按正常入口重新点火（引信重头烧）。
                 if (context.getItem(slot).isEmpty()) {
@@ -159,6 +160,10 @@ public class LivingTntFunction implements LivingItemFunction {
                 Component.translatable(modeKey(runtime.mode()))));
             tooltipAdder.accept(Component.translatable("tooltip.livingitem.tnt.diameter",
                 formatBlocks(runtime.radius() * 2.0)));
+            if (runtime.overLimit()) {
+                tooltipAdder.accept(Component.translatable("tooltip.livingitem.tnt.over_limit")
+                    .withStyle(net.minecraft.ChatFormatting.RED));
+            }
         }
 
         if (explosion.ignited()) {

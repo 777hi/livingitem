@@ -75,6 +75,7 @@
 | 3 | 引信归零且有可用锚点 ⇒ **在锚点位置**爆炸；无锚点则**熄灭**（`ignited=false`、`fuseTimer=0`），不消耗 TNT、不留待爆态 | 待爆态会让 TNT 挪到有锚点处不点自爆，玩家无法判断它是否还点着；锚点只限制爆炸出口，不代表全部停止 tick |
 | 4 | **威力 ∝ 容器内活TNT总堆叠数** | 堆叠 = 当量 |
 | 5 | 爆炸**唯一破坏入口** = `ExplosionComponent.applyToChunk`；不为补炸主动加载或生成区块 | 未观测处的破坏交给持久账本，受容量降级边界约束（见 §4.3 / §4.6）；不能将 FULL 尚未就绪误当卸载 |
+| 6 | 容器内活 TNT 总当量**严格大于** `tnt.max_explosion_tnt`（默认 0 = 不限）⇒ 引信归零时**不爆炸**，走现有熄灭路径（`ignited=false`、`fuseTimer=0`）并**保留全部物品**；不做点火入口预检 | 超限不产生声光 / 伤害 / 方块破坏 / 账本 / 消耗；红石常亮时下一 tick 按现有入口重新点火，接受该行为；判定只在爆炸瞬间（用户 2026-12-30 定） |
 
 **能力清单**：✅ 两种点火 · ✅ 引信（随当量增长，`80 + 20(√N − 1)`，见 §3.5）· ✅ 爆炸（三档破坏策略）
 · ✅ 光照补偿 · ✅ 待炸账本（按区块分帧推进）· ✅ Tooltip（当量 / 模式 / 引信，走运行时遥测）
@@ -348,8 +349,11 @@ L4 `LivingItemRuntimeSync.flush` 发包。容器级聚合量按 slot 存 ⇒ 每
 | 原版玩家末影箱内容 | 锚点 = `AtPlayer(主人)`（2026-12-20 改口径：末影箱里的所有活物品取玩家所在位置）⇒ 在主人在处引爆；见活末影箱 §15 |
 
 锚点判定**不等于停掉容器全部 tick**。有可用锚点后，先以 long 统计容器内全部活 TNT；
-正数计数、半径与模式参数、位图族布局的准入校验必须在清空槽位**之前**完成。非法输入拒绝且
-保留物品，不能等位图分配失败后才发现 TNT 已被消耗。通过后才清空活 TNT、执行声光与实体伤害，
+正数计数、最大爆炸当量上限校验、半径与模式参数、位图族布局的准入校验必须在清空槽位**之前**完成。
+上限校验在爆炸瞬间做（`count > max_explosion_tnt` 且 `max_explosion_tnt > 0` 时）：
+不播声光、不造伤害、不登记账本，经 `FailureThrottle` 限频 WARN 后返回 `false`，
+由调用方熄灭并保留全部物品；不做点火入口预检 —— 红石常亮时下一 tick 会按正常入口重新点火。
+其余非法输入拒绝且保留物品，不能等位图分配失败后才发现 TNT 已被消耗。通过后才清空活 TNT、执行声光与实体伤害，
 并登记方块破坏账本；容量拒绝属于已触发爆炸的降级，不是参数拒绝，见 §4.6。
 无锚点的 TNT 在引信归零时熄灭，不进账本。
 
@@ -361,7 +365,7 @@ radius = baseRadius × √(totalTntCount)
 baseRadius = 4.0（默认）
 ```
 
-| TNT 数量 | 半径 | 破坏范围 | 爆炸模式 |
+| TNT 数量 | 半径 | 破坏范围 | 爆炸模式（默认分界） |
 |----------|------|---------|----------|
 | 1 | 4.0 | 4格球体 | 普通 |
 | 16 | 16.0 | 16格球体 | 普通 |
@@ -373,13 +377,28 @@ baseRadius = 4.0（默认）
 
 ### 4.3 三种爆炸模式与逐区块执行
 
-爆炸模式根据 TNT 总量自动选择：
+爆炸模式根据 TNT 总量自动选择（下表数量为**默认配置**下的边界，可由 `GameplayConfig` 的 `tnt` 组调整）：
 
-| 模式 | TNT 数量 | 单区块破坏方式 | 掉落物 | 半径（格） |
+| 模式 | TNT 数量（默认） | 单区块破坏方式 | 掉落物 | 半径（格，默认） |
 |------|---------|---------------|--------|-----------|
 | **NORMAL** | ≤ 64 | 原版 `setBlock()` 逐格替换 | 可选（原版衰减 / 100% 掉落） | ≤ 32 |
 | **HIGH_YIELD** | 65 ~ 3456 | 直接改 `LevelChunkSection` 数据 | 无掉落物 | 32 ~ 235 |
 | **SUPER** | > 3456 | 整区块清空 | 无掉落物 | > 235 |
+
+#### 阈值与最大爆炸当量配置（2026-12-30 实施）
+
+配置位于 `GameplayConfig`（SERVER 型，随配置事件加载 / 热重载刷新静态缓存）：
+
+| 配置键 | 默认 | 范围 | 含义 |
+|---|---|---|---|
+| `tnt.normal_max_tnt` | 64（一组 TNT） | 1 ~ 256 | 普通模式上限（含此值），超过进入高当量模式 |
+| `tnt.high_yield_max_tnt` | 3456（54×64 大箱子） | 2 ~ 10000 | 高当量模式上限（含此值），超过进入超级爆炸 |
+| `tnt.max_explosion_tnt` | 0（不限） | 0 ~ 1,000,000 | 允许爆炸的最大当量（含此值）；严格大于时引信走完也不炸 |
+
+- **只改分档边界**：`modeFor` 读取前两项配置；`radius = baseRadius × √N` 与引信公式 `80 + 20(√N − 1)` 不变，默认值保持现存行为、文档与旧存档一致。
+- **顺序约束**：`normal_max_tnt < high_yield_max_tnt`；非法（含相等）时加载 / 重载记录 WARN 并把两项分界回退默认 `64 / 3456`，`max_explosion_tnt` 仍按配置生效。阈值调高会扩大高当量位图 / 逐格扫描开销（按半径平方增长），`validateBitmapLayout` 仍负责算术保护。
+- **超限语义**：上限只在 `ExplosionComponent.ignite` 爆炸瞬间判定（`totalTntCount > max_explosion_tnt`，上限为 0 不限制；等于上限允许爆炸）；超限返回 `false`，调用方把引信熄灭并保留物品，不写账本、不产生声光 / 伤害 / 方块破坏。`FailureThrottle` 以 `warn.tnt.over_limit` 限频告警。不做点火入口预检。
+- **遥测同源**：`TntSegment.TntRuntime` 增加 `overLimit` 布尔值（`exceedsExplosionLimit` 同一判定），服务端随运行时遥测下发；tooltip 据此显示红字警告，客户端不自行读配置或计数。
 
 #### ⚠️ 三种模式统一为**按区块**执行（2026-09-18）
 
@@ -400,6 +419,19 @@ baseRadius = 4.0（默认）
 保留 NORMAL/HIGH_YIELD 位图，SUPER 改存参数 + epoch（§4.6），不再枚举巨大覆盖网格。
 完整推导、被否候选与世界交互红线见
 [living-item-infrastructure.md](../system-design/living-item-infrastructure.md) §3.2.2。
+
+#### 代码结构（2026-12-30 结构收敛，玩法等价）
+
+- **唯一入口仍是 `applyToChunk`**：只做策略分发（`ChunkDestruction`），三档分别交给
+  `applyNormalToChunk` / `applyHighYieldToChunk` / `deleteChunkContent`，各自返回内嵌的
+  `ChunkEdit` 改动摘要；NORMAL 返回 `ChunkEdit.NONE`（原版回调已自行收尾）。
+- **共享逐格扫描 `scanBlocks`**：方块/流体读取与 `max(方块抗性, 流体抗性)` 只一份；
+  NORMAL / HIGH_YIELD 的判据公式仍是两个独立 `BlockRule`，**不要合并公式**，
+  NORMAL 每格 `level.random.nextFloat()` 的调用次数与次序也不得改（影响后续掉落物洗牌序列）。
+- **raw 写统一收尾 `finishRawChunkEdit`**：HIGH_YIELD / SUPER 的高度图修复 → SUPER 三态统计
+  → 三态 no-op 早退 → 标脏与整区块包 → 光照刷新集中在这一处，顺序与早退条件保持原样。
+- **账本表示族**：`ExplosionParams.Mode#usesEpochLedger()`（仅 SUPER 为 true）统一收口
+  `ignite` / `ExplosionLedger` 中的 `mode == SUPER` 判定；枚举常量、存档键与 `KEY_MODE` 不变。
 
 #### ⚠️ 「哪些区块受影响」的判据 = **区块 AABB ∩ 球体**（2026-09-22 修）
 
@@ -442,7 +474,7 @@ SUPER 的已加载候选与自然加载补炸也只用它，不计算位图面�
 断言「半径内**每一个方块**所在区块都必须命中」。**已验证它在旧判据下会 FAIL**，
 所以这条不是"通过了就完事"的空测试。
 
-#### NORMAL（≤64 TNT）
+#### NORMAL（默认 ≤64 TNT）
 
 ```
 对每个已加载的受影响区块（球体 ∩ 该区块）：
@@ -477,7 +509,7 @@ SUPER 的已加载候选与自然加载补炸也只用它，不计算位图面�
 
 **边界提醒**：HIGH_YIELD 用的是另一套衰减（`power = radius×(1−dist/radius)×2`，与抗性比大小），差异形态不同；SUPER 是整块清空，不逐格判抗性。
 
-#### HIGH_YIELD（65 ~ 3456 TNT）
+#### HIGH_YIELD（默认 65 ~ 3456 TNT）
 
 ```
 对每个区块：
@@ -492,7 +524,7 @@ SUPER 的已加载候选与自然加载补炸也只用它，不计算位图面�
 
 ⚠️ **代价**：跳过所有回调**也包括光照更新** —— 必须由阶段3补回来（见下）。
 
-#### SUPER（> 3456 TNT）
+#### SUPER（默认 > 3456 TNT）
 
 ```
 爆炸触发时：声光 / 实体伤害仍立即执行；方块破坏登记参数 + 正 epoch，不分配位图
@@ -595,11 +627,14 @@ live + pending 位置并集；live 对象仍走原版 listener/ticker/aux-light 
 因为安装补丁自动重算；实机验收须用新爆炸，检查刷怪、雨雪高度、剩余地面及极限规模流畅性。
 该项游戏内验证仍待用户反馈。
 
-**为什么是 54×64？**
+**为什么是 54×64？**（以下为默认 `tnt.high_yield_max_tnt` 的取值依据；阈值现可配置，见 §4.3）
 - 54 = 大箱子槽位数、64 = 最大堆叠数 ⇒ 54×64 = 3456 是一个大箱子能装下的最大活TNT数量
 - 超过它意味着玩家用了活箱子等手段堆叠更多 TNT
 - 此时半径 = 4.0 × √3456 ≈ 235 格，涉及约 700 ~ 961 个区块
 - 一次性清除会卡死服务器，必须分帧处理
+
+最大爆炸当量上限 `tnt.max_explosion_tnt` 默认 0（不限），保持既有超大当量玩法；
+上限只管「炸不炸」，不改半径 / 引信 / 模式判定，超限语义见 §4.1 / §4.3。
 
 **待炸账本的持久 / 运行态边界**：
 - 爆炸参数与完成记录随每维度 `SavedData` 保存；SUPER 水印随区块官方附件保存。
@@ -786,17 +821,17 @@ epoch 空账本后仍递增、FIFO 三态 / 32 坐标预算、混合原始登记
 
 | 状态 | 显示内容 |
 |------|---------|
-| 未点燃（有遥测）| 当量 `N` 颗 · 模式（常规 / 高当量 / 超级）· **爆炸直径** · **预计引信** |
+| 未点燃（有遥测）| 当量 `N` 颗 · 模式（常规 / 高当量 / 超级）· **爆炸直径** · **预计引信**；超过最大爆炸当量上限时追加红字「超过最大爆炸当量上限，不会爆炸」 |
 | 未点燃（无遥测）| "TNT"（红色）—— 未被 tick 的容器 / 掉落物，不编造数值 |
-| 已点燃 | 当量 `N` 颗 · 模式 · 爆炸直径 · **引信剩余**（红色加粗） |
+| 已点燃 | 当量 `N` 颗 · 模式 · 爆炸直径 · **引信剩余**（红色加粗）；超限时同样追加上述红字警告（引信会走完再熄灭，保留物品） |
 
 ⚠️ **已点燃只显示「剩余」不显示「预计」**：当量按爆炸瞬间实时变（§0 规则 4），
 引信在点燃瞬间锁定（§3.5）⇒ 点燃后补料会让当量涨、引信不变；此时显示「预计」就是假话。
 
 ### 5.2 数据来源
 
-- 当量 / 模式 / 预计引信 / 爆炸半径 = **服务端遥测**（`TntSegment`），客户端只读、不自算（§3.5「同源」）；
-  直径 = `2 × radiusFor(N)`，与 ignite 的半径同一函数；
+- 当量 / 模式 / 预计引信 / 爆炸半径 / **是否超过最大爆炸当量上限（`overLimit`）** = **服务端遥测**（`TntSegment`），客户端只读、不自算（§3.5「同源」）；
+  直径 = `2 × radiusFor(N)`，与 ignite 的半径同一函数；`overLimit` 由 `ExplosionComponent.exceedsExplosionLimit(N)` 判定，与 `ignite` 拦截共用；
 - 剩余引信 = 物品自己的 `LIVING_TNT_DATA` 组件，直读；
 - 文本层读法：`LivingItemClientCache.getCurrentTooltipData().get(TntSegment.INSTANCE)`
   （悬停定位由 `LivingItemTooltip.onItemTooltip` 预先设置）。
@@ -821,6 +856,11 @@ public void addToTooltip(Item.TooltipContext context,
         tooltipAdder.accept(translatable("tooltip.livingitem.tnt.amount", runtime.totalTnt()));
         tooltipAdder.accept(translatable("tooltip.livingitem.tnt.mode",
             translatable(modeKey(runtime.mode()))));
+        tooltipAdder.accept(translatable("tooltip.livingitem.tnt.diameter",
+            formatBlocks(runtime.radius() * 2.0)));
+        if (runtime.overLimit()) {
+            tooltipAdder.accept(translatable("tooltip.livingitem.tnt.over_limit").withStyle(RED));
+        }
     }
 
     if (explosion.ignited()) {

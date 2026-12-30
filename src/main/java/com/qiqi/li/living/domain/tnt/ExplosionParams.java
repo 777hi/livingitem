@@ -28,14 +28,22 @@ import net.minecraft.world.level.ChunkPos;
 public record ExplosionParams(double centerX, double centerY, double centerZ,
                               double radius, Mode mode, boolean vanillaDrops) {
 
-    /** 破坏方式 —— 与原先三个"当量模式"一一对应。 */
+    /** 破坏方式 —— 与原先三个"当量模式"一一对应；当量分界可由 `tnt.normal_max_tnt` / `tnt.high_yield_max_tnt` 配置。 */
     public enum Mode {
-        /** ≤64 TNT：逐个 setBlock，有掉落物。 */
+        /** 默认 ≤64 TNT：逐个 setBlock，有掉落物。 */
         NORMAL,
-        /** >64 TNT：直接改 Section 数据，无掉落物。 */
+        /** 默认 >64 且 ≤3456 TNT：直接改 Section 数据，无掉落物。 */
         HIGH_YIELD,
-        /** >3456 TNT：整区块清空。 */
-        SUPER
+        /** 默认 >3456 TNT：整区块清空。 */
+        SUPER;
+
+        /**
+         * 账本表示族：true = 参数 + epoch 水印（无位图）；false = 参数 + 完成位图。
+         * 仅用来收口散落的 "mode == SUPER" 判定，不改变存档格式。
+         */
+        public boolean usesEpochLedger() {
+            return this == SUPER;
+        }
     }
 
     public ExplosionParams {

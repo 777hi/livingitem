@@ -160,7 +160,7 @@ public class ExplosionLedger extends SavedData {
     }
 
     boolean schedule(ExplosionParams params, ResourceKey<Level> dim, VisibleChunks visible) {
-        boolean isSuper = params.mode() == ExplosionParams.Mode.SUPER;
+        boolean isSuper = params.mode().usesEpochLedger();
         if (!isSuper) params.validateBitmapLayout();
         if (entries.size() >= MAX_ENTRIES && !isSuper) {
             warnFull(params);
@@ -431,12 +431,12 @@ public class ExplosionLedger extends SavedData {
                 if (epoch <= 0) throw new IllegalArgumentException("nonpositive epoch");
                 ledger.lastEpoch = Math.max(ledger.lastEpoch, epoch);
                 if (ledger.entries.size() >= MAX_ENTRIES &&
-                    (mode != ExplosionParams.Mode.SUPER || !ledger.evictOldestSuper())) {
+                    (!mode.usesEpochLedger() || !ledger.evictOldestSuper())) {
                     warnFull(params);
                     continue;
                 }
                 Entry entry;
-                if (mode == ExplosionParams.Mode.SUPER) {
+                if (mode.usesEpochLedger()) {
                     entry = new SuperEntry(params, epoch);
                 } else {
                     BitmapEntry bitmap = new BitmapEntry(params, epoch);

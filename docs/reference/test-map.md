@@ -333,7 +333,9 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── LivingTntConsumeTest.java  # 爆炸后必须消耗活 TNT（2026-10-23 真机实录）。
 │   │   │   ├── TntFuseFormulaTest.java  # 引信公式与当量→模式判定（`TNT tech §2`「引信公式」与「必须守住的语义」的守卫）。
 │   │   │   ├── TntIgniteHandlerTest.java  # 活打火石 → 活 TNT 的点燃交互（IgniteHandler，此前零测试）。
-│   │   │   └── TntRedstoneIgniteTest.java  # 红石信号 → 活 TNT 点燃（LivingTntFunction 的「未点燃 + 信号 > 0」分支，此前零测试）。
+│   │   │   ├── TntRedstoneIgniteTest.java  # 红石信号 → 活 TNT 点燃（LivingTntFunction 的「未点燃 + 信号 > 0」分支，此前零测试）。
+│   │   │   ├── TntSegmentTest.java  # 活 TNT 运行时片段的网络契约守卫。
+│   │   │   └── TntTooltipTest.java  # 活 TNT tooltip 文本层守卫：遥测超限标记 → 中文红字警告行的选键、落位、颜色与双语文案。
 │   │   ├── tools/
 │   │   │   ├── AxeStripHandlerTest.java  # ⚠️ 源码无类注释
 │   │   │   ├── CarriedLivingItemsTest.java  # 「随身携带」判据的守卫（2026-10-27）。
