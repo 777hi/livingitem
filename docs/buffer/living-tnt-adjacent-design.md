@@ -80,7 +80,7 @@
 - `tnt.normal_max_tnt`：默认 64，范围 1~256；`tnt.high_yield_max_tnt`：默认 3456，范围 2~10000；
   顺序必须 `normal_max < high_yield_max`，非法（含相等）加载 / 重载时 WARN 并回退默认 `64 / 3456`；
 - 两项阈值**只改 `modeFor` 分档边界**，不改半径 / 引信公式，不修 64→65 既有断层；
-- `tnt.max_explosion_tnt`：默认 0（不限），范围 0~1,000,000，long；容器当量**严格大于**上限时在
+- `tnt.max_explosion_tnt`：默认 0（不限），非负 long（不设人为上限）；容器当量**严格大于**上限时在
   **爆炸瞬间**（`ignite`）取消：不播声光、不造伤害、不破坏方块、不写账本、**不消耗 TNT**，走现有熄灭路径保留物品；
   点火入口不做预检（红石常亮时下一 tick 重新点火，用户接受）；`FailureThrottle` 限频 WARN；
 - tooltip 通过 `TntSegment.TntRuntime.overLimit` 服务端遥测显示红字警告，客户端不自算。

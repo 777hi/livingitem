@@ -221,6 +221,21 @@ class ExplosionComponentHeightmapTest {
     }
 
     @Test
+    void superRecordsRemovedLightSourcesForLightRefresh() throws ReflectiveOperationException {
+        Fixture f = new Fixture(-64, 384);
+        f.put(1, 100, 2, Blocks.GLOWSTONE.defaultBlockState());
+        f.put(2, 100, 2, Blocks.STONE.defaultBlockState());
+        f.enableNotifications();
+        f.chunk.setUnsaved(false);
+
+        ExplosionComponent.applyToChunk(f.level,
+            new ExplosionParams(56, 64, -24, 1000, ExplosionParams.Mode.SUPER, false), f.chunk);
+
+        verify(f.lightEngine).checkBlock(new BlockPos(49, 100, -30));
+        verify(f.lightEngine, never()).checkBlock(new BlockPos(50, 100, -30));
+    }
+
+    @Test
     void highRepairsDeletedTopsAcrossSectionsAndLeavesUnaffectedColumns() {
         Fixture f = new Fixture(-64, 384);
         f.put(1, -20, 2, Blocks.STONE.defaultBlockState());

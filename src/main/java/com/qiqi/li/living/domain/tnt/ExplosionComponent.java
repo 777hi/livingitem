@@ -20,9 +20,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ThreadedLevelLightEngine;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.network.protocol.game.ClientboundLightUpdatePacket;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
@@ -436,9 +439,11 @@ public class ExplosionComponent {
             return new ChunkEdit(true, 0, changedColumns, false, removedLightSources, false);
         }
 
-        /** SUPER：整区块清空 ⇒ 每个 section 都变空，旧光随空态更新丢弃，不需要逐格记录光源。 */
-        static ChunkEdit wholeChunk(boolean contentChanged, int pendingBlockEntitiesCleared) {
-            return new ChunkEdit(contentChanged, pendingBlockEntitiesCleared, null, true, List.of(), true);
+        /** SUPER：整区块清空；仍记录被炸掉的发光方块，供光照引擎显式减光。 */
+        static ChunkEdit wholeChunk(boolean contentChanged, int pendingBlockEntitiesCleared,
+                                    List<BlockPos> removedLightSources) {
+            return new ChunkEdit(contentChanged, pendingBlockEntitiesCleared, null, true,
+                removedLightSources, true);
         }
     }
 
@@ -489,9 +494,9 @@ public class ExplosionComponent {
 
         chunk.setUnsaved(true);
         // ⚠️ 顺序：先发方块/渲染同步，再补光照。
-        // 方块同步是**用户直接看得见**的那件事；光照刷新是入队的、且原版随后会用
-        // ClientboundLightUpdatePacket 覆盖成正确值 ⇒ 它不该有机会挡住方块同步
-        // （万一将来光照刷新出问题，也不能连累"方块没坏"）。
+        // 方块同步是**用户直接看得见**的那件事；整区块包带的是刷新前的旧光照，
+        // 光照任务算完后由 refreshLightAfterBulkEdit 补发 ClientboundLightUpdatePacket，
+        // 不依赖原版 sectionLightChanged 自动发包，也不让光照等待挡住方块同步。
         notifyChunkClients(level, chunk.getPos(), chunk);
         if (!edit.contentChanged()) return;
 
@@ -784,27 +789,37 @@ public class ExplosionComponent {
         }
 
         LevelChunkSection[] sections = chunk.getSections();
-        BlockPos.MutableBlockPos poiPos = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        List<BlockPos> removedLightSources = new ArrayList<>();
         for (int i = 0; i < sections.length; i++) {
             LevelChunkSection section = sections[i];
             if (section == null || section.hasOnlyAir()) continue;
             blockContentChanged = true;
             boolean mayHavePoi = section.maybeHas(PoiTypes::hasPoi);
+            // ⚠️ 空 section 不会自动丢弃邻接非空 section 的旧方块光，SUPER 也必须记录发光方块
+            // ⚠️ 预筛只看 BlockPos.ZERO 的静态发光属性；坐标相关动态发光模组方块可能漏报，
+            //    接受该取舍以免 SUPER 对每个非空气方块都增加一次发光查询
+            boolean mayHaveLightSource = section.maybeHas(
+                state -> state.getLightEmission(level, BlockPos.ZERO) > 0);
             int sectionMinY = SectionPos.sectionToBlockCoord(chunk.getMinSection() + i);
             for (int x = 0; x < 16; x++) {
                 for (int y = 0; y < 16; y++) {
                     for (int z = 0; z < 16; z++) {
                         BlockState oldState = section.setBlockState(x, y, z, airState, false);
-                        if (mayHavePoi) {
-                            poiPos.set(chunkPos.getMinBlockX() + x, sectionMinY + y, chunkPos.getMinBlockZ() + z);
-                            removePoiIfNeeded(level, poiPos, oldState, airState);
+                        if (mayHavePoi || mayHaveLightSource) {
+                            pos.set(chunkPos.getMinBlockX() + x, sectionMinY + y,
+                                chunkPos.getMinBlockZ() + z);
+                            if (mayHavePoi) removePoiIfNeeded(level, pos, oldState, airState);
+                            if (mayHaveLightSource && oldState.getLightEmission(level, pos) > 0) {
+                                removedLightSources.add(pos.immutable());
+                            }
                         }
                     }
                 }
             }
         }
 
-        return ChunkEdit.wholeChunk(blockContentChanged, pendingBlockEntitiesCleared);
+        return ChunkEdit.wholeChunk(blockContentChanged, pendingBlockEntitiesCleared, removedLightSources);
     }
 
     private static void removePoiIfNeeded(ServerLevel level, BlockPos pos,
@@ -873,35 +888,29 @@ public class ExplosionComponent {
     //  光照刷新 —— 批量改 Section 之后必须补
     // ══════════════════════════════════════════════
     //
-    // ⚠️ 为什么必须补：普通模式走 level.setBlock()，最终进入 LevelChunk.setBlockState()，
-    // 那里**原版已经替我们做了两件事**（LevelChunk.java:258~270）：
-    //   ① section 从"非空"变"空" → lightEngine.updateSectionStatus(pos, true)
-    //   ② 光照属性发生变化      → lightEngine.checkBlock(pos)
+    // 普通模式走 level.setBlock() → LevelChunk.setBlockState()，原版已做：
+    //   ① section 空态变化 → updateSectionStatus
+    //   ② 光照属性变化     → checkBlock
+    // 大当量/超级模式直接改 LevelChunkSection，绕过了这两步，必须在这里补：
+    //   ① initializeLightSources：重建天光柱高图（必须早于 ③）
+    //   ② updateSectionStatus：逐 section 上报空态（传 section Y，不是索引）
+    //   ③ propagateLightSources：天光按列重算 + 重新登记剩余方块光源
+    //   ④ removedLightSources 逐个 checkBlock：把被炸掉的发光方块的旧光降下来
+    //   ⑤ 等本区块光照任务完成，再补发全量光照包
     //
-    // 而大当量/超级模式为了性能**直接调 LevelChunkSection.setBlockState()**，
-    // 绕过了 LevelChunk.setBlockState() ⇒ 光照引擎完全不知道方块没了：
-    // 天光柱高图仍认为地下被堵死、光照数据仍是旧的 ⇒ 发出去的整区块包带着旧光照，
-    // 表现就是"炸完之后坑里/坑壁一片漆黑"。
+    // ⚠️ 不能依赖原版 sectionLightChanged → broadcastChanges 自动发光照包：
+    // ③ 直接写 DataLayer 的天光只进 changedSections / visibleSectionData，
+    // 不登记 sectionsAffectedByLightUpdates；且可见但非 ticking 的区块也不会写 filter 发包。
+    // 所以 ⑤ 用 waitForPendingTasks 等本区块光照任务完成（visibleSectionData 已换新），
+    // 回到主线程显式发送 ClientboundLightUpdatePacket。
     //
-    // 补法（按区块，与账本的分帧粒度天然对齐）：
-    //   ① 按当前方块重建"天光柱高图"—— 爆炸把方块炸没了，天光应该能照得更深
-    //   ② 告知光照引擎每个 section 现在是否为空
-    //   ③ 重算本区块光照：天光按列重算 + 重新登记剩余光源（会向四周扩散）
-    //   ④ 被炸掉的发光方块：显式触发"减光"（③ 只管增光，光源没了要靠 ④ 降下来）
-    //
-    // ⚠️ ②③④ 在 ThreadedLevelLightEngine 上都是**入队**而非同步执行 ——
-    // 本 tick 只登记，真正的计算在光照线程跑；算完后原版会经
-    // ChunkHolder.sectionLightChanged → broadcastChanges 自动发 ClientboundLightUpdatePacket
-    // 同步给客户端。所以紧跟其后的 notifyChunkClients 里那份光照**这一瞬间仍是旧的**，
-    // 下一 tick 会被光照包覆盖成正确的。
-    // （这与原版区块加载是同一套机制：initializeLight / lightChunk 也都是异步的。）
-    //
-    // 参数 removedLightSources = 本次被炸掉的发光方块位置（超级模式传空表）。
-    //
-    // 包级可见（而非 private）：留作**可测性接缝** —— 光照重算本身要真世界才能验，
-    // 但"是否按正确顺序调了原版那三个入口"可以在单测里用替身钉死
-    // （见 ExplosionComponentLightTest）。与 applyToChunk 同一个理由。
+    // 参数 removedLightSources = 本次被炸掉的发光方块位置（SUPER 同样记录）。
 
+    /**
+     * 补算批量改方块后的光照；异步光照任务完成后补发全量光照包。
+     *
+     * <p>包级可见：留作可测性接缝（见 ExplosionComponentLightTest）。</p>
+     */
     static void refreshLightAfterBulkEdit(ServerLevel level, LevelChunk chunk,
                                           List<BlockPos> removedLightSources) {
         ChunkPos chunkPos = chunk.getPos();
@@ -923,6 +932,34 @@ public class ExplosionComponent {
         // ④ 被炸掉的发光方块：把残留的旧光降下来
         for (BlockPos pos : removedLightSources) {
             lightEngine.checkBlock(pos);
+        }
+
+        // ⑤ 光照任务完成后补发全量光照包；此时 visibleSectionData 已换入新数据
+        if (lightEngine instanceof ThreadedLevelLightEngine threaded) {
+            resyncClientLightWhenReady(level, chunkPos, threaded);
+        }
+    }
+
+    /**
+     * 等该区块已入队的光照任务全部跑完，再回主线程给追踪玩家补发全量光照包。
+     *
+     * <p>⚠️ 必须在 {@code waitForPendingTasks} 之后构造包：否则 {@code visibleSectionData}
+     * 仍是旧光照；全量光照包也能覆盖可见但非 ticking 的区块。</p>
+     */
+    static void resyncClientLightWhenReady(ServerLevel level, ChunkPos chunkPos,
+                                           ThreadedLevelLightEngine lightEngine) {
+        MinecraftServer server = level.getServer();
+        if (server == null) return;
+        lightEngine.waitForPendingTasks(chunkPos.x, chunkPos.z).thenRun(() -> server.execute(() -> {
+            if (!server.isRunning()) return;
+            notifyChunkLightClients(level, chunkPos);
+        }));
+    }
+
+    private static void notifyChunkLightClients(ServerLevel level, ChunkPos chunkPos) {
+        var packet = new ClientboundLightUpdatePacket(chunkPos, level.getLightEngine(), null, null);
+        for (ServerPlayer player : level.getChunkSource().chunkMap.getPlayers(chunkPos, false)) {
+            player.connection.send(packet);
         }
     }
 

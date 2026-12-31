@@ -324,7 +324,7 @@ src/test/java/com/qiqi/li/
 │   │   │   ├── ExplosionComponentCountTest.java  # 活 TNT 计数/清空的 守恒 （2026-10-27 审查 P2-1，TODO 挂账 S1 的回归）。
 │   │   │   ├── ExplosionComponentDamageTest.java  # 即时实体伤害只遍历当前已加载实体，并在 float 边界保持有限。
 │   │   │   ├── ExplosionComponentHeightmapTest.java  # 批量破坏的真实高度图守卫；高度查询、packed 保存与发包数据必须一致。
-│   │   │   ├── ExplosionComponentLightTest.java  # 爆炸后光照刷新守卫（2026-09-22）。
+│   │   │   ├── ExplosionComponentLightTest.java  # 爆炸后光照刷新守卫（2026-09-22 初立 / 2026-12-30 补发包守卫）。
 │   │   │   ├── ExplosionLedgerTest.java  # 待炸账本守卫（2026-09-18）—— 「未观测的地形变更推迟到观测时」（原版 TNT 引信模型）。
 │   │   │   ├── ExplosionParamsTest.java  # ExplosionParams 的几何与位图映射守卫（2026-09-18）。
 │   │   │   ├── ExplosionPoiCleanupTest.java  # HIGH/SUPER raw section 写必须复用原版 POI 状态变更入口。

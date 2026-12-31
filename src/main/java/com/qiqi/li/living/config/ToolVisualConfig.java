@@ -83,60 +83,61 @@ public final class ToolVisualConfig {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         builder.comment(
                 "Client-only visuals for living tool / weapon rings.",
-                "Changes hot-reload via the Mods menu; they never affect gameplay or other players.")
+                "Saving applies changes without restarting; they never affect gameplay or other players.")
             .translation("living_item.configuration.tool_visual")
             .push("tool_visual");
 
         PULSE_TICKS = builder.comment(
-                "Duration (ticks) of the scale pulse played on strike / interaction.",
-                "Also the fallback attack-ring window; see attack_ring_ticks.")
+                "How long the ring's scale pulse lasts when you attack or interact (ticks).",
+                "Default 6; also the default attack-ring linger (see attack_ring_ticks).")
             .translation("living_item.configuration.tool_visual.pulse_ticks")
             .defineInRange("pulse_ticks", DEFAULT_PULSE_TICKS, MIN_PULSE_TICKS, MAX_PULSE_TICKS);
 
         ATTACK_RING_TICKS = builder.comment(
-                "How long (ticks) a striking weapon stays at the target before flying back.",
-                "Default equals pulse_ticks. Raise it alone to linger longer without stretching the pulse.",
-                "The pulse-state bookkeeping is pruned at max(pulse_ticks, attack_ring_ticks).")
+                "How long a weapon ring lingers at the target after an attack before flying back (ticks).",
+                "Default 6, same as pulse_ticks. Raising only this value makes the ring linger longer without stretching the pulse.")
             .translation("living_item.configuration.tool_visual.attack_ring_ticks")
             .defineInRange("attack_ring_ticks", DEFAULT_ATTACK_RING_TICKS,
                 MIN_ATTACK_RING_TICKS, MAX_ATTACK_RING_TICKS);
 
         PULSE_SCALE = builder.comment(
-                "Peak enlargement of the pulse (0.30 = 1.30x at mid-window).")
+                "How much the pulse enlarges the ring at its peak (0.30 = 1.30x at mid-window).")
             .translation("living_item.configuration.tool_visual.pulse_scale")
             .defineInRange("pulse_scale", DEFAULT_PULSE_SCALE, MIN_PULSE_SCALE, MAX_PULSE_SCALE);
 
         SPIN_PERIOD_MIN = builder.comment(
-                "Fastest digging-ring spin (ticks per turn). Hard floor 4: lower values alias at 60fps.")
+                "Fastest time for the digging ring to complete one turn (ticks).",
+                "Minimum 4; lower values look reversed or jittery at 60fps.")
             .translation("living_item.configuration.tool_visual.spin_period_min")
             .defineInRange("spin_period_min", DEFAULT_SPIN_PERIOD_MIN, MIN_SPIN_PERIOD, MAX_SPIN_PERIOD);
 
         SPIN_PERIOD_MAX = builder.comment(
-                "Slowest digging-ring spin. If lower than spin_period_min, min wins.")
+                "Slowest time for the digging ring to complete one turn (ticks).",
+                "If set below spin_period_min, the fastest value is used.")
             .translation("living_item.configuration.tool_visual.spin_period_max")
             .defineInRange("spin_period_max", DEFAULT_SPIN_PERIOD_MAX, MIN_SPIN_PERIOD, MAX_SPIN_PERIOD_MAX);
 
         SPIN_PERIOD_DIVISOR = builder.comment(
-                "Spin period = ceil(estimated dig ticks / this value), then clamped to [min, max].")
+                "Time per turn = estimated dig ticks ÷ this value (rounded up), clamped between the fastest and slowest values.")
             .translation("living_item.configuration.tool_visual.spin_period_divisor")
             .defineInRange("spin_period_divisor", DEFAULT_SPIN_PERIOD_DIVISOR,
                 MIN_SPIN_PERIOD_DIVISOR, MAX_SPIN_PERIOD_DIVISOR);
 
         RETURN_TICKS = builder.comment(
-                "Ticks a tool takes to fly back to its idle position after finishing work.")
+                "How long a tool takes to fly back to its idle position behind you after finishing work (ticks).")
             .translation("living_item.configuration.tool_visual.return_ticks")
             .defineInRange("return_ticks", DEFAULT_RETURN_TICKS, MIN_RETURN_TICKS, MAX_RETURN_TICKS);
 
         RING_RADIUS_MAX = builder.comment(
-                "Asymptotic radius cap (blocks) shared by back / digging / attack rings.",
-                "Radius(n) = max * n / (n + half_saturation).")
+                "Maximum radius shared by the back, digging, and attack rings (blocks).",
+                "Actual radius = cap × count ÷ (count + half-saturation count).")
             .translation("living_item.configuration.tool_visual.ring_radius_max")
             .defineInRange("ring_radius_max", DEFAULT_RING_RADIUS_MAX,
                 MIN_RING_RADIUS_MAX, MAX_RING_RADIUS_MAX);
 
         RING_RADIUS_HALF_SATURATION = builder.comment(
-                "Item count at which the ring reaches half of ring_radius_max.",
-                "Larger = tighter start, longer spread as the count grows.")
+                "Item count at which the ring reaches half its maximum radius.",
+                "Raising it keeps the ring smaller with few items and makes it expand more slowly as the count grows.")
             .translation("living_item.configuration.tool_visual.ring_radius_half_saturation")
             .defineInRange("ring_radius_half_saturation", DEFAULT_RING_RADIUS_HALF_SATURATION,
                 MIN_RING_RADIUS_HALF_SATURATION, MAX_RING_RADIUS_HALF_SATURATION);

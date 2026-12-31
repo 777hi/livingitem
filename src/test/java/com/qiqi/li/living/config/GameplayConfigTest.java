@@ -98,6 +98,18 @@ class GameplayConfigTest {
     }
 
     @Test
+    @DisplayName("最大爆炸当量不设人为上限：超 100 万与 Long.MAX_VALUE 均可生效")
+    void maxExplosionAcceptsAnyNonNegativeLong() {
+        install(new Values(true, true, true, true, true), true, 64L, 3456L, 1_000_001L);
+        bus.post(new ModConfigEvent.Loading(ownConfig));
+        assertEquals(1_000_001L, GameplayConfig.tntMaxExplosionTnt(), "超过旧 100 万上限的值应直接生效");
+
+        install(new Values(true, true, true, true, true), true, 64L, 3456L, Long.MAX_VALUE);
+        bus.post(new ModConfigEvent.Reloading(ownConfig));
+        assertEquals(Long.MAX_VALUE, GameplayConfig.tntMaxExplosionTnt(), "long 可表示上限应被接受");
+    }
+
+    @Test
     @DisplayName("Reloading：活 TNT 分界与最大爆炸当量随热重载刷新")
     void reloading_refreshesTntExplosionOptions() {
         install(new Values(true, true, true, true, true), true, 128L, 1000L, 500L);

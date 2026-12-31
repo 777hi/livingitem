@@ -27,7 +27,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  *
  * <h3>活 TNT 爆炸参数</h3>
  * <p>{@code tnt.normal_max_tnt} / {@code tnt.high_yield_max_tnt} 是三种爆炸模式的当量分界（含上限值），
- * {@code tnt.max_explosion_tnt} 是允许爆炸的最大当量（超过时引信走完也不炸、保留物品，0 = 不限）。
+ * {@code tnt.max_explosion_tnt} 是允许爆炸的最大当量（超过时引信走完也不炸、保留物品；0 = 不限，可填任意非负整数）。
  * 分界只影响模式判定，不改半径 / 引信公式；两项分界顺序非法时告警并回退默认值。</p>
  */
 public final class GameplayConfig {
@@ -47,7 +47,8 @@ public final class GameplayConfig {
     public static final long MIN_TNT_HIGH_YIELD_MAX = 2L;
     public static final long MAX_TNT_HIGH_YIELD_MAX = 10_000L;
     public static final long MIN_TNT_MAX_EXPLOSION = 0L;
-    public static final long MAX_TNT_MAX_EXPLOSION = 1_000_000L;
+    /** 只到 long 可表示最大值，不设人为上限。 */
+    public static final long MAX_TNT_MAX_EXPLOSION = Long.MAX_VALUE;
 
     private static final ModConfigSpec.LongValue TNT_NORMAL_MAX;
     private static final ModConfigSpec.LongValue TNT_HIGH_YIELD_MAX;
@@ -75,76 +76,74 @@ public final class GameplayConfig {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
         builder.comment(
-                "【活 TNT 爆炸】三档破坏模式的当量分界与最大爆炸当量上限。",
-                "分界只决定走哪种破坏方式：普通（逐格替换 + 掉落）/ 高当量（批量改区块 + 无掉落）/ 超级（整区块清空）。",
-                "不改爆炸半径（baseRadius×√N）与引信公式（80+20×(√N−1)）。",
-                "两项模式分界必须满足 normal_max_tnt < high_yield_max_tnt，否则加载时告警并回退默认 64 / 3456。")
+                "活 TNT 的爆炸档位和当量限制。",
+                "普通：逐格炸方块并正常掉落；高当量：批量改区块，不掉物品；超级：整区块清空。档位分界不影响爆炸半径和引信时长。",
+                "普通上限必须小于高当量上限，填反了会告警并恢复默认的 64 / 3456。")
             .translation("living_item.configuration.tnt")
             .push("tnt");
 
         TNT_NORMAL_MAX = builder.comment(
-                "普通模式（逐格替换方块 + 正常掉落）的最大当量，含此值。",
-                "默认 64（一组 TNT）；范围 1~256。",
-                "调大后单次爆炸要逐个改方块并生成掉落，方块更新与掉落开销会明显上涨。")
+                "总当量不超过这个数时走普通爆炸：逐格破坏方块并正常掉落。",
+                "默认 64（一组 TNT），范围 1~256。",
+                "调得太大，一次要改很多方块、生成大量掉落物，会明显变卡。")
             .translation("living_item.configuration.tnt.normal_max_tnt")
             .defineInRange("normal_max_tnt", DEFAULT_TNT_NORMAL_MAX, MIN_TNT_NORMAL_MAX, MAX_TNT_NORMAL_MAX);
 
         TNT_HIGH_YIELD_MAX = builder.comment(
-                "高当量模式（批量改区块 + 无掉落）的最大当量，含此值；大于此值进入超级爆炸（整区块清空）。",
-                "必须大于 normal_max_tnt；默认 3456（54×64，一个大箱子）；范围 2~10000。",
-                "调高会扩大高当量逐格扫描范围，调低会让整区块清空更早出现。")
+                "总当量超过普通上限、但不超过这个数时走批量破坏：直接改区块，不掉物品；再多就整区块清空。",
+                "默认 3456（54×64，一个大箱子），范围 2~10000，必须大于普通上限。",
+                "调高会扩大逐格扫描的范围。")
             .translation("living_item.configuration.tnt.high_yield_max_tnt")
             .defineInRange("high_yield_max_tnt", DEFAULT_TNT_HIGH_YIELD_MAX, MIN_TNT_HIGH_YIELD_MAX, MAX_TNT_HIGH_YIELD_MAX);
 
         TNT_MAX_EXPLOSION = builder.comment(
-                "允许爆炸的最大当量，含此值；容器内活 TNT 总当量严格大于此值时，引信走完也不爆炸：",
-                "不播放声光、不造成伤害、不破坏方块、不消耗物品（引信熄灭并保留物品）。",
-                "0 = 不限制；默认 0；范围 0~1000000。")
+                "容器里的活 TNT 总当量超过这个数就不爆炸：引信烧完自动熄灭，物品原样保留。",
+                "填 0 表示不限制（默认），不能填负数。")
             .translation("living_item.configuration.tnt.max_explosion_tnt")
             .defineInRange("max_explosion_tnt", DEFAULT_TNT_MAX_EXPLOSION, MIN_TNT_MAX_EXPLOSION, MAX_TNT_MAX_EXPLOSION);
 
         builder.pop();
         builder.comment(
-                "【玩法开关】活背包里的活物品能不能借用宿主的位置。",
-                "宿主 = 活背包所在的地方（玩家身上 / 箱子 / 实体容器）。",
-                "默认全开，关闭属于保守玩法。")
+                "控制活背包里的物品能不能借用宿主的位置。",
+                "宿主就是活背包所在的地方（玩家身上、箱子或实体容器）。",
+                "默认全开；关掉后这些物品在活背包里就不借用宿主位置，按各自规则停下或失效。")
             .translation("living_item.configuration.host_anchor")
             .push("host_anchor");
 
         TNT = builder.comment(
-                "活背包里的活 TNT：开启后炸在宿主处；关闭时引信走完熄灭，挪到别处也不会自爆。")
+                "活背包里的活 TNT：开启时在宿主位置爆炸；关闭后它找不到爆炸位置，引信烧完会熄灭，不会爆炸。")
             .translation("living_item.configuration.host_anchor.tnt")
             .define("tnt", true);
 
         WATER_WHEEL = builder.comment(
-                "活背包里的活水车：开启后向宿主位置输出应力。")
+                "活背包里的活水车：开启时把应力输出到宿主的位置。")
             .translation("living_item.configuration.host_anchor.water_wheel")
             .define("water_wheel", true);
 
         TOOL_AND_WEAPON = builder.comment(
-                "活背包里的活工具 / 活武器：开启后用宿主位置干活。")
+                "活背包里的活工具 / 活武器：开启时把宿主的位置当作工具或武器的位置来干活。")
             .translation("living_item.configuration.host_anchor.tool_and_weapon")
             .define("tool_and_weapon", true);
 
         BEACON = builder.comment(
-                "活背包里的活信标：开启后用宿主位置开光。")
+                "活背包里的活信标：开启时在宿主位置放出信标效果。")
             .translation("living_item.configuration.host_anchor.beacon")
             .define("beacon", true);
 
         PORTAL = builder.comment(
-                "活背包里的活地狱门：开启后借用宿主位置；关闭或宿主无位置时不能点燃，已有门熄灭。",
+                "活背包里的活地狱门：开启时借用宿主的位置；关闭或宿主没有位置时点不着，已经点着的门也会熄灭。",
                 "活地狱门玩法尚未实现，此项仅预留宿主位置配置。")
             .translation("living_item.configuration.host_anchor.portal")
             .define("portal", true);
 
         builder.pop();
-        builder.comment("影响服务器运行开销的设置。")
+        builder.comment("会让服务器更吃性能的设置。")
             .translation("living_item.configuration.performance")
             .push("performance");
         SCAN_BLOCK_CONTAINERS = builder.comment(
-                "开启时主动扫描已加载区块内方块容器里的活物品；容器多时开销较大。",
-                "关闭后只被动扫描玩家打开过且含活物品的容器，或已开启被动扫描的方块容器。",
-                "切换须重进存档或重启服务器后生效。")
+                "开启（默认）时，会自动扫描已加载区块中方块容器里的活物品；容器多的时候比较吃性能。",
+                "关闭后不再自动扫描，只会检查你打开过且里面有活物品的容器（活流体这类没有物品的容器级内容也算），以及手动开了被动扫描的方块容器。",
+                "需要重启服务器或重进存档后生效。")
             .translation("living_item.configuration.performance.scan_block_containers")
             .worldRestart()
             .define("scan_block_containers", true);

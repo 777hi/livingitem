@@ -23,9 +23,9 @@ public final class TlmClientConfig {
                 .translation("living_item.configuration.soul_slab")
                 .push("soul_slab");
         PREVIEW_SCALE_MULTIPLIER = builder.comment(
-                        "Extra multiplier for the maid model rendered by a living soul slab.",
-                        "1.0 = legacy size; 1.25 = 25% larger.",
-                        "Multiplies TLM model render_item_scale; client-only and hot-reloadable.")
+                        "Extra size multiplier for the maid preview in the living soul slab container UI.",
+                        "1.0 matches the old size; default 1.25 (25% larger).",
+                        "Also multiplied by the TLM model's own render_item_scale; client-only. Saving applies it without restarting.")
                 .translation("living_item.configuration.soul_slab.preview_model_scale_multiplier")
                 .defineInRange("preview_model_scale_multiplier",
                         DEFAULT_PREVIEW_SCALE_MULTIPLIER,

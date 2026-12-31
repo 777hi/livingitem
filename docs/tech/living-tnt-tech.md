@@ -393,7 +393,7 @@ baseRadius = 4.0（默认）
 |---|---|---|---|
 | `tnt.normal_max_tnt` | 64（一组 TNT） | 1 ~ 256 | 普通模式上限（含此值），超过进入高当量模式 |
 | `tnt.high_yield_max_tnt` | 3456（54×64 大箱子） | 2 ~ 10000 | 高当量模式上限（含此值），超过进入超级爆炸 |
-| `tnt.max_explosion_tnt` | 0（不限） | 0 ~ 1,000,000 | 允许爆炸的最大当量（含此值）；严格大于时引信走完也不炸 |
+| `tnt.max_explosion_tnt` | 0（不限） | 非负 long（不设人为上限） | 允许爆炸的最大当量（含此值）；严格大于时引信走完也不炸 |
 
 - **只改分档边界**：`modeFor` 读取前两项配置；`radius = baseRadius × √N` 与引信公式 `80 + 20(√N − 1)` 不变，默认值保持现存行为、文档与旧存档一致。
 - **顺序约束**：`normal_max_tnt < high_yield_max_tnt`；非法（含相等）时加载 / 重载记录 WARN 并把两项分界回退默认 `64 / 3456`，`max_explosion_tnt` 仍按配置生效。阈值调高会扩大高当量位图 / 逐格扫描开销（按半径平方增长），`validateBitmapLayout` 仍负责算术保护。
@@ -535,11 +535,11 @@ SUPER 无完成位图：不能凭当前已加载部分完成就退役，也不�
 
 以上是当前表示法与调度边界，非已验证的性能结论；容量逐出与拒绝路径见 §4.6。
 
-### ⚠️ 光照刷新（2026-09-22 修）
+### ⚠️ 光照刷新（2026-09-22 初修 / 2026-12-30 补发包修复）
 
-**症状**：大当量/超级爆炸后，坑里与坑壁**一片漆黑**（光照没刷新）。
+**症状**：大当量/超级爆炸后，坑里与坑壁**一片漆黑**（光照没刷新）；重进存档恢复正常。
 
-**根因**：`NORMAL` 走 `level.setBlock()`，最终进入 `LevelChunk.setBlockState()` ——
+**根因 1（2026-09-22）**：`NORMAL` 走 `level.setBlock()`，最终进入 `LevelChunk.setBlockState()` ——
 原版把光照更新写在那里（`LevelChunk.java:258~270`）：
 
 | 原版在那里做的事 | 触发条件 |
@@ -552,7 +552,7 @@ SUPER 无完成位图：不能凭当前已加载部分完成就退役，也不�
 天光柱高图仍认为地下被堵死、光照数据仍是炸之前的值 ⇒
 `ClientboundLevelChunkWithLightPacket` 发出去的就是**旧光照**。
 
-**修法**：`ExplosionComponent.refreshLightAfterBulkEdit(level, chunk, removedLightSources)`
+**修法 1**：`ExplosionComponent.refreshLightAfterBulkEdit(level, chunk, removedLightSources)`
 （每个受影响区块调一次，与账本的分帧粒度天然对齐）：
 
 ```
@@ -571,17 +571,34 @@ SUPER 无完成位图：不能凭当前已加载部分完成就退役，也不�
   算出来就还是黑的。顺序写反 = 修了等于没修。
 - **③ 只负责增光，④ 才负责减光** —— `propagateLightSources` 只是把**现存**光源重新登记；
   光源方块被炸掉后残留的旧光，只能靠 `checkBlock` 降下来。
-  `SUPER` 传空表即可（整区块清空 ⇒ 每个 section 都变空，旧光数据随 ② 被丢弃），
-  `HIGH_YIELD` 在收集阶段顺手记录发光方块（`state.getLightEmission() > 0`，零额外扫描成本）。
+  `SUPER` 同样必须在清空区块时记录 `oldState.getLightEmission(level, pos) > 0` 的位置并
+  传给 ④ —— 空 section 不会自动丢弃邻接非空 section 的旧方块光，不能传空表。
+  `HIGH_YIELD` 在收集阶段顺手记录发光方块；`SUPER` 用 `section.maybeHas` 预筛有发光方块的
+  section，再做逐格记录，避免所有方块都额外构造坐标查发光。预筛只看 `BlockPos.ZERO` 的
+  静态发光属性；坐标相关动态发光的模组方块可能漏报，属于为 SUPER 性能接受的取舍。
 
-**⚠️ ②③④ 在 `ThreadedLevelLightEngine` 上都是「入队」而非同步执行** ——
-本 tick 只登记，真正计算在光照线程跑；算完后原版经
-`ChunkHolder.sectionLightChanged` → `broadcastChanges` 自动发 `ClientboundLightUpdatePacket`
-同步给客户端。所以紧跟其后的 `notifyChunkClients` 里那份光照**这一瞬间仍是旧的**，
-**下一 tick 会被光照包覆盖成正确的**（与原版区块加载同一套机制：`initializeLight` /
-`lightChunk` 也都是异步的）。
+**根因 2（2026-12-30）**：上述 ②③④ 在 `ThreadedLevelLightEngine` 上都是**入队**而非同步执行。
+`finishRawChunkEdit` 发出的整区块包在这一瞬间仍是旧光照。旧实现依赖原版
+`ChunkHolder.sectionLightChanged` → `broadcastChanges` 自动发 `ClientboundLightUpdatePacket`，
+但这条链对本路径不成立：
 
-守卫用例：`ExplosionComponentLightTest`（钉接线与顺序，真实光照计算属游戏内验证）。
+- `SkyLightEngine.propagateLightSources` 把新露天天光直接写入 `DataLayer`
+  （`DataLayer.set(..., 15)`），只记 `changedSections`，不登记 `sectionsAffectedByLightUpdates`；
+  随后 increase 队列里这些位置已经是 15，不会再走 `setStoredLevel` ⇒ 爆炸中心内部 section
+  不会触发 `onLightUpdate` ⇒ 不发光照包（但 `visibleSectionData` 已换新，所以重进存档恢复）。
+- 即使触发 `onLightUpdate`，可见但非 ticking 的区块也不会由 `ChunkHolder.broadcastChanges` 发包。
+
+**修法 2（2026-12-30）**：`refreshLightAfterBulkEdit` 在 ④ 之后，若光照引擎是
+`ThreadedLevelLightEngine`，调用 `waitForPendingTasks(chunkPos.x, chunkPos.z)`；等本区块
+光照任务完成（`visibleSectionData` 已换新）后，回服务端主线程给追踪玩家补发一次全量
+`ClientboundLightUpdatePacket(chunkPos, level.getLightEngine(), null, null)`。
+补发包在方块同步之后到达，不改变「方块同步优先」的取舍，且覆盖本区块自身（可见但非 ticking
+的区块也不会由原版自动发包）；邻块受跨区块光照传播影响时仍只能靠原版 ticking 区块发包路径，
+是已知残余边界。服务端停止 / 无服务端时不补发。
+
+守卫用例：`ExplosionComponentLightTest`（钉四条光照入口、等待任务顺序、完成后补发与停止/无服务端跳过；
+真实光照计算仍属游戏内验证）；`ExplosionComponentHeightmapTest` 增 SUPER 记录发光方块并
+`checkBlock` 的守卫。
 
 ### 批量破坏高度图修复
 
