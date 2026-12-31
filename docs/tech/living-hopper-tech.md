@@ -1363,9 +1363,9 @@ LivingItemInputHandler（客户端）→ InputSession 收集
 getWidth()
   └─ ContainerLayoutResolver：实例来源 → 规则表 → 学习值 → 内建约定
        ├─ 命中 → 列数 ≥ 1（LIVE / RULE / LEARNED / FIXED / FAMILY）
-       └─ 全部未命中 → UNKNOWN（列 0、无网格）
-            → 活漏斗本拍跳过（不搬、不推进冷却，配置与状态保留）
-            → 候选列数只用于诊断提示；恢复走 /livingitem container register 或满足条件时开箱自动学习
+       └─ 全部未命中 → FALLBACK（列 1；几何 Grid.singleCell(size)：仅槽 0 在网格）
+            → 漏斗方向偏移落到 -1（单格无内邻接，按既有边界语义处理）
+            → 候选列数只用于诊断提示；升级走 /livingitem container register 或满足条件时开箱自动学习
 ```
 
 ### 9.2 ContainerCompatibilityConfig — 配置规则
@@ -2009,7 +2009,7 @@ LOGGER.info("Cooldown: {} ticks remaining", cooldown);
 | 跨容器不工作 | 方向转换错误 | 方块朝向与 GUI 方向的对应关系 |
 | 级联传输（物品瞬间穿过链） | 级联防护失效 | `transferredTargetSlots` 是否正确维护 |
 | 活末影箱路由不注册 | 跨容器越界分支跳过 | target 是否在越界分支前被检查 |
-| 过滤链始终为空 | 容器布局未知（列数为 0） | `HopperSnapshotProvider.contribute` 在 width <= 0 时直接返回（不解析 source/target、不建链） |
+| 过滤链始终为空 | 容器布局未知进入 1×1 兜底：槽 0 外不在网格，源/目标槽解析为 -1（越界），过滤链按无源/目标槽建成空链 | `HopperSnapshotProvider.contribute` 用 `ctx.grid()`（`Grid.singleCell`），不再有 width<=0 分支 |
 | 玩家背包中活漏斗崩溃 | `getNeighborContainer` NPE | `getBlockPos()` 返回 null 时是否安全处理 |
 | 跨模组容器物品复制 | 未过滤不可交互槽位 | `Container.canTakeItem/canPlaceItem` 检查是否生效 |
 | 容器内传输物品错位 | `IItemHandler.insertItem` 忽略 slot 参数 | `SimpleContainerContext.setItem` 是否优先使用了 `Container.setItem` |

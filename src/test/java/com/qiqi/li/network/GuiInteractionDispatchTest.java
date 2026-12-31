@@ -573,9 +573,10 @@ class GuiInteractionDispatchTest {
         data.registerGeneratedSource(physical, Fluids.WATER.getFluidType());
         data.tick(tick);
         if (rejection == StorageRejection.LINKED) {
-            // 联动存储无确认布局 ⇒ 布局未知：流体暂停（不生成流动层），但源数据不丢
-            assertNull(data.sourceFluid(physical));
-            assertTrue(data.getFlows().isEmpty());
+            // 联动存储无确认布局 ⇒ 1×1 兜底：源保留，但单格无邻接不产生流动层
+            assertSame(Fluids.WATER.getFluidType(), data.sourceFluid(physical));
+            assertTrue(data.getFlows().keySet().stream().allMatch(s -> s == physical),
+                "兜底 1×1 不应向其它槽生成流动");
         } else {
             assertSame(Fluids.WATER.getFluidType(), data.sourceFluid(physical));
         }
@@ -934,7 +935,7 @@ class GuiInteractionDispatchTest {
         int physical = target.getContainerSlot();
         try {
             FluidFlowClientCache.update(FluidFlowClientCache.RenderTarget.BLOCK,
-                FluidFlowClientCache.copyOf(9, size, List.of(Fluids.WATER.getFluidType()),
+                FluidFlowClientCache.copyOf(9, size, false, List.of(Fluids.WATER.getFluidType()),
                     Map.of(physical, new int[]{0, -1, 0})));
             assertEquals(0, FluidFlowClientCache.getChestLike().cells().get(physical)[0]);
             assertStorageBucketRejected(menu, target, SCOOP, data);

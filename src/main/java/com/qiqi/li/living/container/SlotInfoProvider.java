@@ -1,6 +1,5 @@
 package com.qiqi.li.living.container;
 
-import javax.annotation.Nullable;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -131,21 +130,24 @@ public interface SlotInfoProvider extends LivingContainer {
      * 改成抽象方法后，漏实现是<b>编译期错误</b>。</p>
      *
      * <p>生产容器的布局选择见 {@link ContainerLayoutResolver}：实例来源、方块规则与学习、
-     * 内建约定；都不命中 ⇒ 布局未知（列数 0，无网格）。来源与列数由同一次解析产生。</p>
+     * 内建约定；都不命中 ⇒ 1×1 兜底（{@link ContainerLayout.Source#FALLBACK}，列数记 1）。
+     * 来源与列数由同一次解析产生。几何请取 {@link #grid()}，不要自行
+     * {@code Grid.of(size, getWidth())} —— 兜底时列数是 1，但几何必须是 1×1 单格而不是 1 列 N 行。</p>
      *
-     * @return 容器的列数；{@code 0} = 布局未知（不得当除数或做几何计算 —— 先问 {@link #gridOrNull()}）
+     * @return 容器的列数（≥ 1；兜底布局返回 1）
      */
     int getWidth();
 
     /**
-     * 当前容器的槽位网格几何（{@code size = getSize(), columns = getWidth()}）；
-     * 布局未知（列数 ≤ 0）返回 {@code null}。几何计算必须先判空并暂停本节拍，
-     * 不得把未知当成 0 列、1 列或默认列数。热循环里应取一次复用，不要每槽构造。
+     * 当前容器的槽位网格几何；布局为 {@code FALLBACK} 时返回 1×1 单格网格
+     * （{@link Grid#singleCell(int)}，size 仍等于真实槽数），其余按
+     * {@code size = getSize(), columns = getWidth()} 建普通网格。热循环里应取一次复用。
      */
-    @Nullable
-    default Grid gridOrNull() {
+    default Grid grid() {
+        ContainerLayout layout = getLayout();
+        if (layout != null) return layout.gridFor(getSize());
         int width = getWidth();
-        return width <= 0 ? null : Grid.of(getSize(), width);
+        return width <= 0 ? Grid.singleCell(getSize()) : Grid.of(getSize(), width);
     }
 
     /** 未声明来源的实现仍保留其列数，但不得被 UI 当作已核验来源。 */

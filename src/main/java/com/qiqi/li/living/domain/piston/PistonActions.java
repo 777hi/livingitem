@@ -75,10 +75,10 @@ public final class PistonActions {
 
     public static Result pull(ContainerContext ctx, int hostSlot, Pos2D direction) {
         int edge = PistonChainResolver.edgeDirection(direction);
-        if (edge < 0 || !ctx.isValidSlot(hostSlot) || ctx.getWidth() < 1) {
+        if (edge < 0 || !ctx.isValidSlot(hostSlot)) {
             return new Result(Status.BLOCKED, null);
         }
-        Grid grid = Grid.of(ctx.getSize(), ctx.getWidth());
+        Grid grid = ctx.grid();
         int target = grid.neighbor(hostSlot, edge);
         if (target < 0) return new Result(Status.BLOCKED, null);
         int source = grid.neighbor(target, edge);

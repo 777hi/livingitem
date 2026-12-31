@@ -19,7 +19,8 @@ import net.neoforged.neoforge.items.IItemHandler;
  *
  * <p>菜单侧只提供「锚到哪个位置 / 哪个容器」的证据；双箱部件与槽段归属由
  * {@link DoubleChestPositions#shape} 查世界核实，不再各自推一套。证据不足（多方块缺 BE、
- * 战利品未开箱）返回 {@code null}，不拼半套结果。</p>
+ * 战利品未开箱）返回 {@code null}，不拼半套结果。布局无法确认的容器由
+ * {@link ContainerLayoutResolver} 落到 1×1 兜底布局，不在这里拒绝。</p>
  */
 final class BlockContainers {
 
@@ -68,4 +69,5 @@ final class BlockContainers {
         }
         return new SimpleContainerContext(handler, null, new ArrayList<>(positions), blockEntities, level);
     }
+
 }

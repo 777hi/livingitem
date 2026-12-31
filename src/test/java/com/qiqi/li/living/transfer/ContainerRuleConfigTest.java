@@ -388,6 +388,46 @@ class ContainerRuleConfigTest {
             "仅描述不同 → 不算冲突，正常注册");
     }
 
+    @Test
+    @DisplayName("玩家旧配置非正列数：整条规则忽略（不猜列数，方向映射也不注册），其余有效规则照常加载")
+    void userRuleWithNonPositiveColumns_isIgnoredWithOtherRulesLoaded() throws Exception {
+        java.nio.file.Path file = tempDir.resolve("living_item").resolve("container_rules.json");
+        java.nio.file.Files.createDirectories(file.getParent());
+        java.nio.file.Files.writeString(file,
+            "{\"version\":3,\"rules\":["
+                + "{\"containerId\":\"testmod:legacy_zero\",\"containerSize\":27,\"columns\":0},"
+                + "{\"containerId\":\"testmod:legacy_missing\",\"containerSize\":54},"
+                + "{\"containerId\":\"testmod:valid_after\",\"containerSize\":27,\"columns\":9}]}");
+        ContainerRuleConfig.load();
+
+        assertTrue(ContainerCompatibilityConfig.findRule(
+                ResourceLocation.fromNamespaceAndPath("testmod", "legacy_zero"), 27).isEmpty(),
+            "columns=0 的旧规则必须整条忽略，不再按槽数补猜 9 列");
+        assertTrue(ContainerCompatibilityConfig.findRule(
+                ResourceLocation.fromNamespaceAndPath("testmod", "legacy_missing"), 54).isEmpty(),
+            "缺 columns 的旧规则同样整条忽略");
+        var valid = ContainerCompatibilityConfig.findRule(
+            ResourceLocation.fromNamespaceAndPath("testmod", "valid_after"), 27).orElseThrow();
+        assertEquals(9, valid.columns(), "同文件中的有效规则不受影响");
+    }
+
+    @Test
+    @DisplayName("内置/规则源非正列数：loadRules 直接跳过并返回 0")
+    void bundledRuleWithNonPositiveColumns_isNotRegistered() throws Exception {
+        String json = "{\"version\":3,\"rules\":["
+            + "{\"containerId\":\"testmod:bundled_zero\",\"containerSize\":27,\"columns\":0},"
+            + "{\"containerId\":\"testmod:bundled_negative\",\"containerSize\":27,\"columns\":-3}]}";
+        int loaded;
+        try (var reader = new java.io.StringReader(json)) {
+            loaded = ContainerRuleConfig.loadRules(reader, "bundled", "<non-positive test>");
+        }
+        assertEquals(0, loaded, "非正列数规则一条都不应注册");
+        assertTrue(ContainerCompatibilityConfig.findRule(
+            ResourceLocation.fromNamespaceAndPath("testmod", "bundled_zero"), 27).isEmpty());
+        assertTrue(ContainerCompatibilityConfig.findRule(
+            ResourceLocation.fromNamespaceAndPath("testmod", "bundled_negative"), 27).isEmpty());
+    }
+
     /** 构造一条标准矩形容器规则（与指令路径一致的形状） */
     private static ContainerRule buildRule(int size, int columns) {
         return ContainerRule.builder()

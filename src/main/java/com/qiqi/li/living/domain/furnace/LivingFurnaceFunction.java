@@ -90,7 +90,7 @@ public class LivingFurnaceFunction implements LivingItemFunction, HasDirection {
                 directionChanged = true;
             }
             int containerSize = context.getSize();
-            Grid grid = Grid.of(containerSize, context.getWidth());
+            Grid grid = context.grid();
 
             int inputSlot = SlotResolver.resolve(slot, dir.getDirection("input"), grid);
             int fuelSlot = SlotResolver.resolve(slot, dir.getDirection("fuel"), grid);

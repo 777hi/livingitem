@@ -32,13 +32,10 @@ public final class FluidFlowVector {
     /**
      * 主方向（渲染与「只要一个方向」的调用方用）；{@link #FLOW_NONE} = 无力场。
      *
+     * <p>几何一律复用调用方的 {@link Grid}（热循环每拍建一次），不再接裸列宽重建网格。</p>
+     *
      * @param levelOf 邻格 level 查询：<b>无水 / 非同流体 / 越界一律返回 -1</b>（不参与力场）
      */
-    public static int direction(int slot, int width, int containerSize, IntUnaryOperator levelOf) {
-        return direction(slot, Grid.of(containerSize, width), levelOf);
-    }
-
-    /** 复用网格的版本（热循环用，避免每槽构造）。 */
     public static int direction(int slot, Grid grid, IntUnaryOperator levelOf) {
         int[] dirs = candidates(slot, grid, levelOf);
         return dirs.length == 0 ? FLOW_NONE : dirs[0];
@@ -57,12 +54,9 @@ public final class FluidFlowVector {
      *
      * @return 候选方向（0/1/2 个，按优先级）；空 = 力场平衡或无本格
      */
-    public static int[] candidates(int slot, int width, int containerSize, IntUnaryOperator levelOf) {
-        return candidates(slot, Grid.of(containerSize, width), levelOf);
-    }
-
-    /** 复用网格的版本（热循环用）。 */
     public static int[] candidates(int slot, Grid grid, IntUnaryOperator levelOf) {
+        // 1×1 兜底等网格只含部分槽：网格外槽无邻接，也不得拿 -1 去问力场
+        if (!grid.contains(slot)) return NO_DIRECTIONS;
         int my = levelOf.applyAsInt(slot);
         if (my < 0) return NO_DIRECTIONS;
 
@@ -107,29 +101,15 @@ public final class FluidFlowVector {
     }
 
     /**
-     * 方向的下一格；左右越行边界返回 -1。
-     * 上下越界由调用方按容器尺寸兜底（{@code slot - width < 0} / {@code slot + width >= size}）。
+     * 方向的下一格；越界（含上下越界）、末行缺口与非法方向返回 -1。
+     * 与旧 {@code slot ± width} 的边界判定一致，只是把判定统一交给网格。
      */
-    public static int step(int slot, int dir, int width) {
-        int col = slot % width;
-        return switch (dir) {
-            case FLOW_RIGHT -> col < width - 1 ? slot + 1 : -1;
-            case FLOW_LEFT -> col > 0 ? slot - 1 : -1;
-            case FLOW_DOWN -> slot + width;
-            case FLOW_UP -> slot - width;
-            default -> -1;
-        };
-    }
-
-    /** 复用网格的版本：左右跨行用网格列边界判定；上下不在此校验（调用方按容器尺寸兜底）。 */
     public static int step(int slot, int dir, Grid grid) {
-        int width = grid.columns();
-        int col = grid.columnOf(slot);
         return switch (dir) {
-            case FLOW_RIGHT -> col < width - 1 ? slot + 1 : -1;
-            case FLOW_LEFT -> col > 0 ? slot - 1 : -1;
-            case FLOW_DOWN -> slot + width;
-            case FLOW_UP -> slot - width;
+            case FLOW_RIGHT -> grid.offset(slot, 1, 0);
+            case FLOW_LEFT -> grid.offset(slot, -1, 0);
+            case FLOW_DOWN -> grid.offset(slot, 0, 1);
+            case FLOW_UP -> grid.offset(slot, 0, -1);
             default -> -1;
         };
     }

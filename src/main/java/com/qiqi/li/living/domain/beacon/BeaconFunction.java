@@ -77,7 +77,7 @@ public class BeaconFunction implements LivingItemFunction {
         if (level.isClientSide) {
             return;
         }
-        Grid grid = Grid.of(context.getSize(), context.getWidth());
+        Grid grid = context.grid();
 
         for (SlotEntry entry : entries) {
             int slot = entry.slotIndex();
@@ -307,11 +307,6 @@ public class BeaconFunction implements LivingItemFunction {
      *
      * <p>Slot 索引口径 9 列网格（背包 hotbar 第 0 行、主区 1~3 行）。</p>
      */
-    static int[] resolveColumnSlots(int slot, int size, int width) {
-        return resolveColumnSlots(slot, Grid.of(size, width));
-    }
-
-    /** 复用已建网格的版本（tick 热路径每拍建一次）。 */
     static int[] resolveColumnSlots(int slot, Grid grid) {
         int[] targets = new int[BeaconPyramid.COLUMNS];
         for (int offset = -BeaconPyramid.CENTER; offset <= BeaconPyramid.CENTER; offset++) {

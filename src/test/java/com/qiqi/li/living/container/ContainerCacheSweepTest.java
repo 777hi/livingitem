@@ -1,5 +1,6 @@
 package com.qiqi.li.living.container;
 
+import com.qiqi.li.testutil.TestKnownContext;
 import java.util.List;
 import java.util.Map;
 
@@ -82,7 +83,7 @@ class ContainerCacheSweepTest {
     }
 
     private static SimpleContainerContext blockContainer(Level level, BlockPos... positions) {
-        return new SimpleContainerContext(new ItemStackHandler(27), null,
+        return new TestKnownContext(new ItemStackHandler(27), null,
             List.of(positions), List.of(), level);
     }
 
@@ -397,7 +398,7 @@ class ContainerCacheSweepTest {
         Level level = overworld();
         BlockPos pos = new BlockPos(30, 64, 30);
         ItemStackHandler inventory = new ItemStackHandler(27);
-        SimpleContainerContext ctx = new SimpleContainerContext(inventory, null,
+        SimpleContainerContext ctx = new TestKnownContext(inventory, null,
             List.of(pos), List.of(), level);
         ItemStack sponge = new ItemStack(Items.SPONGE);
         LivingItemManager.setLiving(sponge, true);
@@ -442,7 +443,7 @@ class ContainerCacheSweepTest {
         Level level = overworld();
         BlockPos pos = new BlockPos(31, 64, 31);
         ItemStackHandler inventory = new ItemStackHandler(27);
-        SimpleContainerContext ctx = new SimpleContainerContext(inventory, null,
+        SimpleContainerContext ctx = new TestKnownContext(inventory, null,
             List.of(pos), List.of(), level);
         ItemStack livingItem = new ItemStack(Items.FURNACE);
         LivingItemManager.setLiving(livingItem, true);

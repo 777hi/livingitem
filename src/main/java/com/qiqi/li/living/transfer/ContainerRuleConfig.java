@@ -262,7 +262,9 @@ public final class ContainerRuleConfig {
                 // 已被玩家移除的条目，以 removed 为准
                 if (isRemovedTier(id, entry.containerSize)) continue;
                 if (entry.containerSize <= 0 || entry.columns <= 0) {
-                    LOGGER.warn("Ignoring rule '{}' with non-positive size/columns ({} / {})",
+                    LOGGER.warn("Ignoring rule '{}' with non-positive size/columns ({} / {}): "
+                        + "please set an explicit positive columns value; this legacy rule "
+                        + "(including its direction mapping) will not be loaded until fixed.",
                         id, entry.containerSize, entry.columns);
                     continue;
                 }
@@ -397,7 +399,9 @@ public final class ContainerRuleConfig {
             }
 
             if (entry.containerSize <= 0 || entry.columns <= 0) {
-                LOGGER.warn("[{}] Ignoring rule '{}' with non-positive size/columns ({} / {})",
+                LOGGER.warn("[{}] Ignoring rule '{}' with non-positive size/columns ({} / {}): "
+                    + "an explicit positive columns value is required; this rule "
+                    + "(including its direction mapping) was not registered.",
                     source, id, entry.containerSize, entry.columns);
                 continue;
             }

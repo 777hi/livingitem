@@ -175,8 +175,8 @@ public class ContainerRedstoneData implements RedstoneSensor {
     }
 
     private void prepareObservers(Set<Integer> observerSlots, ContainerContext context,
-            TickContext tick, int size, int width, Set<Integer> busyAtTickStart) {
-        Grid grid = Grid.of(size, width);
+            TickContext tick, int size, Set<Integer> busyAtTickStart) {
+        Grid grid = context.grid();
         observerRuntime.keySet().removeIf(slot -> !observerSlots.contains(slot));
         for (int slot : observerSlots) {
             if (slot < 0 || slot >= size) continue;
@@ -430,7 +430,7 @@ public class ContainerRedstoneData implements RedstoneSensor {
         // 真机场景（2026-10-24 崩服）：带箱驴在阶段 2 被活 TNT 炸死 ⇒ 到阶段 3 时存储格与列数同时归零
         // ⇒ 下面拿 width 当除数直接 ArithmeticException，整个服务端崩。
         if (size <= 0 || width <= 0) return;
-        int height = (size + width - 1) / width;
+        int height = context.grid().rows();
 
         // 外部输入采样（faceInput 供定向元件读外部信号；必须在 reset() 的双缓冲交换之前完成）
         injectExternalInputs(context);
@@ -461,8 +461,8 @@ public class ContainerRedstoneData implements RedstoneSensor {
         if (!hasAny) {
             observerRuntime.clear();
             if (edgeGrid != null) edgeGrid.zero();
-            computeFaceOutput(width, height);
-            notifyBoundaryChange(context, width, height);
+            computeFaceOutput();
+            notifyBoundaryChange(context);
             everCalculated = true;
             return;
         }
@@ -476,14 +476,14 @@ public class ContainerRedstoneData implements RedstoneSensor {
 
         buildSlotMask(tick.getSnapshot(), size);
         Set<Integer> observersBusyAtTickStart = new HashSet<>();
-        prepareObservers(observerSlots, context, tick, size, width,
+        prepareObservers(observerSlots, context, tick, size,
             observersBusyAtTickStart);
 
         reset();
         // 外部输入已在方法开头（reset() 前）采样，faceInput 此时已就绪，无需再调。
 
         RedstonePropagation prop = new RedstonePropagation(
-            edgeGrid, slotMask, faceInput, currentSnapshot, context, size, width);
+            edgeGrid, slotMask, faceInput, currentSnapshot, context, size);
 
         prop.phase0CountdownDelays(repeaterSlots, buttonSlots);
         Queue<Integer> queue = prop.phase1CollectSources(torchSlots, buttonSlots, leverSlots,
@@ -495,8 +495,8 @@ public class ContainerRedstoneData implements RedstoneSensor {
         prop.phase3RecheckInputs(repeaterSlots, comparatorSlots, grateSlots, bulbSlots);
         prop.phase5UpdateDisplay(torchSlots, dustSlots, lampSlots, copperSlots);
         settleObservers(observerSlots, context, observersBusyAtTickStart);
-        computeFaceOutput(width, height);
-        notifyBoundaryChange(context, width, height);
+        computeFaceOutput();
+        notifyBoundaryChange(context);
         everCalculated = true;
     }
 
@@ -558,7 +558,7 @@ public class ContainerRedstoneData implements RedstoneSensor {
         return worldSignal;
     }
 
-    private void notifyBoundaryChange(ContainerContext context, int width, int height) {
+    private void notifyBoundaryChange(ContainerContext context) {
         Level level = context.getLevel();
         if (level == null || level.isClientSide) return;
 
@@ -574,29 +574,34 @@ public class ContainerRedstoneData implements RedstoneSensor {
         }
     }
 
-    private void computeFaceOutput(int width, int height) {
+    private void computeFaceOutput() {
         java.util.Arrays.fill(faceOutput, 0);
         if (edgeGrid == null) return;
 
         // 每槽自有出边模型下，朝外的面信号 = 边界槽位朝该方向发出的出边最大值。
         // 铜块（红电信号）不参与跨容器传输，跳过铜槽位的边界边。
-        for (int c = 0; c < width; c++) {
-            if (isCopperSlot(c)) continue;
-            faceOutput[E_UP] = Math.max(faceOutput[E_UP], boundaryEdge(c, E_UP));
+        // 边网格是 EdgeGrid 自建的 width*height 矩形网格（含末行缺口槽位，保持旧边界口径）。
+        Grid grid = edgeGrid.grid;
+        int columns = grid.columns();
+        int rows = grid.rows();
+        for (int c = 0; c < columns; c++) {
+            int slot = grid.slotAt(0, c);
+            if (slot < 0 || isCopperSlot(slot)) continue;
+            faceOutput[E_UP] = Math.max(faceOutput[E_UP], boundaryEdge(slot, E_UP));
         }
-        for (int c = 0; c < width; c++) {
-            int slot = (height - 1) * width + c;
-            if (isCopperSlot(slot)) continue;
+        for (int c = 0; c < columns; c++) {
+            int slot = grid.slotAt(rows - 1, c);
+            if (slot < 0 || isCopperSlot(slot)) continue;
             faceOutput[E_DOWN] = Math.max(faceOutput[E_DOWN], boundaryEdge(slot, E_DOWN));
         }
-        for (int r = 0; r < height; r++) {
-            int slot = r * width;
-            if (isCopperSlot(slot)) continue;
+        for (int r = 0; r < rows; r++) {
+            int slot = grid.slotAt(r, 0);
+            if (slot < 0 || isCopperSlot(slot)) continue;
             faceOutput[E_LEFT] = Math.max(faceOutput[E_LEFT], boundaryEdge(slot, E_LEFT));
         }
-        for (int r = 0; r < height; r++) {
-            int slot = r * width + (width - 1);
-            if (isCopperSlot(slot)) continue;
+        for (int r = 0; r < rows; r++) {
+            int slot = grid.slotAt(r, columns - 1);
+            if (slot < 0 || isCopperSlot(slot)) continue;
             faceOutput[E_RIGHT] = Math.max(faceOutput[E_RIGHT], boundaryEdge(slot, E_RIGHT));
         }
     }

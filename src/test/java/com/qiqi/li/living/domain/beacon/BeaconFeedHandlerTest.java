@@ -13,6 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.Grid;
 
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
@@ -55,10 +56,11 @@ class BeaconFeedHandlerTest {
         ContainerContext ctx = mock(ContainerContext.class);
         when(ctx.getSize()).thenReturn(108);
         when(ctx.getWidth()).thenReturn(12);
+        org.mockito.Mockito.doReturn(Grid.of(108, 12)).when(ctx).grid();
 
         int slot = 26;   // 12 列：第 3 行第 3 格；9 列：第 3 行末尾 ⇒ 两者下方一行不同
-        int[] wide = BeaconFunction.resolveColumnSlots(slot, 108, 12);
-        int[] narrow = BeaconFunction.resolveColumnSlots(slot, 108, 9);
+        int[] wide = BeaconFunction.resolveColumnSlots(slot, Grid.of(108, 12));
+        int[] narrow = BeaconFunction.resolveColumnSlots(slot, Grid.of(108, 9));
         assertFalse(Arrays.equals(wide, narrow),
             "前提：该槽位在 12 列与 9 列下的映射必须不同，否则本测试无鉴别力");
 
@@ -72,9 +74,10 @@ class BeaconFeedHandlerTest {
         ContainerContext ctx = mock(ContainerContext.class);
         when(ctx.getSize()).thenReturn(20);
         when(ctx.getWidth()).thenReturn(9);
+        org.mockito.Mockito.doReturn(Grid.of(20, 9)).when(ctx).grid();
 
         int[] slots = BeaconFeedHandler.columnSlotsFor(ctx, 10);
-        assertArrayEquals(BeaconFunction.resolveColumnSlots(10, 20, 9), slots);
+        assertArrayEquals(BeaconFunction.resolveColumnSlots(10, Grid.of(20, 9)), slots);
         assertTrue(Arrays.stream(slots).anyMatch(s -> s == -1),
             "20 槽容器里第 2 行中间的槽位，下方一行必然有越界列");
     }
@@ -97,17 +100,5 @@ class BeaconFeedHandlerTest {
         assertEquals(MobEffects.DAMAGE_RESISTANCE, OreType.DIAMOND.effect);
         assertEquals(MobEffects.JUMP, OreType.EMERALD.effect);
         assertEquals(MobEffects.DAMAGE_BOOST, OreType.NETHERITE.effect);
-    }
-
-    @Test
-    @DisplayName("未知布局：列归属全为不存在（不猜 9 列）")
-    void columnSlots_unknownLayoutAllAbsent() {
-        ContainerContext ctx = mock(ContainerContext.class);
-        when(ctx.getWidth()).thenReturn(0);
-
-        int[] slots = BeaconFeedHandler.columnSlotsFor(ctx, 0);
-
-        assertEquals(BeaconPyramid.COLUMNS, slots.length);
-        for (int slot : slots) assertEquals(-1, slot, "布局未知时没有任何列可判");
     }
 }

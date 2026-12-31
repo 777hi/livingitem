@@ -1,5 +1,6 @@
 package com.qiqi.li.living.container;
 
+import com.qiqi.li.testutil.TestKnownContext;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -115,8 +116,8 @@ class ContainerTickIsolationTest {
     @DisplayName("执行中整键作废：旧上下文不得复活缓存或覆盖同键新容器")
     void invalidatedTick_cannotReadOrOverwriteReplacementRuntime() {
         BlockPos pos = new BlockPos(40, 64, 1);
-        var old = new SimpleContainerContext(new ItemStackHandler(27), null, List.of(pos), List.of(), level);
-        var replacement = new SimpleContainerContext(new ItemStackHandler(27), null, List.of(pos), List.of(), level);
+        var old = new TestKnownContext(new ItemStackHandler(27), null, List.of(pos), List.of(), level);
+        var replacement = new TestKnownContext(new ItemStackHandler(27), null, List.of(pos), List.of(), level);
         String key = old.getCacheKey();
         assertEquals(key, replacement.getCacheKey());
         var oldData = RuntimeSegments.EMPTY.with(BrewingStandSegment.INSTANCE,
@@ -154,7 +155,7 @@ class ContainerTickIsolationTest {
     @DisplayName("槽位映射中整键作废并重建：旧 get 返回空，旧 update 不覆盖同键新值")
     void invalidatedDuringSlotMapping_cannotAccessReplacementRuntime(boolean update) {
         BlockPos pos = new BlockPos(43, 64, 1);
-        class MappingContext extends SimpleContainerContext {
+        class MappingContext extends TestKnownContext {
             private Runnable duringMapping;
 
             MappingContext(Level level) {
@@ -218,11 +219,11 @@ class ContainerTickIsolationTest {
     void invalidatedScan_cannotCommitToSameKeyReplacement(boolean settled) {
         BlockPos pos = new BlockPos(41, 64, 1);
         var handler = spy(new ItemStackHandler(1));
-        var old = new SimpleContainerContext(handler, null, List.of(pos), List.of(), level);
+        var old = new TestKnownContext(handler, null, List.of(pos), List.of(), level);
         if (settled) ContainerLivingItemHandler.processContext(old, level);
         var replacementHandler = new ItemStackHandler(1);
         replacementHandler.setStackInSlot(0, new ItemStack(Items.STONE));
-        var replacement = new SimpleContainerContext(replacementHandler, null, List.of(pos), List.of(), level);
+        var replacement = new TestKnownContext(replacementHandler, null, List.of(pos), List.of(), level);
         String key = old.getCacheKey();
         assertEquals(key, replacement.getCacheKey());
         var oldData = RuntimeSegments.EMPTY.with(BrewingStandSegment.INSTANCE,
@@ -263,7 +264,7 @@ class ContainerTickIsolationTest {
     @DisplayName("扫槽中整键作废且不重建：旧扫描不复活聚合条目，下次处理正常")
     void invalidatedScan_doesNotRecreateRemovedEntry() {
         var handler = spy(new ItemStackHandler(1));
-        var ctx = new SimpleContainerContext(handler, null, List.of(new BlockPos(42, 64, 1)), List.of(), level);
+        var ctx = new TestKnownContext(handler, null, List.of(new BlockPos(42, 64, 1)), List.of(), level);
         String emptyLifecycle = ContainerLivingItemHandler.describeLifecycleStats();
         ContainerLivingItemHandler.bumpContainerRevision(ctx);
         var hook = Mockito.mock(ContainerTickHook.class);
@@ -338,7 +339,7 @@ class ContainerTickIsolationTest {
     @DisplayName("扫槽递归同一对象：在读取槽位之前拦截内层处理")
     void scanReentry_skipsNestedSlotReadsAndHooks() {
         var handler = spy(new ItemStackHandler(1));
-        var ctx = new SimpleContainerContext(handler, level);
+        var ctx = new TestKnownContext(handler, level);
         var hook = Mockito.mock(ContainerTickHook.class);
         ContainerTickHooks.register(hook);
         doAnswer(call -> {
@@ -586,7 +587,7 @@ class ContainerTickIsolationTest {
     }
 
     private SimpleContainerContext context() {
-        return spy(new SimpleContainerContext(new ItemStackHandler(9), null,
+        return spy(new TestKnownContext(new ItemStackHandler(9), null,
             List.of(new BlockPos(nextPosition++, 64, 0)), List.of(), level));
     }
 

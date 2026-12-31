@@ -235,15 +235,16 @@ class SimpleContainerContextTest {
         }
 
         @Test
-        @DisplayName("Tier 0：来源不认这个 BE ⇒ 布局未知（不再猜）")
-        void sourceDoesNotClaimBe_fallsThroughToUnknown() {
+        @DisplayName("Tier 0：来源不认这个 BE ⇒ 1×1 兜底（不猜常见列数）")
+        void sourceDoesNotClaimBe_fallsThroughToFallback() {
             ItemFormContainers.register(new SophisticatedBackpackSource());
             try {
                 BlockEntity foreign = mock(BlockEntity.class);
                 var ctx = new SimpleContainerContext(new FakeHandler(30), List.of(BlockPos.ZERO), List.of(foreign));
 
-                assertEquals(ContainerLayout.UNKNOWN, ctx.getLayout());
-                assertEquals(0, ctx.getWidth(), "来源不认领且无规则 / 学习 / 家族 ⇒ 未知，不猜 10 列");
+                assertEquals(ContainerLayout.FALLBACK, ctx.getLayout());
+                assertEquals(1, ctx.getWidth(), "来源不认领且无规则 / 学习 / 家族 ⇒ 1×1 兜底，不猜 10 列");
+                assertTrue(ctx.grid().isSingleCell(), "兜底几何是 1×1 单格，不是 1 列 30 行");
                 assertEquals(10, ContainerLayoutResolver.suggestedColumns(30));
             } finally {
                 ItemFormContainers.clearForTest();
@@ -251,13 +252,14 @@ class SimpleContainerContextTest {
         }
 
         @Test
-        @DisplayName("无 BE / 无 inventory：布局未知；候选列数仅供诊断建议")
-        void noBe_noInventory_isUnknownWithSuggestion() {
+        @DisplayName("无 BE / 无 inventory：1×1 兜底；候选列数仅供诊断建议")
+        void noBe_noInventory_isFallbackWithSuggestion() {
             for (int size : new int[] {27, 36, 40, 54, 81, 96, 108, 120}) {
                 var ctx = new SimpleContainerContext(new FakeHandler(size));
-                assertEquals(ContainerLayout.UNKNOWN, ctx.getLayout(), size + " 槽无来源 ⇒ 未知");
-                assertEquals(0, ctx.getWidth());
-                assertNull(ctx.gridOrNull());
+                assertEquals(ContainerLayout.FALLBACK, ctx.getLayout(), size + " 槽无来源 ⇒ 1×1 兜底");
+                assertEquals(1, ctx.getWidth());
+                assertTrue(ctx.grid().isSingleCell());
+                assertEquals(size, ctx.grid().size(), "兜底网格 size 仍是真实槽数");
             }
             // 旧启发式候选仍保留为诊断建议（不参与行为）
             assertEquals(9, ContainerLayoutResolver.suggestedColumns(27));
@@ -284,9 +286,10 @@ class SimpleContainerContextTest {
                 var ctx = new SimpleContainerContext(
                     new FakeHandler(27), List.of(BlockPos.ZERO), List.of(enderChest));
 
-                assertEquals(ContainerLayout.UNKNOWN, ctx.getLayout(),
+                assertEquals(ContainerLayout.FALLBACK, ctx.getLayout(),
                     "未注册类型不借用 minecraft:chest 的 3 列，也不猜 9 列");
-                assertEquals(0, ctx.getWidth());
+                assertEquals(1, ctx.getWidth());
+                assertTrue(ctx.grid().isSingleCell());
             } finally {
                 com.qiqi.li.living.transfer.ContainerCompatibilityConfig.remove(chestId);
             }

@@ -1,5 +1,6 @@
 package com.qiqi.li.living.container;
 
+import com.qiqi.li.testutil.TestKnownContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -84,7 +85,7 @@ class ContainerContentSignatureTest {
     @DisplayName("Q2 接线：真实 processContext 单遍扫描检出组件变化并 bump 修订计数")
     void processContext_componentChangeViaUnderlyingHandler_bumpsRevision() {
         ItemStackHandler handler = new ItemStackHandler(SIZE);
-        SimpleContainerContext ctx = new SimpleContainerContext(handler);
+        SimpleContainerContext ctx = new TestKnownContext(handler);
         Level level = org.mockito.Mockito.mock(Level.class);
         LivingItemFunction noOp = new LivingItemFunction() {
             @Override public boolean canApply(ItemStack stack) { return LivingItemManager.isLivingItem(stack); }

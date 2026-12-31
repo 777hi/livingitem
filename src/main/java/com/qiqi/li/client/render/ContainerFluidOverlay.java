@@ -21,6 +21,7 @@ import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtension
 import net.neoforged.neoforge.fluids.FluidType;
 
 import com.qiqi.li.client.util.ClientMenuSlotOwners;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.domain.water.FluidFlowBehaviors;
 import com.qiqi.li.living.domain.water.FluidFlowClientCache;
 import com.qiqi.li.living.domain.water.FluidFlowVector;
@@ -117,7 +118,7 @@ public final class ContainerFluidOverlay {
             }
             if (snapshot.isEmpty()) continue;
 
-            int width = Math.max(1, snapshot.width());
+            Grid grid = snapshot.grid();
             for (var cellEntry : snapshot.cells().entrySet()) {
                 int handlerSlot = cellEntry.getKey();
                 int[] v = cellEntry.getValue();
@@ -135,7 +136,7 @@ public final class ContainerFluidOverlay {
                     direction = DIR_DOWN;   // 源格用 still 贴图，方向无意义
                 } else {
                     // 与服务端推动**同一个力场函数**（渲染流向 = 实际流向，2026-10-31）
-                    int dir = FluidFlowVector.direction(handlerSlot, width, snapshot.size(), nb -> {
+                    int dir = FluidFlowVector.direction(handlerSlot, grid, nb -> {
                         int[] c = snapshot.cells().get(nb);
                         return c != null && c[2] == v[2] ? c[0] : -1;
                     });

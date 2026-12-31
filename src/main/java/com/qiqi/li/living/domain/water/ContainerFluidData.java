@@ -341,23 +341,22 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
 
     public void tick(ContainerContext ctx) {
         int containerSize = ctx.getSize();
-        int width = ctx.getWidth();
-        if (containerSize <= 0 || width <= 0) return;   // 空容器 / 布局未知：暂停流体，保留已存账本
+        if (containerSize <= 0 || ctx.getWidth() <= 0) return;   // 空容器 / 无有效列数：暂停流体，保留已存账本
 
         tickCounter++;
 
         // 目标层：拓扑每 tick 全量重算（播种挤没 + BFS）—— 移除/挤没/拓扑即时
-        Map<Integer, FlowEntry> targets = computeTargets(containerSize, width, ctx);
+        Map<Integer, FlowEntry> targets = computeTargets(containerSize, ctx);
 
         // 实际层：flows 向目标推进（生长按流体节拍渐进，移除/源即时）
         pruneActual(targets);
         demoteOrphanSources(targets);   // 源身份对账：账本已删的僵尸源 ⇒ 同拍降级（反应类之前）
         ensureSourceCells(targets);
-        Set<FluidType> advanced = advanceGrowth(targets, containerSize, width, ctx);
+        Set<FluidType> advanced = advanceGrowth(targets, containerSize, ctx);
 
         // ── 生长类逻辑：一律走**该流体自己的节拍**（2026-10-06 统一时钟）──
         // 晋升：实际层 + 该流体推进拍（升格当拍改写为源）
-        promoteInActualLayer(advanced, containerSize, width);
+        promoteInActualLayer(advanced, ctx);
 
         // ── 反应类逻辑：当拍生效（外部投放 / 异种流体接触）──
         // 机制三：源格 = 转化台（水的表条目转化；岩浆不转化）
@@ -371,7 +370,7 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
         // 顺序约束：反应类「当拍生效」必须优先。若推动在前，末端推出会让物品抢在焚毁/转化
         // 之前离开熔岩格 ⇒ 焚毁、满组石头生源、防火存活三条既有语义全部被绕过。
         // 放在这里还顺带让推动读「反应后的水流」（生源格变源 ⇒ 自然不被推）。
-        pushItems(ctx, containerSize, width, advanced);
+        pushItems(ctx, containerSize, advanced);
     }
 
     /** 每流体推进节拍记忆（tickCounter）；跨存档不保留（重进流体重新生长，已拍板）。 */
@@ -422,7 +421,7 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
         record Reaction(int slot, ItemStack product, boolean wasSource) {}
         List<Reaction> reactions = new ArrayList<>();
         int[] buf = new int[4];   // 2026-10-07：本相位复用缓冲（每容器每拍 1 次分配，而非每格 1 次）
-        Grid grid = Grid.of(ctx.getSize(), ctx.getWidth());
+        Grid grid = ctx.grid();
 
         for (var e : flows.entrySet()) {
             FlowEntry fe = e.getValue();
@@ -536,8 +535,8 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
      * （见 {@link #promoteInActualLayer}），升格后的水网扩张由逐拍生长自然承担，
      * 不再需要同拍重跑 BFS。</p>
      */
-    private Map<Integer, FlowEntry> computeTargets(int containerSize, int width, ContainerContext ctx) {
-        return spread(containerSize, width, ctx);
+    private Map<Integer, FlowEntry> computeTargets(int containerSize, ContainerContext ctx) {
+        return spread(containerSize, ctx);
     }
 
     // ── 实际层三相位（时序化，2026-10-05）────────────────────
@@ -613,12 +612,12 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
      *
      * @return 本拍推进过的流体（瞬时模式 = 全部会流动的目标流体）
      */
-    private Set<FluidType> advanceGrowth(Map<Integer, FlowEntry> targets, int containerSize, int width,
+    private Set<FluidType> advanceGrowth(Map<Integer, FlowEntry> targets, int containerSize,
                                          ContainerContext ctx) {
         Level level = ctx.getLevel();
         Set<FluidType> advanced = new LinkedHashSet<>();
         int[] buf = new int[4];   // 2026-10-07：本相位复用缓冲（每容器每拍 1 次分配，而非每格 1 次）
-        Grid grid = Grid.of(containerSize, width);
+        Grid grid = ctx.grid();
         // 按流体分组非源目标格
         Map<FluidType, List<Integer>> byFluid = new LinkedHashMap<>();
         for (var e : targets.entrySet()) {
@@ -688,9 +687,9 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
      * <p>⚠️ 再生时序由「下一 tick」变为「下一推进拍」（水 ≤5t / 瞬时模式 = 每拍）——
      * 用户 2026-10-06 确认接受：一致性优先，要高供水速率靠多源并行。</p>
      */
-    private void promoteInActualLayer(Set<FluidType> advanced, int containerSize, int width) {
+    private void promoteInActualLayer(Set<FluidType> advanced, ContainerContext ctx) {
         int[] buf = new int[4];   // 2026-10-07：本相位复用缓冲（晋升会嵌套调用邻源计数，故单独持有）
-        Grid grid = Grid.of(containerSize, width);
+        Grid grid = ctx.grid();
         for (FluidType fluid : advanced) {
             FluidFlowBehavior behavior = FluidFlowBehaviors.of(fluid);
             List<Integer> candidates = new ArrayList<>();
@@ -763,11 +762,11 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
      * <p>不变量：<b>源格永不被蔓延抢占</b>（只能被反应湮灭）；<b>实际层被异种占据的格不抢</b>
      * （上一批的「不驱逐」）；maxLevel / 活物品阻挡 / 挤没播种语义不变。</p>
      */
-    private Map<Integer, FlowEntry> spread(int containerSize, int width, ContainerContext ctx) {
+    private Map<Integer, FlowEntry> spread(int containerSize, ContainerContext ctx) {
         Map<Integer, FlowEntry> newFlows = new LinkedHashMap<>();
         Map<Integer, Integer> bestArrival = new HashMap<>();
         int[] buf = new int[4];   // 2026-10-07：本相位复用缓冲（每容器每拍 1 次分配，而非每格 1 次）
-        Grid grid = Grid.of(containerSize, width);
+        Grid grid = ctx.grid();
         PriorityQueue<SpreadNode> queue = new PriorityQueue<>(
             Comparator.comparingInt(SpreadNode::arrival).thenComparingInt(SpreadNode::slot));
 
@@ -863,9 +862,9 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
      * 不再是「BFS 下游子节点」。安全约束：
      * 不推入源格 / 不推活物品 / 目标异类占位不推 / {@code moved} 防同拍重复移动。</p>
      */
-    private void pushItems(ContainerContext ctx, int containerSize, int width, Set<FluidType> advanced) {
+    private void pushItems(ContainerContext ctx, int containerSize, Set<FluidType> advanced) {
         for (FluidType fluid : advanced) {
-            pushFluidItems(ctx, containerSize, width, fluid);
+            pushFluidItems(ctx, containerSize, fluid);
         }
     }
 
@@ -890,8 +889,8 @@ public class ContainerFluidData implements FluidPresence, FluidSourceLedger {
      * <p><b>定序</b>：遍历序 = level 升序 + slot 升序兜底。不得依赖 {@code flows} 的迭代顺序
      * —— 它是插入历史，会让同拍「谁先占格」随「被挡过 / 晚长出」漂移。</p>
      */
-    private void pushFluidItems(ContainerContext ctx, int containerSize, int width, FluidType fluid) {
-        Grid grid = Grid.of(containerSize, width);
+    private void pushFluidItems(ContainerContext ctx, int containerSize, FluidType fluid) {
+        Grid grid = ctx.grid();
         List<Map.Entry<Integer, FlowEntry>> sorted = new ArrayList<>();
         for (var entry : flows.entrySet()) {
             if (entry.getValue().fluid() == fluid) sorted.add(entry);

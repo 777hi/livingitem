@@ -40,9 +40,7 @@ final class HopperMechanicalReceiver implements MechanicalReceivers.Receiver {
         DirectionTransferData direction = LivingHopperData.of(receiverStack).direction();
         Pos2D expectedInput = request.pushDirection().negate();
         if (!direction.sourceOffset().equals(expectedInput)) return 0;
-        int containerWidth = ctx.getWidth();
-        if (containerWidth <= 0) return 0;   // 布局未知：无法验证源格/推算目标格
-        Grid grid = Grid.of(ctx.getSize(), containerWidth);
+        Grid grid = ctx.grid();
         int resolvedSource = SlotResolver.resolve(receiverSlot, direction.sourceOffset(), grid);
         if (resolvedSource != sourceSlot) return 0;
 

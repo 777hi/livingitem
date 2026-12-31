@@ -105,18 +105,10 @@ public final class BeaconGlassColor {
     /**
      * 扫信标<b>同列向上</b>的玻璃序列（从紧贴信标上方那格开始，逐行往上直到容器顶）。
      *
-     * @param slot   信标所在容器槽位
-     * @param size   容器大小
-     * @param width  容器宽（9 列网格）
+     * @param grid   调用方按当前容器布局建好的网格（玩家背包为 {@code Grid.of(size, 9)}）
      * @param getter 槽位 ⇒ 物品（服务端 {@code ContainerContext::getItem} / 客户端背包）
      * @return 色值列表（自下而上；非玻璃槽跳过不记，越界即停）
      */
-    public static List<Integer> scanColumn(int slot, int size, int width,
-                                           IntFunction<ItemStack> getter) {
-        return scanColumn(slot, Grid.of(size, width), getter);
-    }
-
-    /** 复用已建网格的版本（tick 热路径每拍建一次）。 */
     public static List<Integer> scanColumn(int slot, Grid grid, IntFunction<ItemStack> getter) {
         List<Integer> colors = new ArrayList<>(4);
         for (int delta = 1; delta <= grid.rowOf(slot); delta++) {

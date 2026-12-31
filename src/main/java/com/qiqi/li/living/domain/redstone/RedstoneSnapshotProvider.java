@@ -25,7 +25,7 @@ import net.minecraft.world.item.ItemStack;
 public class RedstoneSnapshotProvider implements SnapshotProvider {
 
     @Override
-    public void contribute(ContainerContext ctx, TickContext tick, int containerSize, int width, MutableSnapshot builder) {
+    public void contribute(ContainerContext ctx, TickContext tick, int containerSize, MutableSnapshot builder) {
         Set<Integer> torchSlots = tick.getFunctionSlots(LivingRedstoneTorchFunction.ID);
         Set<Integer> dustSlots = tick.getFunctionSlots(LivingRedstoneFunction.ID);
         Set<Integer> buttonSlots = tick.getFunctionSlots(LivingButtonFunction.ID);

@@ -144,8 +144,8 @@ public final class ContainerCompatibilityConfig {
      * 查找已注册规则，或按槽数生成一条猜测规则。
      *
      * <p>⚠️ 仅诊断 / 测试用：主布局解析链（{@code ContainerLayoutResolver}）已不调用本方法，
-     * 未登记容器一律返回 {@code ContainerLayout.UNKNOWN}。禁止用它产生生效规则，
-     * 否则会绕过未知布局策略，重新得到「猜出来却参与行为」的方向映射。</p>
+     * 未登记容器一律返回 {@code ContainerLayout.FALLBACK}（非法猜测不作生效布局）。禁止用它产生生效规则，
+     * 否则会绕过兜底策略，重新得到「猜出来却参与行为」的方向映射。</p>
      *
      * @deprecated 生效布局不再按槽数自动生成；诊断只需 {@code ContainerLayoutResolver.suggestedColumns(size)}
      */

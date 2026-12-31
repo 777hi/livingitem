@@ -1,5 +1,6 @@
 package com.qiqi.li.living.container;
 
+import com.qiqi.li.testutil.TestKnownContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -91,7 +92,7 @@ class ContainerIdleSuffixTest {
     @DisplayName("静息容器：第一拍完整收口，后续拍跳过后缀，但生命周期盖章照常续期")
     void idleContainer_runsFullOnceThenSkips() {
         Level level = overworld();
-        SimpleContainerContext ctx = new SimpleContainerContext(new ItemStackHandler(27), null,
+        SimpleContainerContext ctx = new TestKnownContext(new ItemStackHandler(27), null,
             List.of(new BlockPos(10, 64, 10)), List.of(), level);
         String key = ctx.getCacheKey();
         CountingHook hook = new CountingHook();
@@ -121,7 +122,7 @@ class ContainerIdleSuffixTest {
     void livingItemInsertWakes_andRemovalRunsExactlyOneCleanupPass() {
         Level level = overworld();
         ItemStackHandler inventory = new ItemStackHandler(27);
-        SimpleContainerContext ctx = new SimpleContainerContext(inventory, null,
+        SimpleContainerContext ctx = new TestKnownContext(inventory, null,
             List.of(new BlockPos(11, 64, 11)), List.of(), level);
         CountingHook hook = new CountingHook();
         ContainerTickHooks.replaceForTest(List.of(hook));
@@ -152,7 +153,7 @@ class ContainerIdleSuffixTest {
     void unclaimedLivingItem_neverSettles() {
         Level level = overworld();
         ItemStackHandler inventory = new ItemStackHandler(27);
-        SimpleContainerContext ctx = new SimpleContainerContext(inventory, null,
+        SimpleContainerContext ctx = new TestKnownContext(inventory, null,
             List.of(new BlockPos(12, 64, 12)), List.of(), level);
         CountingHook hook = new CountingHook();
         ContainerTickHooks.replaceForTest(List.of(hook));
@@ -182,7 +183,7 @@ class ContainerIdleSuffixTest {
     @DisplayName("非空流体数据阻止静息；源清空后的清屏拍完成才允许跳过")
     void fluidWorkBlocksSettling_untilCleared() {
         Level level = overworld();
-        SimpleContainerContext ctx = new SimpleContainerContext(new ItemStackHandler(27), null,
+        SimpleContainerContext ctx = new TestKnownContext(new ItemStackHandler(27), null,
             List.of(new BlockPos(13, 64, 13)), List.of(), level);
         CountingHook hook = new CountingHook();
         ContainerTickHooks.replaceForTest(List.of(hook));
@@ -240,7 +241,7 @@ class ContainerIdleSuffixTest {
     }
 
     /** flushDirtySlots 可控抛异常的测试替身（异常手法同 ContainerTickIsolationTest）。 */
-    private static final class ThrottledContext extends SimpleContainerContext {
+    private static final class ThrottledContext extends TestKnownContext {
         boolean throwNextFlush;
 
         ThrottledContext(ItemStackHandler inventory, Level level, BlockPos pos) {
@@ -271,7 +272,7 @@ class ContainerIdleSuffixTest {
                 return super.getStackInSlot(slot);
             }
         };
-        SimpleContainerContext ctx = new SimpleContainerContext(inventory, null,
+        SimpleContainerContext ctx = new TestKnownContext(inventory, null,
             List.of(new BlockPos(15, 64, 15)), List.of(), level);
         CountingHook hook = new CountingHook();
         var snapshot = new AtomicReference<ContainerSnapshot>();

@@ -8,8 +8,8 @@ import net.minecraft.world.entity.animal.horse.AbstractHorse;
 /**
  * 共同布局选择顺序：实例来源 → 方块规则 → 方块学习 → 内建约定。
  *
- * <p>都不命中 ⇒ {@link ContainerLayout#UNKNOWN}（布局未知，不按槽数猜）。
- * 玩家可开箱学习，或用 {@code /livingitem container register} 登记规则。</p>
+ * <p>都不命中 ⇒ {@link ContainerLayout#FALLBACK}（1×1 单格兜底，不按槽数猜常见布局）。
+ * 玩家可开箱学习，或用 {@code /livingitem container register} 登记规则升级为真实布局。</p>
  */
 public final class ContainerLayoutResolver {
     private ContainerLayoutResolver() {}
@@ -42,7 +42,7 @@ public final class ContainerLayoutResolver {
 
         ContainerLayout builtIn = BuiltInContainerLayouts.find(ctx);
         if (builtIn != null) return builtIn;
-        return result(0, ContainerLayout.Source.UNKNOWN, previous);
+        return result(1, ContainerLayout.Source.FALLBACK, previous);
     }
 
     /**

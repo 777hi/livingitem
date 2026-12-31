@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
@@ -219,6 +220,27 @@ class FluidFlowServerSyncTest {
         // 一拍形成稳定的源和相邻流动格；恢复原行为在 AfterEach 中执行。
         FluidFlowBehaviors.register(Fluids.WATER.getFluidType(), FluidFlowBehavior.flowing(1, 0));
         return new SingleChestFixture();
+    }
+
+    @Test
+    @DisplayName("快照包：协议 v3 携带 fallbackLayout；兜底上下文下发 true")
+    void packet_roundTripsFallbackLayout() {
+        assertEquals("fluid_flow_sync_v3", FluidFlowSyncPacket.ID.getPath(), "新增字段必须升 channel 版本");
+        var packet = new FluidFlowSyncPacket("k", 1, 27, true, List.of(), Map.of(),
+            FluidFlowClientCache.RenderTarget.BLOCK);
+        net.minecraft.network.FriendlyByteBuf buf =
+            new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        FluidFlowSyncPacket.STREAM_CODEC.encode(buf, packet);
+        FluidFlowSyncPacket decoded = FluidFlowSyncPacket.STREAM_CODEC.decode(buf);
+
+        assertTrue(decoded.fallbackLayout(), "布局来源必须随包往返（否则兜底流向会算成 1 列 N 行）");
+        assertEquals(1, decoded.width());
+        assertEquals(27, decoded.size());
+
+        var fallbackCtx = new com.qiqi.li.living.container.SimpleContainerContext(
+            new net.neoforged.neoforge.items.ItemStackHandler(27));
+        assertTrue(fallbackCtx.getLayout().isFallback());
+        assertTrue(FluidFlowServerSync.fallbackLayoutOf(fallbackCtx));
     }
 
     private static void assertChestTarget(FluidFlowSyncPacket packet, String key) {

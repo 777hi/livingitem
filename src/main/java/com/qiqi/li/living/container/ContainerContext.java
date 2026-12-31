@@ -317,39 +317,6 @@ public interface ContainerContext extends SlotInfoProvider, ContainerSync, Conta
     int E_RIGHT = 3;
 
     /**
-     * 解析网格相邻槽位（dir 取 {@link #E_UP}/{@link #E_DOWN}/{@link #E_LEFT}/{@link #E_RIGHT}），
-     * 越界或换行返回 -1。
-     *
-     * <p>非分配版本，供热路径（红电逐方向传播、流体逐方向扩散）按方向调用，
-     * 替代原先各 domain 自行实现的同义解析器（如红电私有的 resolveSlot），统一到框架层。</p>
-     */
-    static int resolveNeighbor(int slot, int dir, int size, int width) {
-        return Grid.of(size, width).neighbor(slot, dir);
-    }
-
-    static int[] getNeighbors(int slot, int containerSize, int width) {
-        return Grid.of(containerSize, width).getNeighbors(slot);
-    }
-
-    /**
-     * 邻居写入调用方提供的缓冲，**返回个数**（2026-10-07 性能收尾）。
-     *
-     * <p>流体引擎的内层循环（扩散 / 生长 / 前沿反应 / 晋升邻源计数）每格都要取四邻，
-     * 原实现每次 {@code new int[count]} ⇒ 万级容器下每拍百万量级的小数组分配。
-     * 改为<b>每个相位一个复用缓冲</b>（每容器每拍 1 次分配，而非每格 1 次）⇒ ~200× 减少分配。</p>
-     *
-     * <p>⚠️ <b>不要用全局/静态共享缓冲</b>：晋升相位会在循环内嵌套调用
-     * （{@code countSourceNeighbors}）⇒ 共享缓冲会被覆盖（别名 bug）。
-     * 每个相位各自持有一个缓冲即无此问题。</p>
-     *
-     * @param out 长度 ≥4 的缓冲
-     * @return 写入的邻居个数（0..4），有效值在 {@code out[0..count-1]}
-     */
-    static int fillNeighbors(int[] out, int slot, int containerSize, int width) {
-        return Grid.of(containerSize, width).fillNeighbors(out, slot);
-    }
-
-    /**
      * 取指定位置的原版容器。
      *
      * <p><b>⚠ 大箱子陷阱</b>：本方法返回的是该位置<b>单个方块实体</b>的容器 ——

@@ -191,9 +191,9 @@ public class ContainerMonitorCommand {
                 context.getAssociatedBlockPositions(), halves));
         var layout = context.getLayout();
         if (layout.isKnown()) {
-            lines.add(String.format("[Inspect] 布局: 槽位=%d 列=%d 行=%d 来源=%s",
-                    context.getSize(), layout.columns(), Math.ceilDiv(context.getSize(), layout.columns()),
-                    layout.source()));
+            lines.add(String.format("[Inspect] 布局: 槽位=%d 列=%d 行=%d 来源=%s%s",
+                    context.getSize(), layout.columns(), layout.rowsFor(context.getSize()),
+                    layout.source(), layout.isFallback() ? "（1×1 兜底，布局未确认）" : ""));
         } else {
             lines.add(String.format("[Inspect] 布局: 槽位=%d 列=未知 行=未知 来源=%s（候选提示 %d 列，未生效）",
                     context.getSize(), layout.source(), ContainerLayoutResolver.suggestedColumns(context.getSize())));

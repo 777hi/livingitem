@@ -109,7 +109,8 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
             DirectionTransferData dir = data.direction();
             int containerSize = context.getSize();
             int containerWidth = context.getWidth();
-            Grid grid = Grid.of(containerSize, containerWidth);
+            Grid grid = context.grid();
+            boolean fallbackLayout = context.getLayout() != null && context.getLayout().isFallback();
 
             int sourceSlot = SlotResolver.resolve(slot, dir.sourceOffset(), grid);
             int targetSlot = SlotResolver.resolve(slot, dir.targetOffset(), grid);
@@ -172,7 +173,8 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
                 transfer = transfer.withCooldown(actualCooldown);
             }
 
-            slotInfo = new ResolvedSlotData(slot, sourceSlot, targetSlot, containerSize, containerWidth);
+            slotInfo = new ResolvedSlotData(slot, sourceSlot, targetSlot, containerSize, containerWidth,
+                fallbackLayout);
             // 只更新运行时缓存（cooldown、slotInfo），不写入 DataComponent
             ContainerRuntimeCache.update(context, slot,
                 RuntimeSegments.EMPTY.with(HopperSegment.INSTANCE,
@@ -310,8 +312,11 @@ public class LivingHopperFunction implements LivingItemFunction, RouteRegistrar 
         tooltipAdder.accept(Component.translatable("tooltip.livingitem.hopper.advanced.container.title")
             .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
 
-        if (slotInfo.containerWidth() <= 0) return;   // 布局未知：无几何信息可展示
-        Grid grid = Grid.of(slotInfo.containerSize(), slotInfo.containerWidth());
+        Grid grid = slotInfo.grid();
+        if (slotInfo.fallbackLayout()) {
+            tooltipAdder.accept(Component.translatable("tooltip.livingitem.hopper.advanced.container.fallback")
+                .withStyle(net.minecraft.ChatFormatting.YELLOW));
+        }
         tooltipAdder.accept(Component.translatable(
             "tooltip.livingitem.hopper.advanced.container.size",
             slotInfo.containerSize(), slotInfo.containerWidth(),

@@ -188,14 +188,14 @@ class ItemFormContainerContextTest {
     }
 
     @Test
-    @DisplayName("getWidth：来源不知道（0）⇒ 布局未知，不按槽数猜")
-    void getWidth_unknownWhenSourceGivesNoColumns() {
+    @DisplayName("getWidth：来源不知道（0）⇒ 1×1 兜底，不按槽数猜")
+    void getWidth_fallbackWhenSourceGivesNoColumns() {
         UUID uuid = UUID.randomUUID();
         ItemFormContainerContext ctx = new ItemFormContainerContext(handler, uuid, null, 0, null);
 
-        assertEquals(ContainerLayout.UNKNOWN, ctx.getLayout());
-        assertEquals(0, ctx.getWidth());
-        assertNull(ctx.gridOrNull());
+        assertEquals(ContainerLayout.FALLBACK, ctx.getLayout());
+        assertEquals(1, ctx.getWidth());
+        assertTrue(ctx.grid().isSingleCell());
     }
 
     @Test

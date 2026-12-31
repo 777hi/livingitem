@@ -405,12 +405,13 @@ public static final DirectionSlotsData DEFAULT_DIRECTION = DirectionSlotsData.DE
 
 ### 7.3 槽位解析
 
-`SlotResolver.resolve()` 将相对方向转换为绝对槽位索引：
+`SlotResolver.resolve()` 将相对方向转换为绝对槽位索引（几何取 `ctx.grid()`，布局到网格的唯一入口）：
 
 ```java
-int inputSlot = SlotResolver.resolve(slot, dir.getDirection("input"), containerSize, containerWidth);
-int fuelSlot = SlotResolver.resolve(slot, dir.getDirection("fuel"), containerSize, containerWidth);
-int outputSlot = SlotResolver.resolve(slot, dir.getDirection("output"), containerSize, containerWidth);
+Grid grid = ctx.grid();
+int inputSlot = SlotResolver.resolve(slot, dir.getDirection("input"), grid);
+int fuelSlot = SlotResolver.resolve(slot, dir.getDirection("fuel"), grid);
+int outputSlot = SlotResolver.resolve(slot, dir.getDirection("output"), grid);
 ```
 
 ---

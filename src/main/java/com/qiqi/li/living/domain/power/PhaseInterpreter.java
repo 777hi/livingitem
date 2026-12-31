@@ -54,7 +54,7 @@ final class PhaseInterpreter {
      * 邻居注册表一律是上一 tick 的状态，与槽位处理顺序无关。</p>
      */
     static void phaseInterpretation(Map<Integer, GeneratorState> active,
-            ContainerContext ctx, int size, int width, ContainerPowerData powerData, long now) {
+            ContainerContext ctx, ContainerPowerData powerData, long now) {
         powerData.pruneRegistry(now);
 
         // 首拍无沿宽限：warmup 期间边跟踪器的锁相尚未确立（首个假沿污染周期估计），
@@ -68,7 +68,7 @@ final class PhaseInterpreter {
             int cf = LivingWaxedCopperFunction.getCoilForm(stack.getItem());
             switch (cf) {
                 case LivingWaxedGeneratorData.FORM_CHISELED ->
-                    interpretShifter(slot, stack, ctx, size, width, powerData, now, draft);
+                    interpretShifter(slot, stack, ctx, powerData, now, draft);
                 case LivingWaxedGeneratorData.FORM_CUT ->
                     interpretSplitter(slot, powerData, now, draft);
                 case LivingWaxedGeneratorData.FORM_GRATE ->
@@ -94,7 +94,7 @@ final class PhaseInterpreter {
      * 核心设计，增益超模。单级移相（真实边 φ+1）保留，与切制/格栅同口径。</p>
      */
     private static void interpretShifter(int slot, ItemStack stack, ContainerContext ctx,
-            int size, int width, ContainerPowerData powerData, long now,
+            ContainerPowerData powerData, long now,
             Map<Integer, List<DerivedPhase>> draft) {
         var data = LivingWaxedChiseledData.of(stack);
         int inEdge = CopperNetworkTopology.pos2dToEdgeDir(data.inputDir());
@@ -113,7 +113,7 @@ final class PhaseInterpreter {
         // 绕过「真多相要靠布局与时序」的核心设计——单台雕文只要有足够长的链就能凑满相
         // （n = P），增益封顶只剩材料成本。关闭后雕文与切制/格栅同口径：只读真实边信号，
         // 单级移相（φ+1）保留、链式组合断开。逻辑保留备将来重新设计增益约束后启用。
-        // int neighbor = ContainerContext.resolveNeighbor(slot, inEdge, size, width);
+        // int neighbor = ctx.grid().neighbor(slot, inEdge);
         // if (neighbor >= 0) {
         //     for (DerivedPhase dp : powerData.getRegistry(neighbor)) {
         //         out.add(new DerivedPhase(dp.period(), Math.floorMod(dp.offset() + 1, dp.period()),

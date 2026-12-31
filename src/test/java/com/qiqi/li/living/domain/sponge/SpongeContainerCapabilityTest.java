@@ -20,6 +20,7 @@ import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerLivingItemHandler;
 import com.qiqi.li.living.container.SimpleContainerContext;
 import com.qiqi.li.living.domain.water.ContainerFluidData;
+import com.qiqi.li.testutil.TestKnownContext;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -78,7 +79,7 @@ class SpongeContainerCapabilityTest {
             FakeHandler handler = new FakeHandler(size);
             Level level = org.mockito.Mockito.mock(Level.class);
             org.mockito.Mockito.when(level.isClientSide()).thenReturn(false);
-            SimpleContainerContext ctx = new SimpleContainerContext(handler, level);
+            SimpleContainerContext ctx = new TestKnownContext(handler, level);
             return new Scene(handler, ctx);
         }
         ItemStack spongeAt(int slot) {
@@ -138,7 +139,7 @@ class SpongeContainerCapabilityTest {
     void clientProvider_doesNotReplaceRealStorage() {
         Level level = org.mockito.Mockito.mock(Level.class);
         org.mockito.Mockito.when(level.isClientSide()).thenReturn(true);
-        BlockEntity be = org.mockito.Mockito.mock(BlockEntity.class);
+        BlockEntity be = org.mockito.Mockito.mock(net.minecraft.world.level.block.entity.ChestBlockEntity.class);
         org.mockito.Mockito.when(be.getLevel()).thenReturn(level);
         org.mockito.Mockito.when(be.getBlockPos()).thenReturn(BlockPos.ZERO);
         assertNull(SpongeContainerFluidHandler.resolveProvider(be, null), "非容器不是储液");
@@ -227,7 +228,7 @@ class SpongeContainerCapabilityTest {
         BlockEntity be = org.mockito.Mockito.mock(BlockEntity.class);
         org.mockito.Mockito.when(be.getBlockPos()).thenReturn(pos);
         FakeHandler handler = new FakeHandler(9);
-        SimpleContainerContext ctx = new SimpleContainerContext(handler,
+        SimpleContainerContext ctx = new TestKnownContext(handler,
             null, List.of(pos), List.of(be), level);
 
         // ① 无海绵：不通告
@@ -428,7 +429,7 @@ class SpongeContainerCapabilityTest {
                 inventory.put(slot, stack);
             }
             Level level = org.mockito.Mockito.mock(Level.class);
-            BlockEntity be = org.mockito.Mockito.mock(BlockEntity.class);
+            BlockEntity be = org.mockito.Mockito.mock(net.minecraft.world.level.block.entity.ChestBlockEntity.class);
             org.mockito.Mockito.when(be.getLevel()).thenReturn(level);
             org.mockito.Mockito.when(be.getBlockPos()).thenReturn(BlockPos.ZERO);
             org.mockito.Mockito.when(level.getBlockEntity(BlockPos.ZERO)).thenReturn(be);
@@ -588,7 +589,7 @@ class SpongeContainerCapabilityTest {
         // 双箱规范化会查方块状态；石头（非 ChestBlock）= 单箱路径
         org.mockito.Mockito.when(level.getBlockState(BlockPos.ZERO))
             .thenReturn(net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
-        BlockEntity be = org.mockito.Mockito.mock(BlockEntity.class);
+        BlockEntity be = org.mockito.Mockito.mock(net.minecraft.world.level.block.entity.ChestBlockEntity.class);
         org.mockito.Mockito.when(be.getLevel()).thenReturn(level);
         org.mockito.Mockito.when(be.getBlockPos()).thenReturn(BlockPos.ZERO);
         org.mockito.Mockito.when(level.getBlockEntity(BlockPos.ZERO)).thenReturn(be);

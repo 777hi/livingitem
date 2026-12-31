@@ -23,11 +23,12 @@ public interface SnapshotProvider {
     /**
      * 向快照构造器填入本 domain 关心的槽位级数据。
      *
+     * <p>几何计算一律取 {@code ctx.grid()}（布局到几何的唯一入口），不从外部再接列宽。</p>
+     *
      * @param ctx    容器上下文（只读物品）
      * @param tick   本 tick 上下文（含已分组的活跃功能槽位）
      * @param containerSize 容器槽位数
-     * @param width  容器列数（GUI 宽度）
      * @param builder 共享的快照构造器，多个贡献者依次填入不同字段
      */
-    void contribute(ContainerContext ctx, TickContext tick, int containerSize, int width, MutableSnapshot builder);
+    void contribute(ContainerContext ctx, TickContext tick, int containerSize, MutableSnapshot builder);
 }

@@ -82,7 +82,7 @@ public class LivingStalkFunction implements LivingItemFunction {
     public void tick(List<SlotEntry> entries, ContainerContext ctx, TickContext tick, Level level) {
         if (!(level instanceof ServerLevel serverLevel)) return;
         FluidPresence fluid = tick.getFluidPresence();
-        Grid grid = Grid.of(ctx.getSize(), ctx.getWidth());
+        Grid grid = ctx.grid();
         long now = level.getGameTime();
 
         for (SlotEntry entry : entries) {

@@ -83,10 +83,8 @@ public class LivingSpongeFunction implements LivingItemFunction {
         FluidSourceLedger ledger = tick.getSourceLedger();
         if (ledger == null) return;
 
-        int size = container.getSize();
-        int width = container.getWidth();
-        if (size <= 0 || width <= 0) return;   // 空容器 / 布局未知：本拍不吸，保留已存状态
-        Grid grid = Grid.of(size, width);
+        if (container.getSize() <= 0 || container.getWidth() <= 0) return;   // 空容器 / 无有效列数：本拍不吸，保留已存状态
+        Grid grid = container.grid();
 
         for (SlotEntry entry : entries) {
             absorbAround(entry, ledger, grid);

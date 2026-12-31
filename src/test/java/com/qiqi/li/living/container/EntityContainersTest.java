@@ -192,18 +192,19 @@ class EntityContainersTest {
     }
 
     @Test
-    @DisplayName("列数：未登记实体 27 格船 → 布局未知（不猜 9）")
-    void unknownVehicle_hasUnknownLayout() {
+    @DisplayName("列数：未登记实体 27 格船 → 1×1 兜底（不猜 9）")
+    void unknownVehicle_hasFallbackLayout() {
         var ctx = boatContext(boatEntity(new ItemStackHandler(27)));
-        assertEquals(ContainerLayout.UNKNOWN, ctx.getLayout());
-        assertEquals(0, ctx.getWidth(), "未知布局不返回虚构列数");
+        assertEquals(ContainerLayout.FALLBACK, ctx.getLayout());
+        assertEquals(1, ctx.getWidth());
+        assertTrue(ctx.grid().isSingleCell());
     }
 
     @Test
     @DisplayName("列数：未登记 5 格实体 → 未知；15 格带箱驴 → 5（Live 原版 API）")
     void unknownVehicle_andDonkeyLiveColumns() {
-        assertEquals(ContainerLayout.UNKNOWN, boatContext(boatEntity(new ItemStackHandler(5))).getLayout(),
-            "未登记实体不按槽数猜 5 列");
+        assertEquals(ContainerLayout.FALLBACK, boatContext(boatEntity(new ItemStackHandler(5))).getLayout(),
+            "未登记实体按 1×1 兜底，不按槽数猜 5 列");
         assertEquals(15, boatContext(donkeyEntity()).getSize(),
             "带箱驴 16 槽去掉鞍槽 = 15 存储格（GUI 5×3）");
         assertEquals(5, boatContext(donkeyEntity()).getWidth(),
@@ -271,7 +272,7 @@ class EntityContainersTest {
     void boatHasNoOffset() {
         var ctx = boatContext(boatEntity(new ItemStackHandler(27)));
         assertEquals(27, ctx.getSize());
-        assertEquals(ContainerLayout.UNKNOWN, ctx.getLayout(), "未登记船无布局，不影响槽位映射");
+        assertEquals(ContainerLayout.FALLBACK, ctx.getLayout(), "未登记船按 1×1 兜底，不影响槽位映射");
     }
 
     @Test
@@ -345,7 +346,7 @@ class EntityContainersTest {
     void foreignVehicle_remainsUnknownLayout() {
         var entity = boatEntity(new ItemStackHandler(27));
         org.mockito.Mockito.doReturn(net.minecraft.world.entity.EntityType.BOAT).when(entity).getType();
-        assertEquals(ContainerLayout.UNKNOWN, boatContext(entity).getLayout());
+        assertEquals(ContainerLayout.FALLBACK, boatContext(entity).getLayout());
     }
 
     @Test
@@ -353,7 +354,7 @@ class EntityContainersTest {
     void resizedVehicle_doesNotBorrowVanillaLayout() {
         var entity = boatEntity(new ItemStackHandler(30));
         org.mockito.Mockito.doReturn(net.minecraft.world.entity.EntityType.CHEST_MINECART).when(entity).getType();
-        assertEquals(ContainerLayout.UNKNOWN, boatContext(entity).getLayout());
+        assertEquals(ContainerLayout.FALLBACK, boatContext(entity).getLayout());
     }
 
     @Test

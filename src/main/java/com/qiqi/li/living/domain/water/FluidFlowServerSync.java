@@ -20,6 +20,8 @@ import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
+import com.qiqi.li.living.container.ContainerContext;
+import com.qiqi.li.living.container.ContainerLayout;
 import com.qiqi.li.living.container.ContainerLivingItemHandler;
 import com.qiqi.li.living.container.ContainerViewers;
 import com.qiqi.li.living.container.TickableContainerContext;
@@ -99,7 +101,8 @@ public final class FluidFlowServerSync {
             String key = ctx.getCacheKey();
             if (key != null && CLIENT_ACTIVE.contains(key)) {
                 player.connection.send(new FluidFlowSyncPacket(
-                    key, ctx.getWidth(), ctx.getSize(), List.of(), Map.of(), renderTargetOf(ctx)));
+                    key, ctx.getWidth(), ctx.getSize(), fallbackLayoutOf(ctx),
+                    List.of(), Map.of(), renderTargetOf(ctx)));
             }
             return;   // 物品形态容器是菜单级的：问过一次就够了，别再逐槽问
         }
@@ -115,7 +118,8 @@ public final class FluidFlowServerSync {
             if (key == null) continue;
             if (!CLIENT_ACTIVE.contains(key)) continue;   // 从未向其同步过 ⇒ 无残留可清
             player.connection.send(new FluidFlowSyncPacket(
-                key, ctx.getWidth(), ctx.getSize(), List.of(), Map.of(), renderTargetOf(ctx)));
+                key, ctx.getWidth(), ctx.getSize(), fallbackLayoutOf(ctx),
+                List.of(), Map.of(), renderTargetOf(ctx)));
             return;   // 一个容器一条键，首个可解析槽位即定
         }
     }
@@ -147,8 +151,8 @@ public final class FluidFlowServerSync {
     }
 
     /** 构建 flow 快照包；无流体数据时返回 null。流体按调色板去重（只用 Registry.getKey 接口）。 */
-    public static FluidFlowSyncPacket buildPacket(com.qiqi.li.living.container.ContainerContext ctx,
-                                                  String containerKey, int width, ContainerFluidData fluidData,
+    public static FluidFlowSyncPacket buildPacket(ContainerContext ctx,
+                                                  String containerKey, ContainerFluidData fluidData,
                                                   com.qiqi.li.living.domain.water.FluidFlowClientCache.RenderTarget target) {
         var flows = fluidData.getFlows();
         if (flows.isEmpty()) return null;
@@ -175,7 +179,14 @@ public final class FluidFlowServerSync {
             cells.put(physicalSlot, new int[]{e.getValue().level(), physicalFrom, idx});
         }
         if (cells.isEmpty()) return null;
-        return new FluidFlowSyncPacket(containerKey, width, ctx.getSize(), palette, cells, target);
+        return new FluidFlowSyncPacket(containerKey, ctx.getWidth(), ctx.getSize(), fallbackLayoutOf(ctx),
+            palette, cells, target);
+    }
+
+    /** 布局描述符随快照下发：客户端据此区分 1×1 兜底与「1 列 N 行」。 */
+    static boolean fallbackLayoutOf(ContainerContext ctx) {
+        ContainerLayout layout = ctx.getLayout();
+        return layout != null && layout.isFallback();
     }
 
     /**
@@ -192,7 +203,7 @@ public final class FluidFlowServerSync {
         // 缓存键（世界容器带维度前缀，见 ContainerIdentity.getCacheKey）——
         // 与 onContainerClose 的清理键同源，跨维度同坐标不互相打脸
         String key = ctx.getCacheKey();
-        if (key == null || ctx.getWidth() <= 0) return;   // 无键 / 布局未知：不下发布局快照
+        if (key == null) return;   // 无键：不发布快照
 
         boolean hasData = fluidData != null && fluidData != ContainerFluidData.EMPTY && !fluidData.isEmpty();
 
@@ -203,7 +214,8 @@ public final class FluidFlowServerSync {
             // 数据刚清空（最后一个源被汲走/挤没）⇒ 下发一次空快照，清掉客户端残留渲染
             if (markActiveAndCheckClear(key, false)) {
                 dispatch(level, ctx, new FluidFlowSyncPacket(
-                    key, ctx.getWidth(), ctx.getSize(), List.of(), Map.of(), renderTargetOf(ctx)));
+                    key, ctx.getWidth(), ctx.getSize(), fallbackLayoutOf(ctx),
+                    List.of(), Map.of(), renderTargetOf(ctx)));
             }
             return;
         }
@@ -215,7 +227,7 @@ public final class FluidFlowServerSync {
             return;
         }
 
-        CustomPacketPayload packet = buildPacket(ctx, key, ctx.getWidth(), fluidData, renderTargetOf(ctx));
+        CustomPacketPayload packet = buildPacket(ctx, key, fluidData, renderTargetOf(ctx));
         if (packet == null) return;
         markActiveAndCheckClear(key, true);
         for (ServerPlayer player : viewers) {

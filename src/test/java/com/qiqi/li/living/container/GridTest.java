@@ -31,25 +31,81 @@ class GridTest {
     }
 
     @Test
-    @DisplayName("邻居与边界：四向编码 E_UP/E_DOWN/E_LEFT/E_RIGHT，越界返回 -1")
+    @DisplayName("矩形网格：邻居与旧公式逐槽一致（旧实现固化在本测试内，不委托 Grid）")
     void neighborsMatchLegacyMath() {
-        int[][] shapes = {{27, 9}, {54, 9}, {108, 12}, {20, 7}, {9, 9}};
+        int[][] shapes = {{27, 9}, {54, 9}, {108, 12}, {9, 9}};
         for (int[] shape : shapes) {
             int size = shape[0], width = shape[1];
             Grid grid = Grid.of(size, width);
             for (int slot = 0; slot < size; slot++) {
                 for (int dir = 0; dir < 4; dir++) {
-                    assertEquals(ContainerContext.resolveNeighbor(slot, dir, size, width),
+                    assertEquals(legacyNeighbor(slot, dir, size, width),
                         grid.neighbor(slot, dir), "shape=" + size + "/" + width + " slot=" + slot + " dir=" + dir);
                 }
                 int[] buf = new int[4];
                 int count = grid.fillNeighbors(buf, slot);
-                int[] legacy = ContainerContext.getNeighbors(slot, size, width);
+                int[] legacy = legacyNeighbors(slot, size, width);
                 assertEquals(legacy.length, count, "fillNeighbors count " + slot);
                 assertArrayEquals(legacy, count == 4 ? buf : java.util.Arrays.copyOf(buf, count),
                     "fillNeighbors order " + slot);
             }
         }
+    }
+
+    @Test
+    @DisplayName("末行缺口与旧实现差异：旧 fillNeighbors 会把缺口写成 -1 并计数，Grid 省略")
+    void raggedLastRow_legacyWroteHoles_gridOmitsThem() {
+        int size = 20, width = 7;   // 行 0: 0..6；行 1: 7..13；行 2: 14..19（缺 (2,6)）
+        Grid grid = Grid.of(size, width);
+        int slot = 19;              // 末行最后一个有效格，右邻落在缺口
+
+        assertEquals(-1, legacyNeighbor(slot, ContainerContext.E_RIGHT, size, width),
+            "旧公式对缺口右邻返回 -1");
+        int[] legacyOut = new int[4];
+        int legacyCount = legacyFillNeighbors(legacyOut, slot, size, width);
+        assertEquals(3, legacyCount, "旧 fillNeighbors 把 -1 也计入个数");
+        assertEquals(-1, legacyOut[1], "旧 fillNeighbors 把 -1 写入缓冲");
+
+        int[] out = new int[4];
+        int count = grid.fillNeighbors(out, slot);
+        assertEquals(2, count, "Grid 只写入有效邻居（左=18、上=12）");
+        assertArrayEquals(new int[] {18, 12}, java.util.Arrays.copyOf(out, count));
+        assertEquals(-1, grid.neighbor(slot, ContainerContext.E_RIGHT));
+    }
+
+    /** 旧版 ContainerContext.resolveNeighbor 的冻结副本（用于防止测试自证）。 */
+    private static int legacyNeighbor(int slot, int dir, int size, int width) {
+        int col = slot % width;
+        int row = slot / width;
+        int newCol = col;
+        int newRow = row;
+        switch (dir) {
+            case ContainerContext.E_UP:    newRow = row - 1; break;
+            case ContainerContext.E_DOWN:  newRow = row + 1; break;
+            case ContainerContext.E_LEFT:  newCol = col - 1; break;
+            case ContainerContext.E_RIGHT: newCol = col + 1; break;
+            default: return -1;
+        }
+        if (newCol < 0 || newCol >= width || newRow < 0) return -1;
+        int result = newRow * width + newCol;
+        return result < size ? result : -1;
+    }
+
+    /** 旧版 ContainerContext.getNeighbors 的冻结副本。 */
+    private static int[] legacyNeighbors(int slot, int containerSize, int width) {
+        int[] result = new int[4];
+        int count = legacyFillNeighbors(result, slot, containerSize, width);
+        return count == 4 ? result : java.util.Arrays.copyOf(result, count);
+    }
+
+    /** 旧版 ContainerContext.fillNeighbors 的冻结副本。 */
+    private static int legacyFillNeighbors(int[] out, int slot, int containerSize, int width) {
+        int i = 0;
+        if (slot % width > 0) out[i++] = legacyNeighbor(slot, ContainerContext.E_LEFT, containerSize, width);
+        if ((slot + 1) % width != 0) out[i++] = legacyNeighbor(slot, ContainerContext.E_RIGHT, containerSize, width);
+        if (slot >= width) out[i++] = legacyNeighbor(slot, ContainerContext.E_UP, containerSize, width);
+        if (slot + width < containerSize) out[i++] = legacyNeighbor(slot, ContainerContext.E_DOWN, containerSize, width);
+        return i;
     }
 
     @Test

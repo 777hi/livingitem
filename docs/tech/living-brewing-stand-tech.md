@@ -182,7 +182,7 @@
 
 `LivingBrewingStandFunction.tick` 对每个「活酿造台所在槽位」执行：
 
-1. **解析 5 个方向槽** —— `SlotResolver.resolve(本体槽, 方向, size, width)` 得到
+1. **解析 5 个方向槽** —— `SlotResolver.resolve(本体槽, 方向, ctx.grid())` 得到
    `bottle1/2/3` / `fuel` / `material` 的槽位索引（越界返回 -1 ⇒ 后续跳过）。
 2. **补燃料**（对齐原版）：`fuel <= 0` 且燃料槽是烈焰粉 ⇒ `fuel = 20`、吃掉 1 个烈焰粉。
    ⚠️ **与是否在酿造无关** —— 原版 `serverTick` 开头无条件执行。
@@ -399,7 +399,7 @@ brewTime == 0（待机）：
 
 ### 6.2 槽位解析
 
-`SlotResolver.resolve(本体槽位, 方向, 容器 size, 容器 width)` —— 与活熔炉共用同一套解析
+`SlotResolver.resolve(本体槽位, 方向, ctx.grid())` —— 与活熔炉共用同一套解析
 （`living/transfer/SlotResolver`）。越界返回 -1 ⇒ 该槽位被跳过。
 
 ### 6.3 斜向能力（`supportsDiagonal`）

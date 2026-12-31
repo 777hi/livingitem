@@ -124,8 +124,8 @@ per-item DataComponent `LivingSpongeData`（**record：`fluid: FluidType` + `mmB
    活耕地「生长节拍」同款；**不用 tick counter**，免吃换存档残留坑）；
 2. **源账本**：`tick.getSourceLedger()`（契约层 `FluidSourceLedger`，水领域注册 resolver）
    ⇒ sponge 域不 import water 域（R3 零边）；
-3. **四邻扫描**：`ContainerContext.resolveNeighbor(slot, dir, size, width)`（活耕地湿润 BFS
-   同款算子；width 走 `ContainerLayoutResolver` 统一链）——越界返回 −1 视同干槽；
+3. **四邻扫描**：`container.grid().neighbor(slot, dir)`（活耕地湿润 BFS 同款算子；
+   几何走 `ctx.grid()`，布局未知时按 1×1 单格兜底）——越界返回 −1 视同干槽；
 4. **逐格独立判定**：可吸源 = 派生源 且（空 ∨ 同流体）；异种 / 流动 / 干槽只跳过自己；
 5. **逐源原子**：`share = 10⁶ / count`（floor，count ≤ 64 恒 > 0）；`mmB + share > MAX` ⇒ 本拍停；
    吸 = `removeSource(neighbor)`（账本即时删）+ 单次构造入账；

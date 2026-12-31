@@ -67,7 +67,8 @@ public final class ContainerContexts {
 
     /**
      * 从菜单槽位反查它所属容器的 <b>tick 上下文</b>（容器键与 {@code processContainerAt}
-     * 的构建规则一致 ⇒ 同一容器同一键）。不支持的类型返回 {@code null}。
+     * 的构建规则一致 ⇒ 同一容器同一键）。不支持的类型返回 {@code null}。布局无法确认的
+     * 容器由 {@link ContainerLayoutResolver} 落到 1×1 兜底布局，仍返回上下文。
      *
      * <p>规则镜像 {@code ContainerLivingItemHandler.processContainerAt}：</p>
      * <ul>

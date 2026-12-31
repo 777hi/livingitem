@@ -101,7 +101,7 @@ public class LivingFarmlandFunction implements LivingItemFunction {
     @Override
     public void tick(List<SlotEntry> entries, ContainerContext context, TickContext tick, Level level) {
         if (!(level instanceof ServerLevel serverLevel)) return;
-        Grid grid = Grid.of(context.getSize(), context.getWidth());
+        Grid grid = context.grid();
         long now = level.getGameTime();
 
         // 湿润传播（原版式）：水源相邻=源 4 级，沿相邻活耕地每跳 -1（4→3→2→1，≥1 即湿润）

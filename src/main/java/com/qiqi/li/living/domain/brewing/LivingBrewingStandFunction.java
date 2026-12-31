@@ -123,7 +123,7 @@ public class LivingBrewingStandFunction implements LivingItemFunction, HasDirect
 
             // ── 解析 5 个方向槽 ──
             int size = context.getSize();
-            Grid grid = Grid.of(size, context.getWidth());
+            Grid grid = context.grid();
             int[] bottleSlots = new int[3];
             for (int i = 0; i < 3; i++) {
                 bottleSlots[i] = SlotResolver.resolve(slot, dir.getDirection(BOTTLE_NAMES[i]), grid);

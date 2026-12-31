@@ -46,7 +46,6 @@ class RedstonePropagation {
     private final ContainerSnapshot currentSnapshot;
     private final ContainerContext context;
     private final int size;
-    private final int width;
     private final int height;
     private final Grid grid;
 
@@ -56,17 +55,15 @@ class RedstonePropagation {
             int[] faceInput,
             ContainerSnapshot currentSnapshot,
             ContainerContext context,
-            int size,
-            int width) {
+            int size) {
         this.edgeGrid = edgeGrid;
         this.slotMask = slotMask;
         this.faceInput = faceInput;
         this.currentSnapshot = currentSnapshot;
         this.context = context;
         this.size = size;
-        this.width = width;
-        this.height = (size + width - 1) / width;
-        this.grid = Grid.of(size, width);
+        this.grid = context.grid();
+        this.height = grid.rows();
     }
 
     // ═══════════════════════════════════════════════════════════════

@@ -27,6 +27,7 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.items.wrapper.InvWrapper;
 
 /**
  * P0：用真实半箱存储证明双箱槽位归属。
@@ -68,6 +69,16 @@ class DoubleChestSlotOwnershipTest {
         assertEquals(Items.IRON_INGOT, merged.getItem(26).getItem(), "槽 26 = RIGHT 半末格");
         assertEquals(Items.COAL, merged.getItem(27).getItem(), "槽 27 = LEFT 半（SECOND）首格");
         assertEquals(Items.GOLD_INGOT, merged.getItem(53).getItem(), "槽 53 = LEFT 半末格");
+
+        // NeoForge 能力面（CapabilityHooks 注册方块能力时用 override=true + InvWrapper）——
+        // 从任一半查询都应得到同一合并槽序，不能按查询位置翻转
+        var wrapped = new InvWrapper(merged);
+        assertEquals(Items.DIAMOND, wrapped.getStackInSlot(0).getItem(), "InvWrapper 槽 0 = RIGHT");
+        assertEquals(Items.COAL, wrapped.getStackInSlot(27).getItem(), "InvWrapper 槽 27 = LEFT");
+        Container fromLeft = ChestBlock.getContainer((ChestBlock) Blocks.CHEST, leftState, level, leftPos, true);
+        assertNotNull(fromLeft, "从 LEFT 半查询能力面同样应得到合并容器");
+        assertEquals(Items.DIAMOND, fromLeft.getItem(0).getItem(), "从 LEFT 查询仍 FIRST=RIGHT");
+        assertEquals(Items.COAL, fromLeft.getItem(27).getItem(), "从 LEFT 查询仍 SECOND=LEFT");
 
         MultiblockShape shape = DoubleChestResolvers.shape(level, rightPos, merged.getContainerSize());
         assertEquals(List.of(leftPos, rightPos), shape.parts(), "位置规范序仍是 [LEFT, RIGHT]");

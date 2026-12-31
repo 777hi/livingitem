@@ -143,9 +143,10 @@
 
 - 领域层（酿造 / 熔炉 / 漏斗 / 耕地 / 植株 / 海绵 / 传送门 / 活塞 / 信标 / 水车应力 / 流体 / 红石 / 铜网络 / 女仆灵魂板）
   的行列计算已全部改为消费 `Grid`，热循环内先建一次复用；
-- 旧静态入口 `ContainerContext.resolveNeighbor / getNeighbors / fillNeighbors` 与 `SlotResolver.resolve(..., size, width)`
-  保留为薄委托（委托 `Grid`），不再持有独立算法 —— 新代码直接用 `Grid`；
-- 本阶段只做算法值类型化，**不改变列宽来源与「未知布局」口径**（P4 处理）。
+- 旧的按 `(size, width)` 自建网格的静态入口（`ContainerContext.resolveNeighbor / getNeighbors / fillNeighbors`、
+  `SlotResolver.resolve/resolveAll` 宽重载）已于 2027-01-01 清理 —— 一律使用 `Grid` / `ctx.grid()`
+  （1×1 兜底也由同一入口给出单格几何）；
+- 本阶段只做算法值类型化，**不改变列宽来源与「布局未知」口径**（后续口径见 I-C11：1×1 兜底）。
 
 ---
 
@@ -160,7 +161,7 @@
 | 5 | `SimpleContainerContext.java` `slotBelongsToPositions` | 容器归属匹配（槽位同步）| ✅ **位置口径**（私有，不再经 `ContainerContexts` —— `ownsContainer` 已随实例口径一并删除）|
 | 6 | `CrossContainerTransfer.java` `getBasePosCandidates` | 跨容器面选取（基准块候选）| ✅ 走 `MultiblockShape.partOfSlot`（槽位实际所属块）；不再用位置下标 / 均分 |
 | 6b | `BlockContainers.java`（2026-12-24） | 方块容器统一装配（tick 反查 / 菜单 BE / `CompoundContainer` / 槽位解析器位置回落）| ✅ 世界形状 + 能力面 handler + 规范 BEs 同一入口；证据不足返回 null |
-| 6c | `Grid.java`（2026-12-24） | 槽位网格几何（行列 / 邻居 / 边界）| ✅ 唯一算法；领域层已迁入，`ContainerContext.resolveNeighbor` / `SlotResolver` 旧签名保留为薄委托 |
+| 6c | `Grid.java`（2026-12-24） | 槽位网格几何（行列 / 邻居 / 边界）| ✅ 唯一算法；领域层已迁入，旧 `(size, width)` 静态入口与重载已清理（2027-01-01）|
 | 7 | `SimpleContainerContext.java` `isSameSlotSpaceAsHandler` | 槽位体系一致性仲裁 | ✅ 改薄委托 → `ContainerContexts.isSameSlotSpace` |
 | 8 | `LivingItem.runtimeContainerPositions` | 运行时**容器键 → 位置**反查（tooltip / 流体渲染发包）| ✅ 支持 `entity_<uuid>`（每 tick 从 `ServerLevel#getEntity` 实时反查 ⇒ 实体移动也跟得上）|
 | C | `GuiInteractionHelper.java` + `AbstractContainerScreenMixin.java` | 客户端槽位 → 容器（创造模式 `SlotWrapper`）| ✅ 改薄委托 → `ClientSlotResolve.resolveContainerSlot`（`client/util/`）|

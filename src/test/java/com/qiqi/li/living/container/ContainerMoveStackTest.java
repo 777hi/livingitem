@@ -1,5 +1,6 @@
 package com.qiqi.li.living.container;
 
+import com.qiqi.li.testutil.TestKnownContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -161,7 +162,7 @@ class ContainerMoveStackTest {
     void movesWholeStack() {
         LimitedHandler h = new LimitedHandler(64, 64);
         h.slots[0] = new ItemStack(Items.REDSTONE, 32);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         MoveResult result = ctx.moveStack(0, 1);
 
@@ -177,7 +178,7 @@ class ContainerMoveStackTest {
     void movesOversizedStackInOneGo() {
         LimitedHandler h = new LimitedHandler(true, 512, 512);
         h.slots[0] = new ItemStack(Items.REDSTONE, 500);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         MoveResult result = ctx.moveStack(0, 1);
 
@@ -195,7 +196,7 @@ class ContainerMoveStackTest {
         LimitedHandler h = new LimitedHandler(64, 64);
         h.slots[0] = new ItemStack(Items.REDSTONE, 32);
         h.slots[1] = new ItemStack(Items.GOLD_INGOT, 3);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         MoveResult result = ctx.moveStack(0, 1);
 
@@ -208,7 +209,7 @@ class ContainerMoveStackTest {
     @Test
     @DisplayName("源为空 ⇒ 拒绝")
     void rejectsEmptySource() {
-        SimpleContainerContext ctx = new SimpleContainerContext(new LimitedHandler(64, 64));
+        SimpleContainerContext ctx = new TestKnownContext(new LimitedHandler(64, 64));
         MoveResult result = ctx.moveStack(0, 1);
         assertEquals(MoveResult.Reason.SOURCE_EMPTY,
             assertInstanceOf(MoveResult.Rejected.class, result).reason());
@@ -219,7 +220,7 @@ class ContainerMoveStackTest {
     void rejectsWhenTargetCannotHoldWholeStack() {
         LimitedHandler h = new LimitedHandler(true, 512, 64);
         h.slots[0] = new ItemStack(Items.REDSTONE, 500);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         MoveResult result = ctx.moveStack(0, 1);
 
@@ -236,7 +237,7 @@ class ContainerMoveStackTest {
         LimitedHandler h = new LimitedHandler(64, 64);
         h.slots[0] = new ItemStack(Items.REDSTONE, 32);
         h.noExtractSlots.add(0);          // 有货、装得下、准入通过 —— 但不允许抽取
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         MoveResult result = ctx.moveStack(0, 1);
 
@@ -252,7 +253,7 @@ class ContainerMoveStackTest {
     void reportsUnsupportedWhenNoExactWrite() {
         PlainHandler h = new PlainHandler(2);
         h.slots[0] = new ItemStack(Items.REDSTONE, 32);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         MoveResult result = ctx.moveStack(0, 1);
 
@@ -267,7 +268,7 @@ class ContainerMoveStackTest {
     void rejectsInvalidAddress() {
         LimitedHandler h = new LimitedHandler(64, 64);
         h.slots[0] = new ItemStack(Items.REDSTONE, 1);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         assertEquals(MoveResult.Reason.INVALID_ADDRESS,
             assertInstanceOf(MoveResult.Rejected.class, ctx.moveStack(0, 0)).reason());
@@ -282,7 +283,7 @@ class ContainerMoveStackTest {
     void undoRestoresBothSlots() {
         LimitedHandler h = new LimitedHandler(64, 64);
         h.slots[0] = new ItemStack(Items.REDSTONE, 32);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         MoveResult.Success success = assertInstanceOf(MoveResult.Success.class, ctx.moveStack(0, 1));
         assertTrue(ctx.undo(success.undo()), "撤销应成功");
@@ -297,7 +298,7 @@ class ContainerMoveStackTest {
     void undoRefusesWhenStateChanged() {
         LimitedHandler h = new LimitedHandler(64, 64);
         h.slots[0] = new ItemStack(Items.REDSTONE, 32);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         MoveResult.Success success = assertInstanceOf(MoveResult.Success.class, ctx.moveStack(0, 1));
 
@@ -313,7 +314,7 @@ class ContainerMoveStackTest {
     void undoKeepsTotalInvariant() {
         LimitedHandler h = new LimitedHandler(true, 512, 512);
         h.slots[0] = new ItemStack(Items.REDSTONE, 500);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         int before = total(ctx);
         MoveResult.Success success = assertInstanceOf(MoveResult.Success.class, ctx.moveStack(0, 1));
@@ -329,7 +330,7 @@ class ContainerMoveStackTest {
     void snapshotRebuiltAfterMoveInSameTick() {
         LimitedHandler h = new LimitedHandler(64, 64);
         h.slots[0] = new ItemStack(Items.REDSTONE, 1);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         TickContext tick = new TickContext(ctx);
         ContainerSnapshot before = tick.getSnapshot();   // 首次：惰性建 entry，revision=0
@@ -347,7 +348,7 @@ class ContainerMoveStackTest {
     void snapshotReusedWhenNothingChanged() {
         LimitedHandler h = new LimitedHandler(64, 64);
         h.slots[0] = new ItemStack(Items.REDSTONE, 1);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         TickContext tick = new TickContext(ctx);
         ContainerSnapshot first = tick.getSnapshot();
@@ -361,7 +362,7 @@ class ContainerMoveStackTest {
     void undoSuccess_registersMovedSlots() {
         LimitedHandler h = new LimitedHandler(64, 64);
         h.slots[0] = new ItemStack(Items.REDSTONE, 32);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
         TickContext tick = new TickContext(ctx);
         ctx.setTickContext(tick);
 
@@ -379,7 +380,7 @@ class ContainerMoveStackTest {
     void snapshotRebuiltAfterUndoInSameTick() {
         LimitedHandler h = new LimitedHandler(64, 64);
         h.slots[0] = new ItemStack(Items.REDSTONE, 1);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         TickContext tick = new TickContext(ctx);
         ContainerSnapshot before = tick.getSnapshot();
@@ -399,7 +400,7 @@ class ContainerMoveStackTest {
     void canAcceptAllIsPureCheck() {
         LimitedHandler h = new LimitedHandler(true, 512, 64);
         h.slots[0] = new ItemStack(Items.REDSTONE, 500);
-        SimpleContainerContext ctx = new SimpleContainerContext(h);
+        SimpleContainerContext ctx = new TestKnownContext(h);
 
         assertFalse(ctx.canAcceptAll(1, ctx.getItem(0)), "500 个放不进上限 64 的槽");
         assertTrue(ctx.canAcceptAll(1, new ItemStack(Items.REDSTONE, 64)), "64 个可以");

@@ -17,7 +17,7 @@ import net.minecraft.world.item.ItemStack;
 public class ChestSnapshotProvider implements SnapshotProvider {
 
     @Override
-    public void contribute(ContainerContext ctx, TickContext tick, int containerSize, int width, MutableSnapshot builder) {
+    public void contribute(ContainerContext ctx, TickContext tick, int containerSize, MutableSnapshot builder) {
         for (int slot = 0; slot < containerSize; slot++) {
             ItemStack stack = ctx.getItem(slot);
             if (LivingChestFunction.isLivingChest(stack)) {

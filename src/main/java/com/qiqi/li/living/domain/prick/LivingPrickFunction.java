@@ -47,7 +47,7 @@ public class LivingPrickFunction implements LivingItemFunction {
 
     @Override
     public void tick(List<SlotEntry> entries, ContainerContext ctx, TickContext tick, Level level) {
-        Grid grid = Grid.of(ctx.getSize(), ctx.getWidth());
+        Grid grid = ctx.grid();
         int[] neighbors = new int[4];
         for (SlotEntry entry : entries) {
             int count = grid.fillNeighbors(neighbors, entry.slotIndex());

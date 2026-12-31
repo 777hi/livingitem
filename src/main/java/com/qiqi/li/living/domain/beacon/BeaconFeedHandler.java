@@ -5,11 +5,8 @@ import com.qiqi.li.living.container.ContainerContext;
 import com.qiqi.li.living.container.ContainerContexts;
 import com.qiqi.li.living.container.TickableContainerContext;
 import com.qiqi.li.living.interaction.InteractionHandler;
-import com.qiqi.li.living.model.Pos2D;
-import com.qiqi.li.living.transfer.SlotResolver;
 
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.Container;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -81,14 +78,14 @@ public class BeaconFeedHandler implements InteractionHandler {
      */
     static int readPyramidLevel(ServerPlayer player, Slot slot) {
         TickableContainerContext ctx = ContainerContexts.resolve(player, slot);
-        if (ctx != null) {
-            return BeaconPyramid.resolveLevel(
-                // ⚠️ GUI 给的是物理槽；列扫描走逻辑槽（getItem/width）⇒ 必须映射
-                // （下方 legacyReadPyramidLevel 是原版 Container 降级路径，物理=逻辑，不用映射）
-                BeaconFunction.heightsFrom(ctx, columnSlotsFor(ctx,
-                    ctx.toLogicalSlot(slot.getContainerSlot()))));
+        if (ctx == null) {
+            // 无法解析上下文时不做 9 列直读兜底（等级 0 ⇒ 喂锭被拒）；兜底布局经 ctx.grid() 得到单格、同样判 0 级
+            return 0;
         }
-        return legacyReadPyramidLevel(slot);
+        return BeaconPyramid.resolveLevel(
+            // ⚠️ GUI 给的是物理槽；列扫描走逻辑槽（getItem/width）⇒ 必须映射
+            BeaconFunction.heightsFrom(ctx, columnSlotsFor(ctx,
+                ctx.toLogicalSlot(slot.getContainerSlot()))));
     }
 
     /**
@@ -97,34 +94,6 @@ public class BeaconFeedHandler implements InteractionHandler {
      * <p>⚠️ 不许在这里写死 9：108 槽铁箱子是 12 列，写死会让喂锭与 tick 分叉。</p>
      */
     static int[] columnSlotsFor(ContainerContext ctx, int slot) {
-        int width = ctx.getWidth();
-        if (width <= 0) {
-            // 布局未知：列归属无法确定 ⇒ 所有列视为不存在（喂锭等级不成立，拒绝写入）
-            int[] none = new int[BeaconPyramid.COLUMNS];
-            java.util.Arrays.fill(none, -1);
-            return none;
-        }
-        return BeaconFunction.resolveColumnSlots(slot, ctx.getSize(), width);
-    }
-
-    /**
-     * 回退：解析不出容器上下文时，按 <b>9 列</b>直读菜单容器（旧行为）。
-     *
-     * <p>只覆盖世界扫描不认的容器（战利品箱未开箱等）；原版箱 / 背包 / 末影箱 / 大箱
-     * 都能被 {@link ContainerContexts#resolve} 解析 ⇒ 走不到这里。</p>
-     */
-    private static int legacyReadPyramidLevel(Slot slot) {
-        Container container = slot.container;
-        int index = slot.getContainerSlot();
-        int size = container.getContainerSize();
-        long[] heights = new long[BeaconPyramid.COLUMNS];
-        for (int offset = -BeaconPyramid.CENTER; offset <= BeaconPyramid.CENTER; offset++) {
-            int target = SlotResolver.resolve(index, new Pos2D(offset, 1), size, 9);
-            if (target >= 0) {
-                heights[offset + BeaconPyramid.CENTER] =
-                    BeaconBaseBlocks.columnHeight(container.getItem(target));
-            }
-        }
-        return BeaconPyramid.resolveLevel(heights);
+        return BeaconFunction.resolveColumnSlots(slot, ctx.grid());
     }
 }

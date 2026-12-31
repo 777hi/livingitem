@@ -45,9 +45,6 @@ import com.qiqi.li.logging.ModLog;
  */
 public class LivingWaxedCopperFunction implements LivingItemFunction, HasContainerData, HasDirection {
 
-    // 非几何部分（对外储能能力报名）仍需运行；几何计算在 tickContainerData 内按未知宽度跳过。
-    @Override public boolean requiresLayout() { return false; }
-
     public static final String ID = "living_waxed_copper";
 
 
@@ -101,7 +98,6 @@ public class LivingWaxedCopperFunction implements LivingItemFunction, HasContain
         // 对外能量能力的存在性边沿（§3.6 对外接口，2026-10-31）：只有容器里真有活铜灯
         // 才对外报储能 —— 线缆按「能力非 null」判邻居是不是储能。放在所有早退之前：
         // 纯电池容器（无发电机 ⇒ sensor/active 都会早退）也必须能报名。
-        // 对外储能能力报名不依赖布局，未知布局时仍须执行（线缆按「能力非 null」判储能）
         ContainerEnergyStorage.announcePresence(ctx, powerData,
             ContainerEnergyStorage.hasLivingBulb(entries));
 
@@ -118,13 +114,6 @@ public class LivingWaxedCopperFunction implements LivingItemFunction, HasContain
         }
 
         int size = ctx.getSize();
-        int containerWidth = ctx.getWidth();
-        if (containerWidth <= 0) {
-            // 布局未知：只保留上面的能力报名，铜网络几何计算暂停（收尾推进 EMA 衰减）
-            powerData.updateOxidationEma(baseReByOx);
-            powerData.endTick();
-            return;
-        }
         // 相位时间轴（2026-09-11 第三轮修复：坐标系换轴）——优先世界 game time：
         // 跨会话连续（存档持久化，重进继续递增），振荡器物理相位本就由世界 tick
         // 驱动（中继器每 game tick 递减），φ = lastRisingTick mod P 锚在此轴上
@@ -167,7 +156,7 @@ public class LivingWaxedCopperFunction implements LivingItemFunction, HasContain
         for (var e : active.entrySet()) {
             int genSlot = e.getKey();
             int ox = WaxedCopperFamily.getOxidationLevel(ctx.getItem(genSlot).getItem());
-            int rep = CopperNetworkTopology.repOf(ox, genSlot, repCache, ctx, size, containerWidth);
+            int rep = CopperNetworkTopology.repOf(ox, genSlot, repCache, ctx, size);
             groups.computeIfAbsent(new CopperNetworkTopology.NetworkKey(ox, rep), k -> new ArrayList<>()).add(genSlot);
         }
 
@@ -182,7 +171,7 @@ public class LivingWaxedCopperFunction implements LivingItemFunction, HasContain
             for (int s : members) maxPref = Math.max(maxPref, active.get(s).preferredPeriod());
 
             runBfs(anchorSlot, key.oxidation(), shared, anchor.preferredPeriod(),
-                powerData, sensor, ctx, size, containerWidth, now);
+                powerData, sensor, ctx, size, now);
             shared.tickCleanup(now, maxPref);
             for (int i = 1; i < members.size(); i++) {
                 active.get(members.get(i)).channel().copyFrom(shared);
@@ -191,7 +180,7 @@ public class LivingWaxedCopperFunction implements LivingItemFunction, HasContain
 
         // ── 相位解读 pass（v19）：三形态元件解读输入信号，派生相位写注册表 ──
         // 置于结算之前：解读注入的驻波上升沿（下一 tick 经 BFS 注入）与真实采样同权入账。
-        PhaseInterpreter.phaseInterpretation(active, ctx, size, containerWidth, powerData, now);
+        PhaseInterpreter.phaseInterpretation(active, ctx, powerData, now);
 
         // 逐发电机结算能量（用各自 pref 读共享/复制后的 ChannelState；跳变门控见 accountEnergy）
         for (var e : active.entrySet()) {
@@ -295,15 +284,14 @@ public class LivingWaxedCopperFunction implements LivingItemFunction, HasContain
      * @param redstone 红石数据（边信号双缓冲）
      * @param ctx      容器上下文
      * @param size     容器总槽位数
-     * @param containerWidth 容器宽度（列数）
      * @param now      当前 tick
      */
     private static void runBfs(
             int genSlot, int oxidation, ChannelState channel, int pref,
             ContainerPowerData powerData, RedstoneSensor sensor,
-            ContainerContext ctx, int size, int containerWidth, long now) {
+            ContainerContext ctx, int size, long now) {
 
-        Grid grid = Grid.of(size, containerWidth);
+        Grid grid = ctx.grid();
         boolean[] visited = new boolean[size];
         int[] queue = new int[size];
         int head = 0, tail = 0;

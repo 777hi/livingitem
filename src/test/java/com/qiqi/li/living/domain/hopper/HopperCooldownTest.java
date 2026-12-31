@@ -68,22 +68,21 @@ class HopperCooldownTest {
     }
 
     @Test
-    @DisplayName("布局未知：框架门控跳过几何功能，不搬物品、不推进冷却（保留配置与状态）")
-    void unknownLayout_skipsWithoutMovingOrCooldown() {
+    @DisplayName("兜底布局：processContext 照常进入，但 1×1 无内邻接且无位置时不搬物品、不崩")
+    void fallbackLayout_doesNotMoveWithoutNeighbors() {
         var handler = new net.neoforged.neoforge.items.ItemStackHandler(27);
         handler.setStackInSlot(HOPPER, livingHopper());
         handler.setStackInSlot(SOURCE, new ItemStack(Items.DIRT));
-        var unknownCtx = new com.qiqi.li.living.container.SimpleContainerContext(handler, mockLevel());
+        var fallbackCtx = new com.qiqi.li.living.container.SimpleContainerContext(handler, mockLevel());
         try {
-            com.qiqi.li.living.container.ContainerLivingItemHandler.processContext(unknownCtx, mockLevel());
+            com.qiqi.li.living.container.ContainerLivingItemHandler.processContext(fallbackCtx, mockLevel());
 
-            assertEquals(com.qiqi.li.living.container.ContainerLayout.UNKNOWN, unknownCtx.getLayout());
-            var hr = ContainerRuntimeCache.get(unknownCtx, HOPPER).get(HopperSegment.INSTANCE);
-            assertEquals(0, hr != null ? hr.cooldown() : 0, "跳过时不应推进冷却");
-            assertEquals(1, unknownCtx.getItem(SOURCE).getCount(), "源物品原地不动");
-            assertTrue(unknownCtx.getItem(TARGET).isEmpty(), "目标槽不得被写入");
+            assertEquals(com.qiqi.li.living.container.ContainerLayout.FALLBACK, fallbackCtx.getLayout());
+            assertTrue(fallbackCtx.grid().isSingleCell());
+            assertEquals(1, fallbackCtx.getItem(SOURCE).getCount(), "源物品原地不动");
+            assertTrue(fallbackCtx.getItem(TARGET).isEmpty(), "目标槽不得被写入");
         } finally {
-            ContainerRuntimeCache.removeContainer(unknownCtx.getContainerKey());
+            ContainerRuntimeCache.removeContainer(fallbackCtx.getContainerKey());
         }
     }
 

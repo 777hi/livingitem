@@ -99,7 +99,7 @@ class ContainerLayoutResolverTest {
         assertEquals(new ContainerLayout(3, ContainerLayout.Source.LIVE), facts.getLayout());
         facts.liveColumns = 0;
         facts.blocks = List.of();
-        assertEquals(ContainerLayout.UNKNOWN, facts.getLayout(), "未登记容器不再按槽数猜测");
+        assertEquals(ContainerLayout.FALLBACK, facts.getLayout(), "未登记容器按 1×1 兜底，不按槽数猜测");
     }
 
     @Test void rulesAcrossHosts_precedeAnyLearnedRecord() {
@@ -117,7 +117,7 @@ class ContainerLayoutResolverTest {
         when(level.getBlockEntity(BlockPos.ZERO)).thenReturn(first);
         var facts = new Facts(3);
         facts.blocks = List.of(first, furnace());
-        assertEquals(ContainerLayout.UNKNOWN, facts.getLayout(), "未登记类型仍是未知布局，不借用后续家族");
+        assertEquals(ContainerLayout.FALLBACK, facts.getLayout(), "未登记类型仍是 1×1 兜底，不借用后续家族");
     }
 
     @Test void familyDefaults_keepSubclassSemantics() {

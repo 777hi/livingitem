@@ -28,6 +28,14 @@ public final class ContainerInfoTooltip {
         if (info.layout().isKnown()) {
             out.add(Component.translatable("text.livingitem.container_info.layout",
                 info.layout().columns(), info.rows()).withStyle(ChatFormatting.GRAY));
+            if (info.layout().isFallback()) {
+                out.add(Component.translatable("text.livingitem.container_info.layout_fallback")
+                    .withStyle(ChatFormatting.YELLOW));
+                if (info.kind() == com.qiqi.li.living.container.ContainerKind.WORLD_BLOCK) {
+                    out.add(Component.translatable("text.livingitem.container_info.unknown_hint")
+                        .withStyle(ChatFormatting.GRAY));
+                }
+            }
         } else {
             out.add(Component.translatable("text.livingitem.container_info.layout_unknown").withStyle(ChatFormatting.YELLOW));
             if (info.kind() == com.qiqi.li.living.container.ContainerKind.WORLD_BLOCK) {

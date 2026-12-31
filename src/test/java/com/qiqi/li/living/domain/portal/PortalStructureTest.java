@@ -8,6 +8,7 @@ import java.util.Set;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.container.ContainerContext;
 import com.qiqi.li.living.container.ContainerLivingItemHandler;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.testutil.FakeContainerContext;
 
 import net.minecraft.world.item.ItemStack;
@@ -85,18 +86,19 @@ class PortalStructureTest {
         FakeContainerContext ctx = new FakeContainerContext(8, 3);
         for (int slot : Set.of(1, 3, 5, 7)) ctx.rawSet(slot, frame());
         assertEquals(Set.of(4), PortalStructure.findEnclosed(ctx, 4));
-        assertEquals(-1, ContainerContext.resolveNeighbor(7, ContainerContext.E_RIGHT, 8, 3));
+        assertEquals(-1, Grid.of(8, 3).neighbor(7, ContainerContext.E_RIGHT));
         assertTrue(PortalStructure.findEnclosed(ctx, 6).isEmpty());
-        assertEquals(-1, ContainerContext.resolveNeighbor(2, ContainerContext.E_RIGHT, 9, 3));
+        assertEquals(-1, Grid.of(9, 3).neighbor(2, ContainerContext.E_RIGHT));
     }
 
     @Test
     void arbitraryConcaveRegionIsSupported() {
         FakeContainerContext ctx = new FakeContainerContext(36, 6);
+        Grid grid = Grid.of(36, 6);
         Set<Integer> region = Set.of(7, 8, 9, 13, 19, 20);
         for (int slot : region) {
             for (int direction = 0; direction < 4; direction++) {
-                int neighbor = ContainerContext.resolveNeighbor(slot, direction, 36, 6);
+                int neighbor = grid.neighbor(slot, direction);
                 if (!region.contains(neighbor)) ctx.rawSet(neighbor, frame());
             }
         }

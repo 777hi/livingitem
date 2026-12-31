@@ -1083,12 +1083,12 @@ ContainerCompatibilityConfig.java 为不同容器类型定义槽位解析规则�
 
 **不再自动生成规则**（P4，2026-12-25）：
 
-未注册且未学习 / 无内建家族的容器类型 ⇒ `ContainerLayoutResolver` 返回 `ContainerLayout.UNKNOWN`
-（不按槽数生成方向映射）。旧的 `findOrGenerateRule(int)` 已标 `@Deprecated`，仅供诊断与旧测试，
+未注册且未学习 / 无内建家族的容器类型 ⇒ `ContainerLayoutResolver` 返回 `ContainerLayout.FALLBACK`
+（列数记 1、不按槽数生成方向映射），几何取 `Grid.singleCell(size)`（1×1 单格）。旧的 `findOrGenerateRule(int)` 已标 `@Deprecated`，仅供诊断与旧测试，
 **不得**用来产生生效规则：
 
 ```java
-// 已弃用（主解析链不调用）：未登记容器一律走 UNKNOWN
+// 已弃用（主解析链不调用）：未登记容器不再按槽数生成生效规则
 public static ContainerRule findOrGenerateRule(int containerSize) { ... }
 ```
 
@@ -1331,8 +1331,10 @@ if (hostContainer != null) {
 
 按槽数推得的候选列数（`9,10,12,13,8,7,6,11,5,4,3,2,1` 找首个不超过槽数且整除的值，否则 1）
 **只用于诊断建议**（`ContainerLayoutResolver.suggestedColumns` / 容器信息与命令提示），
-**不再是生效布局**。规则 / 学习 / 家族都没命中 ⇒ `ContainerLayout.UNKNOWN`（列 0、无网格），
-依赖几何的玩法本拍暂停、保留已存状态；玩家可用 `/livingitem container register` 登记规则或开箱学习恢复。
+**不再是生效布局**。规则 / 学习 / 家族都没命中 ⇒ `ContainerLayout.FALLBACK`（列数记 1，
+几何取 `Grid.singleCell(size)`：只把槽 0 当唯一格子，其余槽不在网格中但仍在真实槽数内）；
+非几何玩法照常运行，几何玩法按单格退化运行（-1 按既有边界语义，不额外干预）；
+玩家可用 `/livingitem container register` 登记规则或开箱学习升级为真实布局。
 
 ### 6.2 SimpleContainerContext.getWidth() 的宽解析
 
@@ -1347,10 +1349,10 @@ BE、玩家库存、宿主实体或内容来源的实例列数，不再在子类
 3. **Tier 1.5 自动学习**：目前仅按关联 `(BE id, 存储槽数)` 查有效观察记录。
 4. **Tier 2 内建布局约定**：`BuiltInContainerLayouts` 收口方块家族、原版车船、玩家库存/
    末影箱及退化单槽。方块保留 instanceof 家族语义，不以精确 ID 表替代对子类的支持。
-5. **未命中 = 布局未知**：不按槽数猜。`getLayout()` 返回 `ContainerLayout.UNKNOWN`（列数 0），
-   `gridOrNull()` 为 `null`；`ContainerLivingItemHandler` 两个阶段按
-   `LivingItemFunction#requiresLayout()`（默认 true）统一跳过依赖几何的功能，不 tick 即保留状态；
-   非 tick 路径（机械压送接收、快照贡献、交互 / 同步包）保留专门守卫。
+5. **未命中 = 1×1 兜底**：不按槽数猜。`getLayout()` 返回 `ContainerLayout.FALLBACK`（列数记 1），
+   `grid()` 返回 `Grid.singleCell(size)`（1×1 单格；size 仍等于真实槽数）；几何消费必须取 `ctx.grid()`
+   而不是自行 `Grid.of(size, width)`。所有容器（含非几何与几何玩法）照常进入 tick，不再需要 `requiresLayout()`
+   或准入拒绝；学习 / 规则 / 活木棍升级后布局变为真实列数。
 
 **为什么读服务端自己的菜单，不做客户端上报**：`Slot` 带 `x`/`y`，`addSlot` 是**双端都会跑**
 的构造逻辑 ⇒ 服务端 `player.containerMenu.slots` 里已有完整布局；客户端菜单副本用同一套
@@ -1403,11 +1405,9 @@ BE、玩家库存、宿主实体或内容来源的实例列数，不再在子类
 
 SlotResolver.java 将相对方向偏移转换为容器中的绝对槽位索引。
 
-**核心公式**：
-
-```
-result = (baseSlot / width + direction.y) * width + (baseSlot % width + direction.x)
-```
+**几何来源**：`SlotResolver` 只接受调用方建好的 `Grid`（`ctx.grid()` 按容器布局给出，含 1×1 兜底），
+自身不持有列宽或 9 列假设。解析即 `grid.offset(baseSlot, direction.x(), direction.y())`；
+无偏移（`Pos2D.NONE`）、越界、换行与末行缺口统一由 `Grid` 返回 `-1`。
 
 **示例**（9 列标准容器）：
 
@@ -1427,7 +1427,7 @@ result = (baseSlot / width + direction.y) * width + (baseSlot % width + directio
   DOWN  → 22  (13 + (0,1))
 ```
 
-**边界检查**：左/右边界通过列数检查，上/下边界通过容器大小检查。越界返回 `-1`。
+**边界检查**：全部由 `Grid#offset` 判定（行列越界、末行缺口与无偏移均返回 `-1`）。
 
 ---
 

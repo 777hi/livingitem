@@ -223,14 +223,22 @@ public class LivingItemContainerCommand {
         var layout = containerContext.getLayout();
         source.sendSuccess(() -> Component.literal(
             String.format("  §7槽位: §f%d§r", actualSize)), false);
-        if (layout.isKnown()) {
+        if (layout.isFallback()) {
+            source.sendSuccess(() -> Component.literal(
+                "  §e生效布局: 1×1 兜底（布局未确认）§r"), false);
+            source.sendSuccess(() -> Component.literal(
+                String.format("  §7诊断候选: §f%d 列（未生效，仅供登记参考）§r",
+                    ContainerLayoutResolver.suggestedColumns(actualSize))), false);
+        } else if (layout.isKnown()) {
             int columns = layout.columns();
-            long rows = ((long) actualSize + columns - 1) / columns;
+            long rows = layout.rowsFor(actualSize);
             source.sendSuccess(() -> Component.literal(
                 String.format("  §7生效列数: §f%d (%d行)§r", columns, rows)), false);
         } else {
             source.sendSuccess(() -> Component.literal(
-                String.format("  §e生效布局: 未知（候选 %d 列，未生效）§r",
+                "  §e生效布局: 未知§r"), false);
+            source.sendSuccess(() -> Component.literal(
+                String.format("  §7诊断候选: §f%d 列（未生效，仅供登记参考）§r",
                     ContainerLayoutResolver.suggestedColumns(actualSize))), false);
         }
         source.sendSuccess(() -> Component.translatable(

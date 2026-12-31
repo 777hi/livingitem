@@ -135,7 +135,7 @@ src/test/java/com/qiqi/li/
 │   │   ├── ContainerLootOriginTest.java  # 掉落掷骰原点 ContainerContext#lootOrigin() 的守卫（2026-12-20，性能排查 §1.1）。
 │   │   ├── ContainerMenuInfosTest.java  # ⚠️ 源码无类注释
 │   │   ├── ContainerMoveStackTest.java  # 一步整栈移动（I-C12）与安全撤销。
-│   │   ├── ContainerNeighborsTest.java  # 四邻取数的守卫（2026-10-07 性能收尾）—— 新增 ContainerContext#fillNeighbors（写入调用方缓冲，避免内层循环每格分配） 后，必须保证它与原 getNeighb…
+│   │   ├── ContainerNeighborsTest.java  # 四邻取数的守卫（2026-10-07 性能收尾）—— Grid#fillNeighbors（写入调用方缓冲，避免内层循环每格分配） 与 Grid#getNeighbors 必须逐格一致。
 │   │   ├── ContainerPersistRoutingTest.java  # 容器级数据的 持久层二分 （2026-10-29 口径）。
 │   │   ├── ContainerPipelinePerfTest.java  # 容器管道的 量测 用例（Q3，2026-11-15）—— 目的是给「上万容器」目标拿到 一把可复算的尺子，不是卡 CI 时间，也不是验证某个优化。
 │   │   ├── ContainerRuntimeCacheLifecycleTest.java  # 运行时缓存生命周期单测 —— 槽位追踪与整容器同步清理。
@@ -165,7 +165,7 @@ src/test/java/com/qiqi/li/
 │   ├── debug/
 │   │   └── ContainerMonitorCommandPerfLinkTest.java  # 性能报告导出后的聊天栏提示：集成服可点击打开文件，专用服退回复制路径。
 │   ├── domain/
-│   │   ├── UnknownLayoutBehaviorTest.java  # P4：布局未知（未登记容器 / 实体）时，几何玩法暂停且保留状态，不猜列数。
+│   │   ├── UnknownLayoutBehaviorTest.java  # 布局兜底：布局无法确认的容器按 1×1 单格运行（几何只认槽 0、其余槽不参与邻接）， 非几何活物品照常工作；学习 / 登记后升级为真实布局。
 │   │   ├── backpack/
 │   │   │   ├── LivingBackpackFunctionTest.java  # LivingBackpackFunction 的守卫（2026-10-22）。
 │   │   │   ├── LivingBackpackTickTest.java  # LivingBackpackFunction#tick 的三道闸（2026-10-24 终审补）。

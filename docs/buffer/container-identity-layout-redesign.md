@@ -8,6 +8,8 @@
 > [container-overview.md](../system-design/container-overview.md) ·
 > [living-item-infrastructure.md](../system-design/living-item-infrastructure.md) ·
 > 契约 [container-boundary.md](../system-design/container-boundary.md)（I-C1~I-C11）。
+>
+> **2026-12-31 方向更新（已落地）**：布局未知口径收口为 **1×1 单格兜底**——无法解析布局的容器落到 `ContainerLayout.FALLBACK`（列数记 1，几何 `Grid.singleCell(size)` 只含槽 0、size 仍为真实槽数）；所有容器照常进入 tick，非几何玩法正常、几何玩法按单格无邻接退化；不再按玩法定义未知布局退化分支，P4 的 `requiresLayout()` 与领域未知守卫已删除。`-1` 仍按既有边界语义处理（含跨容器路径，不为兜底再增加干预，2026-12-31 用户确认）。布局调整权后续交给玩家玩法「活木棍」（见 [TODO 未来活物品](../TODO.md#未来活物品2026-10-04-用户提出功能池)）；下文 §3 L2 / §6 中关于「按玩法裁定退化」的表述按本口径作废，其余机制设计保留。
 
 ## 1. 为什么重画：五处结构性弱点
 

@@ -574,8 +574,8 @@ calculate(context, tick):
 
   capture all observer targets   — 全部从同一最终 edgeGrid 捕获正面槽公开状态
   settle observer comparisons    — 捕获完再统一比较；新受理只安排未来脉冲
-  computeFaceOutput(width, height)
-  notifyBoundaryChange(context, ...)  （变化时才通知世界）
+  computeFaceOutput()
+  notifyBoundaryChange(context)  （变化时才通知世界）
 
   输出通过 Mixin 完成：
   BlockStateBase.getSignal()           — 弱信号（返回 getBoundarySignal()）
@@ -1075,7 +1075,7 @@ computeFaceOutput(width, height):
 对比 `faceOutput` 与 `prevFaceOutput`，仅在变化时通知**所有关联方块**的邻居（大箱子通知两个半箱）：
 
 ```
-notifyBoundaryChange(context, width, height):
+notifyBoundaryChange(context):
   for 4 方向 dir:
     if faceOutput[dir] != prevFaceOutput[dir] → changed = true
     prevFaceOutput[dir] = faceOutput[dir]

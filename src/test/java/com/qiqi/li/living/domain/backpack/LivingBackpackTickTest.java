@@ -83,8 +83,6 @@ class LivingBackpackTickTest {
             return "test_probe";
         }
 
-        @Override public boolean requiresLayout() { return false; }
-
         @Override
         public void tick(List<SlotEntry> entries, ContainerContext context, TickContext tick, Level level) {
             hostAnchors.add(context.getHostAnchor());
@@ -113,6 +111,11 @@ class LivingBackpackTickTest {
             IItemHandler handler = contents.get(stack);
             if (handler == null) throw new IllegalStateException("模拟来源故障");
             return handler;
+        }
+
+        @Override
+        public int columns(ItemStack stack) {
+            return 9;   // 测试背包内容固定用已知 9 列布局（1×1 兜底不属于本测试主题）
         }
     }
 

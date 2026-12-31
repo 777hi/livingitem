@@ -246,7 +246,7 @@ known-gap 必须带 ID 且不得绿色通过（原口径同该文档 §5）。
 
 **可以直接测**：不依赖 `Level` / `MapItemSavedData` / 注册表查询的纯逻辑。
 `ContainerRedstoneData.calculate`、`ContainerCompatibilityConfig`、
-`MapCoordHelper` 的算术方法、`ContainerContext.getNeighbors` 都属于这一类。
+`MapCoordHelper` 的算术方法、`Grid#getNeighbors` 都属于这一类。
 
 **难以直接测**：`MapCoordHelper` 中接收 `MapItemSavedData` 的方法
 （`isExplored` / `findBannerHit` / `uvToWorldPos` 等）需要真实存档数据。

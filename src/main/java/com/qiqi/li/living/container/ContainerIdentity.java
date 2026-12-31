@@ -125,7 +125,7 @@ public interface ContainerIdentity {
         String key = ctx.getContainerKey();
         if (key == null) return null;
         // 世界锚定判据 = 有关联方块位置。生产路径里方块容器必有 positions
-        // （resolveContextAt / ContainerContexts.beContext 都填），
+        // （resolveContextAt / ContainerContexts 都填），
         // 背包 / 末影箱 / 掉落物三者为空 ⇒ 走 UUID 裸键。
         if (ctx.getAssociatedBlockPositions().isEmpty()) return key;
         Level level = ctx.getLevel();

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import net.neoforged.neoforge.fluids.FluidType;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.util.StaticCacheRegistry;
 
 /**
@@ -27,14 +28,25 @@ public final class FluidFlowClientCache {
     }
 
     /**
-     * 一次容器流体快照：宽度 + **容器总槽位** + 流体调色板 + 槽位 → [level, fromSlot, fluidIndex]。
+     * 一次容器流体快照：宽度 + **容器总槽位** + 布局是否 1×1 兜底 + 流体调色板 +
+     * 槽位 → [level, fromSlot, fluidIndex]。
      *
      * <p>{@code size} 供客户端算<b>容器主轴</b>（列 &gt; 行 ⇒ 横向，否则纵向）——
      * 力场 45° 平局的取向必须与服务端一致，不能靠 cells 的最大槽位猜。</p>
+     *
+     * <p>{@code fallbackLayout} 区分「1 列 N 行」与 1×1 兜底：只有 {@code (width=1, size=N)}
+     * 无法区分二者，渲染重建统一走 {@link #grid()}。</p>
      */
-    public record FlowSnapshot(int width, int size, List<FluidType> fluids, Map<Integer, int[]> cells) {
-        public static final FlowSnapshot EMPTY = new FlowSnapshot(9, 0, List.of(), Map.of());
+    public record FlowSnapshot(int width, int size, boolean fallbackLayout,
+                               List<FluidType> fluids, Map<Integer, int[]> cells) {
+        public static final FlowSnapshot EMPTY = new FlowSnapshot(9, 0, false, List.of(), Map.of());
         public boolean isEmpty() { return cells.isEmpty(); }
+
+        /** 重建后的网格几何：兜底或列数非法为 1×1 单格，其余按 (size, width)。 */
+        public Grid grid() {
+            if (fallbackLayout || width <= 0) return Grid.singleCell(size);
+            return Grid.of(size, width);
+        }
     }
 
     /**
@@ -98,7 +110,8 @@ public final class FluidFlowClientCache {
     }
 
     /** 便捷拷贝（网络包处理构造快照用）。 */
-    public static FlowSnapshot copyOf(int width, int size, List<FluidType> fluids, Map<Integer, int[]> cells) {
-        return new FlowSnapshot(width, size, List.copyOf(fluids), new HashMap<>(cells));
+    public static FlowSnapshot copyOf(int width, int size, boolean fallbackLayout,
+                                      List<FluidType> fluids, Map<Integer, int[]> cells) {
+        return new FlowSnapshot(width, size, fallbackLayout, List.copyOf(fluids), new HashMap<>(cells));
     }
 }

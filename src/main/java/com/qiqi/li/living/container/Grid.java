@@ -9,6 +9,10 @@ import java.util.Arrays;
  * 槽数不必填满末行（{@link #size()} 可小于 {@code rows * columns}）；越界槽、越界行列、
  * 末行缺口都由本类型校验并返回 {@code -1}（{@link #cellOf(int)} 对非法槽抛异常）。</p>
  *
+ * <p>{@link #singleCell(int)} 是布局未知容器的 1×1 兜底：只把槽 0 当作唯一格子，
+ * 其余槽仍保留在 {@link #size()} 里（数组按真实槽数分配），但不在网格中
+ * （{@link #contains(int)} 为 false，所有邻居 / 偏移返回 {@code -1}）。</p>
+ *
  * <p>只描述几何，不持有容器 / 世界访问；要查世界部件用 {@link MultiblockShape}。</p>
  */
 public final class Grid {
@@ -19,18 +23,34 @@ public final class Grid {
     private final int columns;
     private final int rows;
     private final int size;
+    private final boolean singleCell;
 
-    private Grid(int columns, int rows, int size) {
+    private Grid(int columns, int rows, int size, boolean singleCell) {
         this.columns = columns;
         this.rows = rows;
         this.size = size;
+        this.singleCell = singleCell;
     }
 
     /** 按槽数与列数建网格；{@code rows = ceil(size / columns)}。 */
     public static Grid of(int size, int columns) {
         if (columns < 1) throw new IllegalArgumentException("Grid columns must be >= 1: " + columns);
         if (size < 0) throw new IllegalArgumentException("Grid size must be >= 0: " + size);
-        return new Grid(columns, Math.ceilDiv(size, columns), size);
+        return new Grid(columns, Math.ceilDiv(size, columns), size, false);
+    }
+
+    /**
+     * 1×1 兜底网格：容器槽数仍为 {@code slotCount}（{@link #size()} 用于数组/槽位上限），
+     * 但几何只包含槽 0 这一个格子，其余槽不在网格中。布局未知容器专用。
+     */
+    public static Grid singleCell(int slotCount) {
+        if (slotCount < 0) throw new IllegalArgumentException("Grid size must be >= 0: " + slotCount);
+        return new Grid(1, slotCount > 0 ? 1 : 0, slotCount, true);
+    }
+
+    /** 是否为布局未知的 1×1 兜底网格。 */
+    public boolean isSingleCell() {
+        return singleCell;
     }
 
     public int columns() {
@@ -47,16 +67,19 @@ public final class Grid {
     }
 
     public boolean contains(int slot) {
+        if (singleCell) return slot == 0 && size > 0;
         return slot >= 0 && slot < size;
     }
 
-    /** 槽位所在行；仅对 {@link #contains(int)} 的槽位有几何意义（纯除法，不做校验）。 */
+    /** 槽位所在行；1×1 兜底只认槽 0，其余返回 -1。普通网格按纯除法不做校验。 */
     public int rowOf(int slot) {
+        if (singleCell) return contains(slot) ? 0 : -1;
         return slot / columns;
     }
 
-    /** 槽位所在列；仅对 {@link #contains(int)} 的槽位有几何意义（纯取模，不做校验）。 */
+    /** 槽位所在列；1×1 兜底只认槽 0，其余返回 -1。普通网格按纯取模不做校验。 */
     public int columnOf(int slot) {
+        if (singleCell) return contains(slot) ? 0 : -1;
         return slot % columns;
     }
 
@@ -65,11 +88,12 @@ public final class Grid {
         if (!contains(slot)) {
             throw new IllegalArgumentException("slot " + slot + " out of grid [0, " + size + ")");
         }
-        return new Cell(slot / columns, slot % columns);
+        return new Cell(rowOf(slot), columnOf(slot));
     }
 
     /** (行, 列) → 槽位；越界或落在末行缺口（{@code slot >= size}）返回 -1。 */
     public int slotAt(int row, int column) {
+        if (singleCell) return (size > 0 && row == 0 && column == 0) ? 0 : -1;
         if (row < 0 || column < 0 || column >= columns || row >= rows) return -1;
         int slot = row * columns + column;
         return slot < size ? slot : -1;

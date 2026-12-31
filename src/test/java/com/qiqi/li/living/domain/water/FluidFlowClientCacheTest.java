@@ -1,6 +1,7 @@
 package com.qiqi.li.living.domain.water;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -27,7 +28,7 @@ class FluidFlowClientCacheTest {
 
     /** 造一份带一个格子的快照（不依赖任何注册表内容）。 */
     private static FlowSnapshot snapshot(int level) {
-        return new FlowSnapshot(9, 9, List.of(), Map.of(0, new int[]{level, -1, 0}));
+        return new FlowSnapshot(9, 9, false, List.of(), Map.of(0, new int[]{level, -1, 0}));
     }
 
     private static int levelOf(FlowSnapshot s) {
@@ -69,6 +70,22 @@ class FluidFlowClientCacheTest {
         assertEquals(2, levelOf(FluidFlowClientCache.getPlayer()), "背包组读到自己的水");
         assertEquals(7, levelOf(FluidFlowClientCache.getChestLike()),
             "背包快照不得翻转非背包组提示（否则开背包会串台）");
+    }
+
+    @Test
+    @DisplayName("快照布局来源：兜底 ⇒ 单格几何；普通 1 列 ⇒ 1 列 N 行")
+    void fallbackSnapshot_buildsSingleCellGrid() {
+        FlowSnapshot fallback = new FlowSnapshot(1, 27, true, List.of(), Map.of());
+        assertTrue(fallback.grid().isSingleCell(), "兜底不能被当成 1 列 27 行");
+        assertEquals(27, fallback.grid().size());
+        assertEquals(1, fallback.grid().rows());
+
+        FlowSnapshot oneColumn = new FlowSnapshot(1, 27, false, List.of(), Map.of());
+        assertFalse(oneColumn.grid().isSingleCell(), "真 1 列容器仍按 1 列 N 行");
+        assertEquals(27, oneColumn.grid().rows());
+
+        FlowSnapshot noWidth = new FlowSnapshot(0, 27, false, List.of(), Map.of());
+        assertTrue(noWidth.grid().isSingleCell(), "列数非法与兜底同走单格，不造 1 列 N 行");
     }
 
     @Test

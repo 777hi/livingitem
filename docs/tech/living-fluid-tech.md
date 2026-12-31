@@ -803,6 +803,10 @@ slot/level/fromSlot）→ 客户端 `FluidFlowClientCache` → `ContainerFluidOv
 > （`leftPos` 是 protected，外部类只能用 `getGuiLeft()`），否则多乘一次偏移。
 
 - **不依赖任何活桶物品**——纯源容器的水也能画；
+- **布局来源随包下发**（协议 v3 / `fluid_flow_sync_v3`，`FluidFlowSyncPacket.fallbackLayout`）：
+  只有 `(width=1, size=N)` 无法区分「1 列 N 行」与 1×1 兜底 ⇒ 客户端渲染重建统一走
+  `FlowSnapshot.grid()`（兜底 → `Grid.singleCell(size)`，否则 `Grid.of(size, max(1, width))`），
+  与 `ContainerLayout.gridFor(size)` 同一构造规则；新增字段即升 channel 版本（旧协议不保留）；
 - **派发目标由服务端权威告知**（`FluidFlowSyncPacket.target`，2026-10-06 修正）：
   客户端**无法**推断「当前界面是哪个容器」—— 原版末影箱 GUI 在客户端是
   `MenuType.GENERIC_9x3` + 27 格 `SimpleContainer` **替身**（真实容器
@@ -1032,7 +1036,7 @@ Create 6.0.10 的 `SmartFluidTank extends net.neoforged.neoforge.fluids.capabili
 | 空容器 | 28 ns | **26 ns** |
 
 四处零行为变化短路：① `flushAfterTick` 对「无数据且从未下发过」短路；② 先收集 viewers、
-空则不建包；③ 未开菜单玩家 O(1) 跳过；④ 热点改**每相位一个复用缓冲**（`ContainerContext.fillNeighbors`
+空则不建包；③ 未开菜单玩家 O(1) 跳过；④ 热点改**每相位一个复用缓冲**（`Grid#fillNeighbors`
 ——**不能**用全局共享：晋升会嵌套调用 ⇒ 别名 bug）。
 
 🔴 **反直觉结论（实测，别再靠猜）**：**分配不是瓶颈**，大头是「每拍全量重算」。

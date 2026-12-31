@@ -59,10 +59,9 @@ public class ContainerSnapshot {
      */
     public static ContainerSnapshot capture(ContainerContext context, TickContext tick) {
         int containerSize = context.getSize();
-        int containerWidth = context.getWidth();
         MutableSnapshot builder = new MutableSnapshot(containerSize);
         for (SnapshotProvider provider : PROVIDERS) {
-            provider.contribute(context, tick, containerSize, containerWidth, builder);
+            provider.contribute(context, tick, containerSize, builder);
         }
         return builder.build();
     }

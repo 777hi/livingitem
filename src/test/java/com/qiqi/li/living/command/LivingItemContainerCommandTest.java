@@ -139,13 +139,13 @@ class LivingItemContainerCommandTest {
     }
 
     @Test
-    void inspect_unregisteredShowsUnknownLayoutAndRegistrationHint() throws Exception {
+    void inspect_unregisteredShowsFallbackLayoutAndRegistrationHint() throws Exception {
         target(new CrafterBlockEntity(POS, Blocks.CRAFTER.defaultBlockState()), 10);
 
         LivingItemContainerCommand.inspectContainer(command);
 
         assertTrue(output().contains("规则状态: §c未注册"), output());
-        assertTrue(output().contains("生效布局: 未知"), output());
+        assertTrue(output().contains("生效布局: 1×1 兜底"), output());
         assertTrue(output().contains("未生效"), output());
         assertFalse(output().contains("打开该容器"), output());
         assertFalse(output().contains("生效列数"), output());

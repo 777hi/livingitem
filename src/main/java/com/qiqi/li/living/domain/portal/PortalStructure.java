@@ -29,7 +29,7 @@ public final class PortalStructure {
         if (size <= 0 || width <= 0 || start < 0 || start >= size || isFrame(ctx.getItem(start))) {
             return Set.of();   // 布局未知（width ≤ 0）⇒ 无法判定围闭
         }
-        Grid grid = Grid.of(size, width);
+        Grid grid = ctx.grid();
         Set<Integer> visited = new LinkedHashSet<>();
         ArrayDeque<Integer> pending = new ArrayDeque<>();
         visited.add(start);
@@ -59,7 +59,7 @@ public final class PortalStructure {
         int size = ctx.getSize();
         int width = ctx.getWidth();
         if (size <= 0 || width <= 0 || region == null || region.isEmpty()) return false;
-        Grid grid = Grid.of(size, width);
+        Grid grid = ctx.grid();
         for (Integer slot : region) {
             if (slot == null || slot < 0 || slot >= size) return false;
             ItemStack stack = ctx.getItem(slot);

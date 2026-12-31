@@ -131,7 +131,7 @@ public final class LivingSoulSlabFunction implements LivingItemFunction {
 
     @Override public void tick(List<SlotEntry> entries, ContainerContext container, TickContext tick, Level level) {
         if (level.isClientSide) return;
-        Grid grid = Grid.of(container.getSize(), container.getWidth());
+        Grid grid = container.grid();
         long now = level.getGameTime();
         for (SlotEntry entry : entries) {
             int source = entry.slotIndex();

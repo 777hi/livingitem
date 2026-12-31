@@ -1,5 +1,6 @@
 package com.qiqi.li.living.container;
 
+import com.qiqi.li.testutil.TestKnownContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -51,7 +52,7 @@ class ContainerDiagnoseTest {
     }
 
     private static SimpleContainerContext chestContext(Level level) {
-        return new SimpleContainerContext(new ItemStackHandler(27), null,
+        return new TestKnownContext(new ItemStackHandler(27), null,
             List.of(POS), List.of(), level);
     }
 

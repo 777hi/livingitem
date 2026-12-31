@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
+import com.qiqi.li.living.container.Grid;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -57,7 +59,7 @@ class BeaconGlassColorTest {
         ItemStack[] slots = new ItemStack[27];
         slots[13] = new ItemStack(Items.BEACON);
         slots[4] = new ItemStack(Items.RED_STAINED_GLASS);
-        List<Integer> colors = BeaconGlassColor.scanColumn(13, 27, 9, i -> slots[i]);
+        List<Integer> colors = BeaconGlassColor.scanColumn(13, Grid.of(27, 9), i -> slots[i]);
         assertEquals(List.of(DyeColor.RED.getTextureDiffuseColor()), colors);
     }
 
@@ -70,7 +72,7 @@ class BeaconGlassColorTest {
         slots[22] = new ItemStack(Items.STONE);               // 行 2 同列（下方，无关）
         slots[14] = new ItemStack(Items.BLUE_STAINED_GLASS);  // 行 1 右一列（不同列，无关）
 
-        List<Integer> colors = BeaconGlassColor.scanColumn(13, 27, 9, i -> slots[i]);
+        List<Integer> colors = BeaconGlassColor.scanColumn(13, Grid.of(27, 9), i -> slots[i]);
         assertEquals(List.of(
             DyeColor.RED.getTextureDiffuseColor()), colors);   // 只有紧贴上方那格（再上越界）
     }
@@ -81,7 +83,7 @@ class BeaconGlassColorTest {
         ItemStack[] slots = new ItemStack[27];
         slots[13] = new ItemStack(Items.BEACON);          // 行 1 中列
         slots[4] = new ItemStack(Items.STONE);            // 行 0 中列 = 非玻璃 ⇒ 不记不挡
-        List<Integer> colors = BeaconGlassColor.scanColumn(13, 27, 9, i -> slots[i]);
+        List<Integer> colors = BeaconGlassColor.scanColumn(13, Grid.of(27, 9), i -> slots[i]);
         assertTrue(colors.isEmpty());                     // 上方只有一格且非玻璃 ⇒ 空
     }
 
@@ -90,7 +92,7 @@ class BeaconGlassColorTest {
     void scanColumnTopRow() {
         ItemStack[] slots = new ItemStack[27];
         slots[4] = new ItemStack(Items.BEACON);           // 行 0 中列（顶行）
-        List<Integer> colors = BeaconGlassColor.scanColumn(4, 27, 9, i -> slots[i]);
+        List<Integer> colors = BeaconGlassColor.scanColumn(4, Grid.of(27, 9), i -> slots[i]);
         assertTrue(colors.isEmpty());
     }
 }

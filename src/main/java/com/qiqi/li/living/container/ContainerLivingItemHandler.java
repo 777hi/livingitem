@@ -793,14 +793,14 @@ public class ContainerLivingItemHandler {
     private static WorkResult processContextOnce(TickableContainerContext context, Level level,
                                                  boolean observeWork, boolean trackBlockScan) {
         long startNanos = System.nanoTime();
+        if (context.getSize() <= 0) {
+            ContainerEntry zeroSlotEntry = entry(context, context.getCacheKey());
+            return isInvalidated(zeroSlotEntry) ? WorkResult.UNCONFIRMED : WorkResult.UNAVAILABLE;
+        }
         String cacheKey = context.getCacheKey();
         ContainerEntry tickEntry = entry(context, cacheKey);
         if (isInvalidated(tickEntry)) {
             return WorkResult.UNCONFIRMED;
-        }
-        if (context.getSize() <= 0) {
-            // 零槽按「不可用」计，但缓存已作废时只是本拍结果过期，不能算失败。
-            return isInvalidated(tickEntry) ? WorkResult.UNCONFIRMED : WorkResult.UNAVAILABLE;
         }
 
         // 监控使用不含维度前缀的稳定键。
@@ -1038,11 +1038,9 @@ public class ContainerLivingItemHandler {
         // 准入是按物品判的（有一个功能支持就建上下文），但同一物品可能挂着多个功能 ——
         // 没声明支持的那些在这里被挡住，否则「声明了才准入」就成了空话。
         boolean droppedItem = context instanceof ItemEntityContainerContext;
-        boolean layoutUnknown = context.getWidth() <= 0;
         for (var entry : grouped.entrySet()) {
             if (tick.isRuntimeCacheInvalidated()) return;
             if (droppedItem && !entry.getKey().supportsDroppedItem()) continue;
-            if (layoutUnknown && entry.getKey().requiresLayout()) continue;
 
             // ⭐ 执行前重验：扫描阶段拿到的「槽 → 物品」映射可能被前序功能改旧。
             // 整栈位移过的槽本拍跳过；同槽部分传输则重读当前对象，保留该槽 runtime。
@@ -1129,7 +1127,6 @@ public class ContainerLivingItemHandler {
             Map<LivingItemFunction, List<LivingItemFunction.SlotEntry>> grouped,
             ContainerContext context, TickContext tick) {
         List<Map.Entry<LivingItemFunction, List<LivingItemFunction.SlotEntry>>> hcdEntries = new ArrayList<>();
-        boolean layoutUnknown = context.getWidth() <= 0;
         for (var entry : grouped.entrySet()) {
             if (entry.getKey() instanceof HasContainerData) {
                 hcdEntries.add(entry);
@@ -1139,7 +1136,6 @@ public class ContainerLivingItemHandler {
 
         for (var entry : hcdEntries) {
             if (tick.isRuntimeCacheInvalidated()) return;
-            if (layoutUnknown && entry.getKey().requiresLayout()) continue;
             List<LivingItemFunction.SlotEntry> scanned = entry.getValue();
             List<LivingItemFunction.SlotEntry> current = refreshEntries(
                 entry.getKey(), scanned, context, tick);
@@ -1244,7 +1240,8 @@ public class ContainerLivingItemHandler {
      * 能力面 handler → {@link MultiblockShape} 规范部件与槽位归属）⇒ 算出的
      * {@code containerKey} 与 tick 路径一致，拿到的是同一份活数据实例。</p>
      *
-     * <p>跳过随机战利品容器（未开箱）、多方块缺半箱 BE（证据不足）⇒ {@code null}。</p>
+     * <p>跳过随机战利品容器（未开箱）、多方块缺半箱 BE（证据不足）⇒ {@code null}。
+     * 布局无法确认的容器由布局解析落到 1×1 兜底，仍返回上下文。</p>
      *
      * @param handler 已获取的 {@link IItemHandler}（null = 从能力系统取）
      * @return 容器上下文；非容器 / 战利品未开箱 / 多方块部件不全 ⇒ {@code null}

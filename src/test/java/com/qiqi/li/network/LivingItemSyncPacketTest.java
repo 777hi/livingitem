@@ -109,6 +109,38 @@ class LivingItemSyncPacketTest {
     }
 
     @Test
+    @DisplayName("漏斗槽位布局来源：fallbackLayout 随包往返，兜底几何重建为 1×1 单格")
+    void hopper_slotInfo_fallbackLayout_roundTrips() {
+        var fallback = new ResolvedSlotData(0, 1, 2, 27, 1, true);
+        var got = roundTrip(LivingItemSyncPacket.of("k", Map.of(0, hop(0, fallback))));
+        var info = got.slotData().get(0).get(HopperSegment.INSTANCE).slotInfo();
+
+        assertEquals(fallback, info, "fallbackLayout 必须随包往返");
+        assertTrue(info.grid().isSingleCell(), "兜底布局重建必须是 1×1 单格，不能是 1 列 27 行");
+        assertEquals(27, info.grid().size(), "size 仍为真实槽数");
+        assertEquals(1, info.grid().rows());
+
+        var normal = new ResolvedSlotData(0, 1, 2, 27, 9);
+        assertFalse(normal.grid().isSingleCell());
+        assertEquals(3, normal.grid().rows());
+    }
+
+    @Test
+    @DisplayName("旧存档 slot_info 缺 fallback_layout ⇒ 解码为非兜底")
+    void slotInfo_codec_defaultsMissingFallbackToFalse() {
+        var tag = new net.minecraft.nbt.CompoundTag();
+        tag.putInt("host_slot", 4);
+        tag.putInt("source_slot", 13);
+        tag.putInt("target_slot", 22);
+        tag.putInt("container_size", 27);
+        tag.putInt("container_width", 9);
+
+        var parsed = ResolvedSlotData.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, tag).getOrThrow();
+        assertEquals(new ResolvedSlotData(4, 13, 22, 27, 9), parsed);
+        assertFalse(parsed.fallbackLayout());
+    }
+
+    @Test
     @DisplayName("漏斗无槽位信息（slotInfo = null）：标志位往返正确")
     void hopper_withoutSlotInfo_roundTrips() {
         var data = hop(11, null);

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import com.qiqi.li.living.api.FluidSourceLedger;
 import com.qiqi.li.living.api.LivingItemManager;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.container.SimpleContainerContext;
 import com.qiqi.li.living.container.TickContext;
 
@@ -1439,10 +1440,22 @@ class ContainerFluidDataTest {
         assertDir(new int[] {0, 1, -1}, 3, 3, 1, FluidFlowVector.FLOW_RIGHT, "无水邻居不参与力场");
     }
 
+    @Test
+    @DisplayName("兜底单格网格：槽 0 无邻接方向，网格外槽不查询力场也不查 -1")
+    void singleCellGrid_hasNoDirections() {
+        Grid grid = Grid.singleCell(27);
+        assertEquals(FluidFlowVector.FLOW_NONE,
+            FluidFlowVector.direction(0, grid, s -> 0), "1×1 单格没有任何邻居");
+        assertEquals(FluidFlowVector.FLOW_NONE,
+            FluidFlowVector.direction(7, grid, s -> {
+                throw new AssertionError("网格外槽不得查询 levelOf（slot=" + s + "）");
+            }), "兜底其余槽不在网格内，直接无方向");
+    }
+
     private static void assertDir(int[] levels, int width, int size, int slot, int expected, String msg) {
         java.util.function.IntUnaryOperator levelOf =
             s -> s >= 0 && s < levels.length ? levels[s] : -1;
-        assertEquals(expected, FluidFlowVector.direction(slot, width, size, levelOf), msg);
+        assertEquals(expected, FluidFlowVector.direction(slot, Grid.of(size, width), levelOf), msg);
     }
 
     @Test

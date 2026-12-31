@@ -112,7 +112,7 @@ class ContainerEnergyCapabilityTest {
         doReturn(Blocks.AIR.defaultBlockState()).when(level).getBlockState(any());
         doReturn(null).when(level).getCapability(eq(Capabilities.EnergyStorage.BLOCK), any(), any());
 
-        be = mock(BlockEntity.class);
+        be = mock(net.minecraft.world.level.block.entity.ChestBlockEntity.class);
         when(be.getBlockPos()).thenReturn(pos);
         when(be.getLevel()).thenReturn(level);
         doReturn(be).when(level).getBlockEntity(any());
@@ -286,7 +286,7 @@ class ContainerEnergyCapabilityTest {
         static BlockScene of(ReadOnlyHandler items) {
             BlockPos pos = new BlockPos(60_000 + counter++, 9, -5_432);
             Level level = mock(Level.class);
-            BlockEntity be = mock(BlockEntity.class);
+            BlockEntity be = mock(net.minecraft.world.level.block.entity.ChestBlockEntity.class);
             when(level.isClientSide()).thenReturn(false);
             when(level.dimension()).thenReturn(Level.OVERWORLD);
             when(level.getBlockState(pos)).thenReturn(Blocks.STONE.defaultBlockState());

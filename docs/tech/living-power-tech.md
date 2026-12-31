@@ -600,12 +600,12 @@ tick + 网络不同位置边各自采样），`PhaseDomain` 去重后即得 n=7 
 
 > **⚠️ 本节描述的链式读取行为已随移相链一起暂时关闭（2026-09-08，见 §3.8 顶部）。
 > 下列内容保留为重新启用时的设计依据——`phaseRegistry` 容器级共享（不按锈级
-> 分桶）与 `resolveNeighbor` 的无锈级过滤是实现层事实，不因关闭而改变。**
+> 分桶）与 `Grid#neighbor` 的无锈级过滤是实现层事实，不因关闭而改变。**
 
 雕文移相器的 `interpretShifter` 在读取邻居注册表时**不检查锈蚀等级**：
 
 ```java
-int neighbor = ContainerContext.resolveNeighbor(slot, inEdge, size, width);
+int neighbor = ctx.grid().neighbor(slot, inEdge);
 if (neighbor >= 0) {
     for (DerivedPhase dp : powerData.getRegistry(neighbor)) {  // ← 无锈蚀过滤
         out.add(new DerivedPhase(dp.period(), (dp.offset()+1) mod P, ...));
@@ -613,7 +613,7 @@ if (neighbor >= 0) {
 }
 ```
 
-`phaseRegistry` 是容器级共享的（`ContainerPowerData` 的字段，不按锈级分桶），`resolveNeighbor` 只按网格坐标算邻居，不检查物品类型或氧化等级。因此：
+`phaseRegistry` 是容器级共享的（`ContainerPowerData` 的字段，不按锈级分桶），`Grid#neighbor` 只按网格坐标算邻居，不检查物品类型或氧化等级。因此：
 
 - **雕文可以读取任意锈蚀等级邻居的注册表驻波**，无论该邻居是基座铜块、雕文、切制还是格栅——只要邻居槽位在上一 tick 的相位解读中产出了派生相位，雕文就能读到；
 - **BFS 遍历仍然是锈蚀隔离的**（`runBfs` 的邻接检查 `getOxidationLevel(ns.getItem()) != oxidation` 过滤），因此 BFS 注入的边采样和注册表驻波只影响本锈级的 `ChannelState`；

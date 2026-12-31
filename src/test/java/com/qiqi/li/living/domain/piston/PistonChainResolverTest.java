@@ -137,20 +137,6 @@ class PistonChainResolverTest {
     }
 
     @Test
-    void invalidWidthStopsBeforeReadingOrMovingCargo() {
-        var ctx = new FakeContainerContext(9, 0) {
-            @Override public ItemStack getItem(int slot) {
-                throw new AssertionError("invalid layout must not read cargo");
-            }
-        };
-        assertEquals(PistonPlan.Reason.INVALID_ADDRESS,
-            assertInstanceOf(PistonPlan.Blocked.class,
-                PistonChainResolver.resolve(ctx, 0, Pos2D.RIGHT, 1)).reason());
-        assertEquals(PistonActions.Status.BLOCKED, PistonActions.pull(ctx, 0, Pos2D.RIGHT).status());
-        assertTrue(ctx.syncedSlots.isEmpty());
-    }
-
-    @Test
     void missingCellInIncompleteLastRowCannotBeDestination() {
         var ctx = new FakeContainerContext(7, 5).set(6, new ItemStack(Items.DIRT, 7));
         assertEquals(PistonPlan.Reason.BOUNDARY,

@@ -59,8 +59,7 @@ public class ContainerStressData implements com.qiqi.li.living.api.StressSource 
 
     public void calculate(ContainerFluidData fluidData, ContainerContext ctx, Set<Integer> waterWheelSlots) {
         int containerSize = ctx.getSize();
-        int width = ctx.getWidth();
-        if (containerSize <= 0 || width <= 0) return;   // 空容器 / 布局未知：本拍不算应力
+        if (containerSize <= 0 || ctx.getWidth() <= 0) return;   // 空容器 / 无有效列数：本拍不算应力
 
         netCWStress = 0;
         netCCWStress = 0;
@@ -75,7 +74,7 @@ public class ContainerStressData implements com.qiqi.li.living.api.StressSource 
 
             // 任意流体都能驱动水车（Create 水车本来就可以由岩浆驱动）。
             // 每个邻居按**它自己的流体**建力场表：水与岩浆同容器时互不污染。
-            int[] torque = wheelTorque(i, width, containerSize, nb -> {
+            int[] torque = wheelTorque(i, ctx.grid(), nb -> {
                 ContainerFluidData.FlowEntry fe = flows.get(nb);
                 if (fe == null) return s -> -1;
                 FluidType fluid = fe.fluid();
@@ -107,17 +106,13 @@ public class ContainerStressData implements com.qiqi.li.living.api.StressSource 
      * <p><b>不按流体类型过滤</b>：任意流体都能驱动（Create 水车本来就可以由岩浆驱动，
      * 2026-10-31 用户确认）。每个邻居用**它自己的流体**建力场表 ⇒ 水与岩浆同容器时互不污染。</p>
      *
+     * @param grid       调用方按当前容器布局建好的网格
      * @param levelOfFor 邻格 → 该邻居所属流体的 level 查询器（无水 / 越界返回 -1）
      * @param count      堆叠数量
      * @return {@code {cw, ccw}}（均非负）
      */
-    static int[] wheelTorque(int wheelSlot, int width, int containerSize,
+    static int[] wheelTorque(int wheelSlot, Grid grid,
                              IntFunction<IntUnaryOperator> levelOfFor, int count) {
-        return wheelTorque(wheelSlot, Grid.of(containerSize, width), levelOfFor, count);
-    }
-
-    private static int[] wheelTorque(int wheelSlot, Grid grid,
-                                     IntFunction<IntUnaryOperator> levelOfFor, int count) {
         int cw = 0, ccw = 0;
         for (int neighbor : grid.getNeighbors(wheelSlot)) {
             IntUnaryOperator levelOf = levelOfFor.apply(neighbor);

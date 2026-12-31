@@ -58,12 +58,6 @@ final class CopperNetworkTopology {
      * v19：网络连通性只由氧化等级决定（形态不再约束连通——个性迁移到解读规则）。
      * runBfs 与组件分组共用，避免两套邻接逻辑分叉。
      */
-    static int traversableNeighbor(ContainerContext ctx, int size, int width,
-            int current, int dir, int oxidation) {
-        return traversableNeighbor(ctx, Grid.of(size, width), current, dir, oxidation);
-    }
-
-    /** 复用已建网格的版本（BFS 热循环用）。 */
     static int traversableNeighbor(ContainerContext ctx, Grid grid,
             int current, int dir, int oxidation) {
         int neighbor = grid.slotAt(grid.rowOf(current) + DIR_ROW[dir],
@@ -82,10 +76,10 @@ final class CopperNetworkTopology {
      * rep 稳定（= 最小铜块槽位），保证跨 tick 同一网络映射到同一 ChannelState 实例。
      */
     static int repOf(int oxidation, int slot, Map<Integer, int[]> cache,
-            ContainerContext ctx, int size, int width) {
+            ContainerContext ctx, int size) {
         int[] arr = cache.get(oxidation);
         if (arr == null) {
-            Grid grid = Grid.of(size, width);
+            Grid grid = ctx.grid();
             arr = new int[size];
             Arrays.fill(arr, -1);
             int[] comp = new int[size];

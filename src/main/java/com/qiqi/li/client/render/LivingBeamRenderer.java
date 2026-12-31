@@ -10,6 +10,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.qiqi.li.living.api.LivingItemManager;
 import com.qiqi.li.living.compat.iris.ModIris;
+import com.qiqi.li.living.container.Grid;
 import com.qiqi.li.living.domain.beacon.BeaconBaseBlocks;
 import com.qiqi.li.living.domain.beacon.BeaconEntityHostClientCache;
 import com.qiqi.li.living.domain.beacon.BeaconEntityHostPacket;
@@ -19,8 +20,6 @@ import com.qiqi.li.living.domain.beacon.BeaconHostPacket;
 import com.qiqi.li.living.domain.beacon.BeaconPlayerHostClientCache;
 import com.qiqi.li.living.domain.beacon.BeaconPlayerHostPacket;
 import com.qiqi.li.living.domain.beacon.BeaconPyramid;
-import com.qiqi.li.living.model.Pos2D;
-import com.qiqi.li.living.transfer.SlotResolver;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -168,7 +167,7 @@ public final class LivingBeamRenderer {
             renderBeamAlong(poseStack, buffers, cameraPos, partialTick, level,
                 headTop(mc.player, partialTick), headNormal(mc.player),
                 hostColorSections(level, mc.player,
-                    BeaconGlassColor.scanColumn(slot, size, 9, inventory::getItem), partialTick));
+                    BeaconGlassColor.scanColumn(slot, Grid.of(size, 9), inventory::getItem), partialTick));
             return true;
         }
         return false;
@@ -474,14 +473,16 @@ public final class LivingBeamRenderer {
      * <b>同口径</b>（9 列网格；背包 hotbar 第 0 行、主区 1~3 行、护甲 4 格、副手 index 40）。
      *
      * <p>⚠️ 这是<b>第二份</b>实现（原版算法没有可抄的客户端侧）——与服务端那份必须同步改。
-     * 两边当前都用 {@link net.neoforged.neoforge.items.SlotResolver SlotResolver} 的 9 列
-     * 网格算子，因此口径一致；改动任一侧时记得核对另一侧。</p>
+     * 两边当前都走 {@link Grid} 的 9 列网格算子
+     * （服务端 {@code BeaconFunction.resolveColumnSlots}、客户端 {@code localColumnHeights}），
+     * 因此口径一致；改动任一侧时记得核对另一侧。</p>
      */
     static long[] localColumnHeights(Inventory inventory, int slot) {
         long[] heights = new long[BeaconPyramid.COLUMNS];
         int size = inventory.getContainerSize();
+        Grid grid = Grid.of(size, 9);
         for (int offset = -BeaconPyramid.CENTER; offset <= BeaconPyramid.CENTER; offset++) {
-            int target = SlotResolver.resolve(slot, new Pos2D(offset, 1), size, 9);
+            int target = grid.offset(slot, offset, 1);
             if (target >= 0) {
                 heights[offset + BeaconPyramid.CENTER] =
                     BeaconBaseBlocks.columnHeight(inventory.getItem(target));

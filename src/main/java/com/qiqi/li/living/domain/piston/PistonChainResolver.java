@@ -14,14 +14,14 @@ public final class PistonChainResolver {
     private PistonChainResolver() {}
 
     public static PistonPlan resolve(ContainerContext ctx, int hostSlot, Pos2D direction, int force) {
-        if (!ctx.isValidSlot(hostSlot) || ctx.getWidth() < 1) {
+        if (!ctx.isValidSlot(hostSlot)) {
             return new PistonPlan.Blocked(PistonPlan.Reason.INVALID_ADDRESS);
         }
         int edge = edgeDirection(direction);
         if (edge < 0) return new PistonPlan.Blocked(PistonPlan.Reason.INVALID_DIRECTION);
         if (force < 1) return new PistonPlan.Blocked(PistonPlan.Reason.INVALID_FORCE);
 
-        Grid grid = Grid.of(ctx.getSize(), ctx.getWidth());
+        Grid grid = ctx.grid();
         List<Integer> cargo = new ArrayList<>();
         int slot = hostSlot;
         for (int distance = 0; distance < force; distance++) {

@@ -505,7 +505,7 @@ int[] moisture = computeMoisture(ctx, tick, size, width, entries);
 
 ### 5.3 无生长槽（顶行/边缘）语义（2026-09-13 定案）
 
-`resolveNeighbor(E_UP)` 对顶行返回 -1。**生长与产出评估都不受影响**（BLOCKED
+`ctx.grid().neighbor(slot, ContainerContext.E_UP)` 对顶行返回 -1。**生长与产出评估都不受影响**（BLOCKED
 语义已在第四轮精简删除——生长槽被占只影响输出，不影响生长）；无生长槽时输出
 阶段挂起——搬到有生长槽的位置后自动续传。
 
@@ -894,7 +894,7 @@ false → **空产出**。修法：公开静态 `Block.getDrops(state, level, po
 
 ### 11.3 顶行耕地误判永久 BLOCKED（2026-09-13 游戏实测，作物不生长）
 
-旧实现 `slotBlocked = growthSlot < 0 || !生长槽空`——顶行 `resolveNeighbor(E_UP)`
+旧实现 `slotBlocked = growthSlot < 0 || !生长槽空`——顶行 `grid.neighbor(slot, E_UP)`
 返回 -1 被算进 BLOCKED → age 恒 0 永不生长，与规则②「只有被放入物品才阻塞」矛盾，
 玩家测试时耕地放第一行即「完全没动静」。修复：`slotBlocked = growthSlot >= 0 && 槽被占`，
 顶行正常生长、产出挂起（§5.3）。
